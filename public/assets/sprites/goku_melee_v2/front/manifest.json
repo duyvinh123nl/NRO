@@ -1,0 +1,98 @@
+{
+  "source": "C:\\Users\\tongv\\.gemini\\antigravity\\brain\\2deec8bd-a8ce-4c61-af5d-06c65791bddb\\.user_uploaded\\media_1797931672111_4b05e404.jpg",
+  "grid": {
+    "rows": 1,
+    "cols": 4,
+    "cell_w": 269,
+    "cell_h": 489
+  },
+  "anchor": [
+    134,
+    477
+  ],
+  "outline": "dark",
+  "palette_colors": 0,
+  "qc": {
+    "alpha_binary": true,
+    "spill_count": 0,
+    "spill": [],
+    "rows": {
+      "melee": {
+        "adjacent_iou": [
+          0.849,
+          0.619,
+          0.775
+        ],
+        "half_cycle_iou": [
+          {
+            "pair": [
+              0,
+              2
+            ],
+            "iou": 0.671,
+            "warn": false
+          },
+          {
+            "pair": [
+              1,
+              3
+            ],
+            "iou": 0.59,
+            "warn": false
+          }
+        ],
+        "has_duplicate_half_cycle": false
+      }
+    }
+  },
+  "frames": {
+    "melee_0.png": {
+      "row": "melee",
+      "col": 0,
+      "x": 0,
+      "y": 0,
+      "w": 269,
+      "h": 489,
+      "anchor": [
+        134,
+        477
+      ]
+    },
+    "melee_1.png": {
+      "row": "melee",
+      "col": 1,
+      "x": 269,
+      "y": 0,
+      "w": 269,
+      "h": 489,
+      "anchor": [
+        134,
+        477
+      ]
+    },
+    "melee_2.png": {
+      "row": "melee",
+      "col": 2,
+      "x": 538,
+      "y": 0,
+      "w": 269,
+      "h": 489,
+      "anchor": [
+        134,
+        477
+      ]
+    },
+    "melee_3.png": {
+      "row": "melee",
+      "col": 3,
+      "x": 807,
+      "y": 0,
+      "w": 269,
+      "h": 489,
+      "anchor": [
+        134,
+        477
+      ]
+    }
+  }
+}

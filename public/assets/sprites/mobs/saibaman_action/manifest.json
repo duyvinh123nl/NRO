@@ -1,0 +1,109 @@
+{
+  "source": "C:\\Users\\tongv\\.gemini\\antigravity\\brain\\2deec8bd-a8ce-4c61-af5d-06c65791bddb\\.user_uploaded\\media_1797933361473_a21005da.jpg",
+  "grid": {
+    "rows": 1,
+    "cols": 4,
+    "cell_w": 280,
+    "cell_h": 279
+  },
+  "anchor": [
+    140,
+    269
+  ],
+  "outline": "dark",
+  "palette_colors": 0,
+  "qc": {
+    "alpha_binary": true,
+    "spill_count": 2,
+    "spill": [
+      {
+        "row": "act",
+        "col": 0,
+        "issue": "touches_cell_border"
+      },
+      {
+        "row": "act",
+        "col": 2,
+        "issue": "touches_cell_border"
+      }
+    ],
+    "rows": {
+      "act": {
+        "adjacent_iou": [
+          0.473,
+          0.356,
+          0.147
+        ],
+        "half_cycle_iou": [
+          {
+            "pair": [
+              0,
+              2
+            ],
+            "iou": 0.455,
+            "warn": false
+          },
+          {
+            "pair": [
+              1,
+              3
+            ],
+            "iou": 0.155,
+            "warn": false
+          }
+        ],
+        "has_duplicate_half_cycle": false
+      }
+    }
+  },
+  "frames": {
+    "act_0.png": {
+      "row": "act",
+      "col": 0,
+      "x": 0,
+      "y": 0,
+      "w": 280,
+      "h": 279,
+      "anchor": [
+        140,
+        269
+      ]
+    },
+    "act_1.png": {
+      "row": "act",
+      "col": 1,
+      "x": 280,
+      "y": 0,
+      "w": 280,
+      "h": 279,
+      "anchor": [
+        140,
+        269
+      ]
+    },
+    "act_2.png": {
+      "row": "act",
+      "col": 2,
+      "x": 560,
+      "y": 0,
+      "w": 280,
+      "h": 279,
+      "anchor": [
+        140,
+        269
+      ]
+    },
+    "act_3.png": {
+      "row": "act",
+      "col": 3,
+      "x": 840,
+      "y": 0,
+      "w": 280,
+      "h": 279,
+      "anchor": [
+        140,
+        269
+      ]
+    }
+  }
+}

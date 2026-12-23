@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo Animation Sprite Pixel-Art Thật · Goku</title>
+  <style>
+    :root {
+      --bg: #08101c;
+      --panel: #101b2e;
+      --border: rgba(245, 158, 11, 0.38);
+      --gold: #f59e0b;
+      --gold-bright: #fde047;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 20px;
+      background: radial-gradient(circle at 50% 0%, #162642 0%, var(--bg) 65%);
+      color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px;
+    }
+    h1 { margin: 0; font-size: 20px; font-style: italic; }
+    h1 span { color: var(--gold); }
+    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .btn-ghost {
+      background: rgba(255,255,255,0.06); color: var(--text); border: 1px solid rgba(148,163,184,0.28);
+      border-radius: 8px; padding: 7px 12px; font-weight: 700; cursor: pointer; font-size: 12px;
+    }
+    .btn-ghost.active { border-color: var(--gold); color: var(--gold-bright); background: rgba(245,158,11,0.2); }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid rgba(148,163,184,0.24); border-radius: 12px;
+      padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .card canvas {
+      width: 196px; height: 184px; border-radius: 8px;
+      background: radial-gradient(circle at 50% 72%, rgba(245,158,11,0.12), #09111f 78%);
+      border: 1px solid rgba(255,255,255,0.08);
+      image-rendering: pixelated;
+    }
+    .label { font-size: 12.5px; font-weight: 800; color: var(--gold-bright); }
+    .frame-ind { font-size: 11px; color: var(--muted); }
+    .note {
+      font-size: 12.5px; color: #cbd5e1; background: rgba(34,197,94,0.12);
+      border: 1px solid rgba(34,197,94,0.35); border-radius: 10px; padding: 12px 14px; line-height: 1.45;
+    }
+    .controls {
+      background: var(--panel); border: 1px solid rgba(148,163,184,0.22); border-radius: 12px;
+      padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .strip {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px;
+    }
+    .strip img {
+      height: 104px; background: repeating-conic-gradient(#162033 0% 25%, #0f172a 0% 50%) 50% / 14px 14px;
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; image-rendering: pixelated;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>DEMO <span>SPRITE SHEET PIXEL-ART THẬT</span> · GOKU (20 FRAME)</h1>
+        <div class="sub">Đã cắt tách nền trong suốt toàn bộ 4 hàng × 5 cột từ ảnh bạn gửi — chạy animation thật từng frame!</div>
+      </div>
+      <a href="/" class="btn-ghost" style="text-decoration:none">← Quay lại Game</a>
+    </header>
+
+    <div class="note">
+      <b>Đúng chuẩn game 2D Top-Down rồi đó!</b> Khi có <b>nhiều frame vẽ tay riêng</b> (bước chân trái, bước chân phải, vung nắm đấm, gồng Ki), nhân vật chuyển động <b>tự nhiên hoàn toàn, không bị cứng như lật đật</b> và cũng nhẹ hơn hẳn so với cắt xương từ 1 tấm tĩnh.
+    </div>
+
+    <div class="controls">
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn-ghost" id="btn-play">⏸ Tạm dừng</button>
+        <label style="font-size:12px;color:#cbd5e1;display:flex;align-items:center;gap:6px">
+          FPS: <input type="range" id="rng-fps" min="3" max="14" value="8" /> <span id="lbl-fps">8</span>
+        </label>
+      </div>
+      <div style="font-size:11.5px;color:#94a3b8">Hướng <b>Trái</b> được lật gương tự động từ hàng <b>Phải</b> (mirror)</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <canvas id="cv-front" width="196" height="184"></canvas>
+        <div class="label">Đi Trước (Front)</div>
+        <div class="frame-ind" id="ind-front">Frame 1 / 5</div>
+      </div>
+      <div class="card">
+        <canvas id="cv-back" width="196" height="184"></canvas>
+        <div class="label">Đi Sau (Back)</div>
+        <div class="frame-ind" id="ind-back">Frame 1 / 5</div>
+      </div>
+      <div class="card">
+        <canvas id="cv-right" width="196" height="184"></canvas>
+        <div class="label">Đi Phải (Right)</div>
+        <div class="frame-ind" id="ind-right">Frame 1 / 5</div>
+      </div>
+      <div class="card">
+        <canvas id="cv-left" width="196" height="184"></canvas>
+        <div class="label">Đi Trái (Mirror)</div>
+        <div class="frame-ind" id="ind-left">Frame 1 / 5</div>
+      </div>
+      <div class="card">
+        <canvas id="cv-attack" width="196" height="184"></canvas>
+        <div class="label">Tấn Công / Đấm Combo</div>
+        <div class="frame-ind" id="ind-attack">Frame 1 / 5</div>
+      </div>
+      <div class="card">
+        <canvas id="cv-ki" width="260" height="184" style="width:248px"></canvas>
+        <div class="label">Tung Chưởng Ki (PixelFX)</div>
+        <div class="frame-ind" id="ind-ki">Tụ khí</div>
+      </div>
+      <div class="card">
+        <canvas id="cv-fly" width="196" height="184"></canvas>
+        <div class="label">Bay Lơ Lửng (Goku Gốc)</div>
+        <div class="frame-ind" id="ind-fly">Hào quang</div>
+      </div>
+      <div class="card">
+        <canvas id="cv-fly-dash" width="220" height="184" style="width:210px"></canvas>
+        <div class="label">Bay Nhanh (Goku Gốc)</div>
+        <div class="frame-ind" id="ind-fly-dash">Tăng tốc</div>
+      </div>
+    </div>
+
+    <div class="card" style="align-items:stretch">
+      <div class="label">Toàn bộ frame đã tách nền trong suốt (`goku_pixel_sheet.jpg` → 4 hàng × 5 cột)</div>
+      <div class="strip" id="strip-front"></div>
+      <div class="strip" id="strip-back"></div>
+      <div class="strip" id="strip-right"></div>
+      <div class="strip" id="strip-attack"></div>
+    </div>
+  </div>
+
+  <script>
+    const ROWS = ['front', 'back', 'right', 'attack'];
+    const frames = { front: [], back: [], right: [], attack: [] };
+    let fps = 8;
+    let playing = true;
+    let idx = 0;
+    let ready = false;
+    let last = performance.now();
+
+    function cleanFrame(ctx, w, h) {
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const visited = new Uint8Array(w * h);
+      const stack = [];
+      const isWhiteLike = (p, thr = 195, satMax = 34) => {
+        const i = p * 4;
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        return r >= thr && g >= thr && b >= thr && (mx - mn) <= satMax;
+      };
+      for (let x = 0; x < w; x++) stack.push(x, x + (h - 1) * w);
+      for (let y = 0; y < h; y++) stack.push(y * w, (w - 1) + y * w);
+
+      // Pass 1: Flood-fill outer white background ONLY (high threshold keeps dark outline & white eyes safe)
+      while (stack.length > 0) {
+        const p = stack.pop();
+        if (visited[p]) continue;
+        visited[p] = 1;
+        if (!isWhiteLike(p, 212, 24)) continue;
+        d[p * 4 + 3] = 0;
+        const x = p % w, y = (p / w) | 0;
+        if (x + 1 < w) stack.push(p + 1);
+        if (x - 1 >= 0) stack.push(p - 1);
+        if (y + 1 < h) stack.push(p + w);
+        if (y - 1 >= 0) stack.push(p - w);
+      }
+
+      // Pass 1b: Clear enclosed white pockets strictly BELOW the collar/chin (y >= 56% height)
+      // Guarantees Goku's eyes & face are NEVER touched on any frame.
+      const torsoStart = Math.round(h * 0.56);
+      for (let y = torsoStart; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const p = y * w + x;
+          if (d[p * 4 + 3] === 0) continue;
+          if (isWhiteLike(p, 200, 30)) d[p * 4 + 3] = 0;
+        }
+      }
+
+      // Pass 2: UNCONDITIONAL crisp solid BLACK outline (#0a0a0f) on every pixel touching transparency!
+      // Eliminates 100% of gray/white JPEG edge pixels around hair, arms, gi, and boots.
+      // (Goku's white eyes are deep inside the head and NEVER touch transparency.)
+      const outerPixels = [];
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const p = y * w + x;
+          if (d[p * 4 + 3] === 0) continue;
+          const touchesEmpty =
+            x === 0 || x === w - 1 || y === 0 || y === h - 1 ||
+            d[(p - 1) * 4 + 3] === 0 ||
+            d[(p + 1) * 4 + 3] === 0 ||
+            d[(p - w) * 4 + 3] === 0 ||
+            d[(p + w) * 4 + 3] === 0;
+          if (touchesEmpty) outerPixels.push(p);
+        }
+      }
+      for (const p of outerPixels) {
+        const i = p * 4;
+        d[i] = 10; d[i + 1] = 10; d[i + 2] = 15; d[i + 3] = 255;
+      }
+
+      // Pass 2b: Convert any remaining pale gray/white pixel inside the hair spikes (y < 40%) to black
+      for (let y = 0; y < Math.round(h * 0.40); y++) {
+        for (let x = 0; x < w; x++) {
+          const p = y * w + x;
+          if (d[p * 4 + 3] === 0) continue;
+          const i = p * 4;
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          if (r >= 90 && g >= 90 && b >= 90 && (mx - mn) <= 30) {
+            d[i] = 10; d[i + 1] = 10; d[i + 2] = 15; d[i + 3] = 255;
+          }
+        }
+      }
+
+      // Pass 2c: Fill any 1px notches on the outside of the black outline so it reads solid
+      const borderAdd = [];
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const p = y * w + x;
+          if (d[p * 4 + 3] > 0) continue;
+          const nb =
+            (d[(p - 1) * 4 + 3] > 0 ? 1 : 0) +
+            (d[(p + 1) * 4 + 3] > 0 ? 1 : 0) +
+            (d[(p - w) * 4 + 3] > 0 ? 1 : 0) +
+            (d[(p + w) * 4 + 3] > 0 ? 1 : 0);
+          if (nb >= 3) borderAdd.push(p);
+        }
+      }
+      for (const p of borderAdd) {
+        const i = p * 4;
+        d[i] = 10; d[i + 1] = 10; d[i + 2] = 15; d[i + 3] = 255;
+      }
+
+      // Pass 3: Remove isolated 1-3px specks
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const p = y * w + x;
+          if (d[p * 4 + 3] === 0) continue;
+          let nb = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx === 0 && dy === 0) continue;
+              if (d[(y + dy) * w * 4 + (x + dx) * 4 + 3] > 0) nb++;
+            }
+          }
+          if (nb <= 1) d[p * 4 + 3] = 0;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function findBands(ctx, w, h, vertical, expectedCount) {
+      const data = ctx.getImageData(0, 0, w, h).data;
+      const len = vertical ? h : w;
+      const cross = vertical ? w : h;
+      const density = new Int32Array(len);
+      for (let a = 0; a < len; a++) {
+        let count = 0;
+        for (let b = 0; b < cross; b++) {
+          const x = vertical ? b : a;
+          const y = vertical ? a : b;
+          const i = (y * w + x) * 4;
+          const r = data[i], g = data[i + 1], bC = data[i + 2];
+          if (r < 210 || g < 210 || bC < 210) count++;
+        }
+        density[a] = count;
+      }
+      // Split into bands separated by minimum-density valleys around even intervals
+      const cuts = [0];
+      for (let k = 1; k < expectedCount; k++) {
+        const approx = Math.round((k * len) / expectedCount);
+        const search = Math.round(len / (expectedCount * 3));
+        let bestPos = approx;
+        let bestVal = Infinity;
+        for (let i = Math.max(1, approx - search); i < Math.min(len - 1, approx + search); i++) {
+          if (density[i] < bestVal) { bestVal = density[i]; bestPos = i; }
+        }
+        cuts.push(bestPos);
+      }
+      cuts.push(len);
+      const bands = [];
+      for (let k = 0; k < expectedCount; k++) bands.push([cuts[k], cuts[k + 1]]);
+      return bands;
+    }
+
+    function computeBBox(ctx, w, h) {
+      const d = ctx.getImageData(0, 0, w, h).data;
+      let minX = w, minY = h, maxX = -1, maxY = -1;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (d[(y * w + x) * 4 + 3] > 20) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX) return { x: 0, y: 0, w, h };
+      return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+    }
+
+    const WALK_SEQ = [1, 2, 3, 4, 3, 2]; // smooth looping stride (skips static stand pose 0)
+    const SIDE_WALK_PHASES = 8; // extra smooth 8-step animated stride for Left / Right
+    const ATK_SEQ = [0, 1, 2, 3, 4, 0];
+    let targetBaseH = 160;
+
+    const sheet = new Image();
+    sheet.onload = () => {
+      const full = document.createElement('canvas');
+      full.width = sheet.width; full.height = sheet.height;
+      const fctx = full.getContext('2d');
+      fctx.drawImage(sheet, 0, 0);
+
+      // Auto-detect true row & column valleys so boot tips never clip into the next row
+      const rowBands = findBands(fctx, sheet.width, sheet.height, true, 4);
+      const colBands = findBands(fctx, sheet.width, sheet.height, false, 5);
+
+      let maxH = 0;
+      const rawFrames = { front: [], back: [], right: [], attack: [] };
+
+      for (let r = 0; r < 4; r++) {
+        const [y0, y1] = rowBands[r];
+        const h = y1 - y0;
+        for (let c = 0; c < 5; c++) {
+          const [x0, x1] = colBands[c];
+          const w = x1 - x0;
+
+          const off = document.createElement('canvas');
+          off.width = w; off.height = h;
+          const octx = off.getContext('2d');
+          octx.drawImage(full, x0, y0, w, h, 0, 0, w, h);
+          cleanFrame(octx, w, h);
+          const bb = computeBBox(octx, w, h);
+          if (bb.h > maxH) maxH = bb.h;
+          rawFrames[ROWS[r]].push({ canvas: off, bb });
+        }
+      }
+      targetBaseH = maxH;
+
+      // Normalize every frame onto a uniform anchor canvas (bottom-center aligned, zero jitter!)
+      const PAD = 16;
+      const normW = 190;
+      const normH = maxH + PAD;
+      for (let r = 0; r < 4; r++) {
+        const strip = document.getElementById(`strip-${ROWS[r]}`);
+        for (let c = 0; c < 5; c++) {
+          const { canvas: src, bb } = rawFrames[ROWS[r]][c];
+          const norm = document.createElement('canvas');
+          norm.width = normW; norm.height = normH;
+          const nctx = norm.getContext('2d');
+          nctx.imageSmoothingEnabled = false;
+          // Anchor feet center horizontally & bottom edge to baseline (normH - 8)
+          const dx = Math.round((normW - bb.w) / 2);
+          const dy = Math.round(normH - 8 - bb.h);
+          nctx.drawImage(src, bb.x, bb.y, bb.w, bb.h, dx, dy, bb.w, bb.h);
+          frames[ROWS[r]].push(norm);
+
+          const thumb = document.createElement('img');
+          thumb.src = norm.toDataURL('image/png');
+          thumb.title = `${ROWS[r]}_${c}.png`;
+          strip.appendChild(thumb);
+        }
+      }
+      ready = true;
+    };
+    sheet.src = '/assets/sprites/goku_pixel_sheet.jpg';
+
+    function drawOne(cvId, indId, img, frameNum, total, flip = false) {
+      const cv = document.getElementById(cvId);
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.imageSmoothingEnabled = false;
+      // Fixed ground shadow under anchored feet
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(cv.width / 2, cv.height - 16, 30, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (img) {
+        ctx.save();
+        if (flip) {
+          ctx.translate(cv.width, 0);
+          ctx.scale(-1, 1);
+        }
+        const scale = Math.min((cv.width - 12) / img.width, (cv.height - 12) / img.height);
+        const dw = img.width * scale;
+        const dh = img.height * scale;
+        ctx.drawImage(img, Math.round((cv.width - dw) / 2), Math.round(cv.height - 10 - dh), dw, dh);
+        ctx.restore();
+      }
+      document.getElementById(indId).textContent = `Frame ${frameNum + 1} / ${total}`;
+    }
+
+    // PixelFX-style dual-buffer procedural pixel-art VFX (low-res snapped color + additive light buffer)
+    const PFX_SCALE = 2; // crisp 2px pixel-art blocks
+    const PFX_W = 130, PFX_H = 92;
+    const pfxColorCv = document.createElement('canvas');
+    pfxColorCv.width = PFX_W; pfxColorCv.height = PFX_H;
+    const pfxColorCtx = pfxColorCv.getContext('2d');
+    const pfxLightCv = document.createElement('canvas');
+    pfxLightCv.width = PFX_W; pfxLightCv.height = PFX_H;
+    const pfxLightCtx = pfxLightCv.getContext('2d');
+
+    // Deterministic seeded PRNG (PixelFX style)
+    function pfxRand(seed) {
+      let x = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+      return x - Math.floor(x);
+    }
+
+    // 2x2 Bayer ordered dither helper for authentic pixel-art translucency
+    const BAYER4 = [
+      [0, 8, 2, 10],
+      [12, 4, 14, 6],
+      [3, 11, 1, 9],
+      [15, 7, 13, 5],
+    ];
+    function bayerPass(x, y, alpha) {
+      if (alpha >= 0.99) return true;
+      if (alpha <= 0.01) return false;
+      return alpha > (BAYER4[y & 3][x & 3] + 0.5) / 16;
+    }
+
+    function pxRect(ctx, x, y, w, h, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    }
+
+    function pxDisc(ctx, cx, cy, r, color, ditherAlpha = 1) {
+      ctx.fillStyle = color;
+      const ri = Math.ceil(r);
+      const r2 = r * r;
+      for (let dy = -ri; dy <= ri; dy++) {
+        for (let dx = -ri; dx <= ri; dx++) {
+          if (dx * dx + dy * dy <= r2) {
+            const px = Math.round(cx + dx);
+            const py = Math.round(cy + dy);
+            if (bayerPass(px, py, ditherAlpha)) ctx.fillRect(px, py, 1, 1);
+          }
+        }
+      }
+    }
+
+    // Pixel ramp palette (PixelFX dual-buffer style)
+    const KI_RAMP = ['#0c2d6b', '#1d4ed8', '#0ea5e9', '#7dd3fc', '#e0f2fe', '#ffffff'];
+
+    const KI_SEQ = [
+      { f: 4, phase: 'charge', label: 'Tụ Ki (1/6)' },
+      { f: 0, phase: 'charge', label: 'Tụ Ki (2/6)' },
+      { f: 1, phase: 'charge2', label: 'Nén Chưởng (3/6)' },
+      { f: 2, phase: 'fire', label: 'KAMEHAMEHA! (4/6)' },
+      { f: 3, phase: 'fire2', label: 'KAMEHAMEHA! (5/6)' },
+      { f: 3, phase: 'fade', label: 'Thu Chiêu (6/6)' },
+    ];
+    let kiTime = 0;
+
+    function drawKiBlast(step, nowSec) {
+      const cv = document.getElementById('cv-ki');
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.imageSmoothingEnabled = false;
+
+      const s = KI_SEQ[step % KI_SEQ.length];
+      const img = frames.attack[s.f];
+      const firing = s.phase === 'fire' || s.phase === 'fire2';
+      const charging = s.phase === 'charge' || s.phase === 'charge2';
+      const fading = s.phase === 'fade';
+      const shakeX = firing ? Math.round(Math.sin(nowSec * 65) * 1.5) : 0;
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(cv.width * 0.28, cv.height - 16, 32, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clear dual low-res PixelFX buffers
+      pfxColorCtx.clearRect(0, 0, PFX_W, PFX_H);
+      pfxLightCtx.clearRect(0, 0, PFX_W, PFX_H);
+
+      const gokuPxX = 34 + Math.round(shakeX / PFX_SCALE);
+      const handX = firing || fading ? 56 + Math.round(shakeX / PFX_SCALE) : 44;
+      const handY = firing || fading ? 53 : 56;
+      const auraPower = firing ? 1.0 : s.phase === 'charge2' ? 0.85 : charging ? 0.55 : 0.25;
+
+      // 1) Subtle upper-body Ki aura flames ONLY behind Goku (no ground effect)
+      for (let i = 0; i < 10; i++) {
+        const seed = i + Math.floor(nowSec * 15) * 0.37;
+        const offX = (pfxRand(seed * 3.1) - 0.5) * 28;
+        const flameH = Math.round((8 + pfxRand(seed * 7.3) * 16) * auraPower);
+        const fy = 72 - ((nowSec * 52 + i * 7) % 34);
+        const col = fy < 50 ? KI_RAMP[3] : fy < 62 ? KI_RAMP[2] : KI_RAMP[1];
+        pxRect(pfxColorCtx, gokuPxX + offX, fy, 2, Math.max(2, flameH * 0.3), col);
+        pxRect(pfxLightCtx, gokuPxX + offX, fy, 2, Math.max(2, flameH * 0.25), KI_RAMP[2]);
+      }
+
+      // Composite behind-character PixelFX aura
+      ctx.drawImage(pfxColorCv, 0, 0, cv.width, cv.height);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.26;
+      ctx.drawImage(pfxLightCv, 0, 0, cv.width, cv.height);
+      ctx.restore();
+
+      // 2) Draw black-outlined Goku sprite
+      if (img) {
+        const scale = Math.min(168 / img.width, 162 / img.height);
+        const dw = img.width * scale;
+        const dh = img.height * scale;
+        ctx.drawImage(
+          img,
+          Math.round(cv.width * 0.28 - dw / 2 + shakeX),
+          Math.round(cv.height - 10 - dh),
+          dw,
+          dh
+        );
+      }
+
+      // Clear buffers for front-layer Ki VFX
+      pfxColorCtx.clearRect(0, 0, PFX_W, PFX_H);
+      pfxLightCtx.clearRect(0, 0, PFX_W, PFX_H);
+
+      // 3) Charging Phase: intense converging energy spirals + pulsing Bayer-dithered plasma core
+      if (charging) {
+        const r = s.phase === 'charge2' ? 9.5 : 6;
+        // Double spiral pixel wisps pulled tightly into the palms
+        for (let i = 0; i < 16; i++) {
+          const p = (nowSec * 3.4 + i * 0.0625) % 1;
+          const dist = (1 - p) * 28 + 3;
+          const ang = i * 0.42 + nowSec * 5.8;
+          const wx = handX + Math.cos(ang) * dist;
+          const wy = handY + Math.sin(ang) * dist * 0.85;
+          pxRect(pfxColorCtx, wx, wy, p > 0.55 ? 2 : 1, 1, p > 0.65 ? KI_RAMP[5] : p > 0.35 ? KI_RAMP[3] : KI_RAMP[2]);
+          pxRect(pfxLightCtx, wx, wy, 2, 1, KI_RAMP[3]);
+        }
+        // Starburst flare rays during compression
+        if (s.phase === 'charge2') {
+          for (let ray = 0; ray < 4; ray++) {
+            const a = ray * (Math.PI / 4) + nowSec * 6;
+            for (let d = 6; d <= 16; d += 2) {
+              pxRect(pfxColorCtx, handX + Math.cos(a) * d, handY + Math.sin(a) * d, 1, 1, d < 11 ? KI_RAMP[5] : KI_RAMP[3]);
+            }
+          }
+        }
+        // Stepped plasma sphere
+        pxDisc(pfxColorCtx, handX, handY, r + 3, KI_RAMP[1], 0.42);
+        pxDisc(pfxColorCtx, handX, handY, r, KI_RAMP[2], 0.95);
+        pxDisc(pfxColorCtx, handX, handY, r * 0.68, KI_RAMP[3], 1);
+        pxDisc(pfxColorCtx, handX, handY, r * 0.38, KI_RAMP[5], 1);
+        pxDisc(pfxLightCtx, handX, handY, r + 5, KI_RAMP[2], 0.48);
+      }
+
+      // 4) Firing / Fade Phase: full-power PixelFX Kamehameha with dual muzzle rings & crackling lightning
+      if (firing || fading) {
+        const halfH = fading ? 3 : s.phase === 'fire2' ? 11 : 8;
+        const beamEnd = PFX_W;
+
+        // Dual muzzle shockwave rings radiating out from hands
+        for (let rIdx = 0; rIdx < 2; rIdx++) {
+          const rxBase = handX + 3 + rIdx * 8;
+          const rH = halfH + 5 + rIdx * 3;
+          for (let y = handY - rH; y <= handY + rH; y++) {
+            const dy = Math.abs(y - handY);
+            const curve = Math.round((dy * dy) * 0.028);
+            const col = dy > halfH ? KI_RAMP[3] : KI_RAMP[5];
+            pxRect(pfxColorCtx, rxBase + curve, y, rIdx === 0 ? 2 : 1, 1, col);
+            pxRect(pfxLightCtx, rxBase + curve, y, 2, 1, KI_RAMP[3]);
+          }
+        }
+
+        // Stepped wave-modulated beam body (6-stop PixelFX ramp)
+        for (let x = handX; x < beamEnd; x++) {
+          const wave = Math.sin(x * 0.36 - nowSec * 40) * (fading ? 0.5 : 2.1);
+          const localH = Math.max(1, halfH + Math.round(wave));
+          pxRect(pfxColorCtx, x, handY - localH, 1, localH * 2, KI_RAMP[0]);
+          pxRect(pfxColorCtx, x, handY - localH + 1, 1, Math.max(1, (localH - 1) * 2), KI_RAMP[1]);
+          const midH = Math.max(1, Math.round(localH * 0.78));
+          pxRect(pfxColorCtx, x, handY - midH, 1, midH * 2, KI_RAMP[2]);
+          const coreH = Math.max(1, Math.round(localH * 0.5));
+          pxRect(pfxColorCtx, x, handY - coreH, 1, coreH * 2, KI_RAMP[4]);
+          if (localH >= 4) {
+            pxRect(pfxColorCtx, x, handY - Math.round(coreH * 0.5), 1, Math.max(1, coreH), KI_RAMP[5]);
+          }
+          if ((x & 1) === 0 && bayerPass(x, handY, fading ? 0.2 : 0.55)) {
+            pxRect(pfxLightCtx, x, handY - localH - 3, 1, (localH + 3) * 2, KI_RAMP[2]);
+          }
+        }
+
+        // High-speed energy chevrons surging down the beam
+        for (let k = 0; k < 6; k++) {
+          const cx = handX + ((Math.floor(nowSec * 105) + k * 14) % Math.max(12, beamEnd - handX));
+          pxRect(pfxColorCtx, cx, handY - halfH, 2, 2, KI_RAMP[5]);
+          pxRect(pfxColorCtx, cx - 2, handY - Math.round(halfH * 0.5), 2, 2, KI_RAMP[4]);
+          pxRect(pfxColorCtx, cx - 2, handY + Math.round(halfH * 0.5) - 1, 2, 2, KI_RAMP[4]);
+          pxRect(pfxColorCtx, cx, handY + halfH - 2, 2, 2, KI_RAMP[5]);
+        }
+
+        // Crackling lightning arcs hugging top & bottom of the beam
+        if (!fading) {
+          for (let side of [-1, 1]) {
+            let ly = handY + side * (halfH + 1);
+            for (let x = handX + 4; x < beamEnd; x += 4) {
+              const j = (pfxRand(x * 0.37 + Math.floor(nowSec * 18) * 1.9 + side) - 0.5) * 6;
+              ly = handY + side * (halfH + 1) + j;
+              pxRect(pfxColorCtx, x, ly, 4, 1, KI_RAMP[5]);
+              pxRect(pfxLightCtx, x, ly, 4, 2, KI_RAMP[3]);
+            }
+          }
+        }
+
+        // Origin plasma orb at Goku's palms
+        pxDisc(pfxColorCtx, handX, handY, halfH + 3, KI_RAMP[2], 0.92);
+        pxDisc(pfxColorCtx, handX, handY, halfH * 0.72, KI_RAMP[4], 1);
+        pxDisc(pfxColorCtx, handX, handY, halfH * 0.45, KI_RAMP[5], 1);
+
+        // Deterministic streaking sparks flying along the blast
+        for (let i = 0; i < 18; i++) {
+          const seed = i + Math.floor(step * 1.7);
+          const sp = (nowSec * 4.2 + pfxRand(seed) * 2) % 1;
+          const sx = handX + sp * (beamEnd - handX);
+          const sy = handY + (pfxRand(seed * 5.3) - 0.5) * (halfH * 3.8);
+          pxRect(pfxColorCtx, sx, sy, 4, 1, i % 2 === 0 ? KI_RAMP[5] : KI_RAMP[3]);
+          pxRect(pfxLightCtx, sx, sy, 4, 1, KI_RAMP[2]);
+        }
+      }
+
+      // Composite PixelFX color buffer + additive light buffer
+      ctx.drawImage(pfxColorCv, 0, 0, cv.width, cv.height);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(pfxLightCv, 0, 0, cv.width, cv.height);
+      ctx.restore();
+
+      document.getElementById('ind-ki').textContent = s.label;
+    }
+
+    const FLY_W = 110, FLY_H = 92;
+    const flyColorCv = document.createElement('canvas');
+    flyColorCv.width = FLY_W; flyColorCv.height = FLY_H;
+    const flyColorCtx = flyColorCv.getContext('2d');
+    const flyLightCv = document.createElement('canvas');
+    flyLightCv.width = FLY_W; flyLightCv.height = FLY_H;
+    const flyLightCtx = flyLightCv.getContext('2d');
+
+    const GOLD_RAMP = ['#713f12', '#d97706', '#facc15', '#fef08a', '#fef9c3', '#ffffff'];
+
+    // Draw hollow oval ring on ground (classic Dragon Ball top-down flight marker)
+    function drawFlightGroundRing(ctx, cx, cy, rx, ry, color) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Load & clean the exact master Goku reference sprite (goku_master.jpg)
+    let masterGokuCanvas = null;
+    const masterImg = new Image();
+    masterImg.onload = () => {
+      const tmp = document.createElement('canvas');
+      tmp.width = 256; tmp.height = 256;
+      const tctx = tmp.getContext('2d');
+      tctx.imageSmoothingEnabled = false;
+      tctx.drawImage(masterImg, 0, 0, 256, 256);
+      cleanFrame(tctx, 256, 256);
+      const bb = computeBBox(tctx, 256, 256);
+      const crop = document.createElement('canvas');
+      crop.width = bb.w; crop.height = bb.h;
+      const cctx = crop.getContext('2d');
+      cctx.imageSmoothingEnabled = false;
+      cctx.drawImage(tmp, bb.x, bb.y, bb.w, bb.h, 0, 0, bb.w, bb.h);
+      masterGokuCanvas = crop;
+    };
+    masterImg.src = '/assets/sprites/goku_master.jpg';
+
+    // 1) Hover / Floating Pose using the EXACT master Goku sprite + PixelFX golden aura + vertical afterimage
+    function drawFlyUp(step, nowSec) {
+      const cv = document.getElementById('cv-fly');
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.imageSmoothingEnabled = false;
+
+      const sprite = masterGokuCanvas || frames.front[0];
+      if (!sprite) return;
+      const bob = Math.sin(nowSec * 6.5) * 4;
+      const liftPx = 22 + bob;
+      const maxH = 122;
+      const scale = Math.min(130 / sprite.width, maxH / sprite.height);
+      const dw = sprite.width * scale;
+      const dh = sprite.height * scale;
+      const drawX = Math.round((cv.width - dw) / 2);
+      const drawY = Math.round(cv.height - 20 - dh - liftPx);
+
+      drawFlightGroundRing(ctx, cv.width / 2, cv.height - 18, 34, 10, 'rgba(202, 178, 122, 0.78)');
+
+      flyColorCtx.clearRect(0, 0, FLY_W, FLY_H);
+      flyLightCtx.clearRect(0, 0, FLY_W, FLY_H);
+      const cx = Math.round(cv.width / 4);
+      const footY = Math.round((drawY + dh) / 2);
+
+      // Spiky golden fiery PixelFX aura hugging master Goku silhouette
+      for (let i = 0; i < 22; i++) {
+        const seed = i + Math.floor(nowSec * 14) * 0.43;
+        const ox = (pfxRand(seed * 3.1) - 0.5) * 32;
+        const rise = (nowSec * 52 + i * 5) % 48;
+        const fy = footY + 4 - rise;
+        const fh = 4 + Math.round(pfxRand(seed * 7.7) * 9);
+        const col = rise > 32 ? GOLD_RAMP[5] : rise > 20 ? GOLD_RAMP[3] : rise > 9 ? GOLD_RAMP[2] : GOLD_RAMP[1];
+        pxRect(flyColorCtx, cx + ox, fy, 2, fh, col);
+        pxRect(flyLightCtx, cx + ox, fy, 2, Math.max(2, fh - 1), GOLD_RAMP[2]);
+      }
+
+      // Translucent vertical afterimage ghost above character
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.drawImage(sprite, drawX, drawY - 18 - Math.sin(nowSec * 8) * 3, dw, dh);
+      ctx.restore();
+
+      ctx.drawImage(flyColorCv, 0, 0, cv.width, cv.height);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(flyLightCv, 0, 0, cv.width, cv.height);
+      ctx.restore();
+
+      // Exact master Goku sprite
+      ctx.drawImage(sprite, drawX, drawY, dw, dh);
+      document.getElementById('ind-fly').textContent = 'Goku gốc · Hào quang bay';
+    }
+
+    // 2) Horizontal Fast Flight using EXACT side-view Goku (matching master art!) in dynamic forward flight
+    function drawFlyDash(step, nowSec) {
+      const cv = document.getElementById('cv-fly-dash');
+      const ctx = cv.getContext('2d');
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.imageSmoothingEnabled = false;
+
+      // Uses Goku's exact side-view frame (same master hair, face, orange gi, blue belt & boots!)
+      const sprite = frames.right[Math.floor(nowSec * 6) % 2 === 0 ? 1 : 2] || masterGokuCanvas;
+      if (!sprite) return;
+      const bob = Math.sin(nowSec * 10) * 3;
+      const bodyX = cv.width * 0.56;
+      const bodyY = cv.height * 0.46 + bob;
+      const scale = Math.min(130 / sprite.width, 128 / sprite.height);
+      const dw = sprite.width * scale;
+      const dh = sprite.height * scale;
+
+      drawFlightGroundRing(ctx, cv.width * 0.5, cv.height - 20, 40, 11, 'rgba(202, 178, 122, 0.8)');
+
+      flyColorCtx.clearRect(0, 0, FLY_W, FLY_H);
+      flyLightCtx.clearRect(0, 0, FLY_W, FLY_H);
+      const tailX = Math.round(bodyX / 2) - 10;
+      const midY = Math.round(bodyY / 2);
+
+      // Trailing golden Ki jet flames shooting straight behind Goku's boots
+      for (let i = 0; i < 18; i++) {
+        const p = (nowSec * 4.8 + i * 0.055) % 1;
+        const fx = tailX - p * 34;
+        const fy = midY + (pfxRand(i * 5.7 + Math.floor(nowSec * 16)) - 0.5) * 16;
+        const fw = 3 + Math.round((1 - p) * 6);
+        const col = p < 0.25 ? GOLD_RAMP[5] : p < 0.5 ? GOLD_RAMP[3] : p < 0.75 ? GOLD_RAMP[2] : '#f97316';
+        pxRect(flyColorCtx, fx, fy, fw, 2, col);
+        pxRect(flyLightCtx, fx, fy, fw, 2, GOLD_RAMP[2]);
+      }
+
+      // Wrapping wind/aura streaks around body
+      for (let i = 0; i < 10; i++) {
+        const seed = i + Math.floor(nowSec * 18) * 0.37;
+        const ox = (pfxRand(seed * 2.9) - 0.2) * 44;
+        const oy = (pfxRand(seed * 6.3) - 0.5) * 20;
+        pxRect(flyColorCtx, tailX + ox, midY + oy, 3, 1, i % 2 === 0 ? GOLD_RAMP[4] : '#7dd3fc');
+        pxRect(flyLightCtx, tailX + ox, midY + oy, 3, 1, GOLD_RAMP[3]);
+      }
+
+      ctx.drawImage(flyColorCv, 0, 0, cv.width, cv.height);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.45;
+      ctx.drawImage(flyLightCv, 0, 0, cv.width, cv.height);
+      ctx.restore();
+
+      // Subtle trailing afterimage
+      ctx.save();
+      ctx.globalAlpha = 0.24;
+      ctx.translate(bodyX - 18, bodyY);
+      ctx.rotate(Math.PI * 0.44);
+      ctx.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+
+      // Exact Goku sprite pitched horizontally forward into flight!
+      ctx.save();
+      ctx.translate(bodyX, bodyY);
+      ctx.rotate(Math.PI * 0.44);
+      ctx.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+
+      // Crisp crackling white-blue lightning streak underneath
+      if (Math.sin(nowSec * 22) > -0.2) {
+        ctx.save();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bodyX + 10, bodyY + 20);
+        ctx.lineTo(bodyX + 18, bodyY + 34);
+        ctx.lineTo(bodyX + 12, bodyY + 46);
+        ctx.lineTo(bodyX + 17, cv.height - 20);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      document.getElementById('ind-fly-dash').textContent = 'Goku gốc · Bay ngang';
+    }
+
+    function loop(now) {
+      requestAnimationFrame(loop);
+      if (!ready) return;
+      if (playing && now - last >= 1000 / fps) {
+        last = now;
+        idx++;
+      }
+      const wIdx = WALK_SEQ[idx % WALK_SEQ.length];
+      const aIdx = ATK_SEQ[idx % ATK_SEQ.length];
+      drawOne('cv-front', 'ind-front', frames.front[wIdx], wIdx, 5);
+      drawOne('cv-back', 'ind-back', frames.back[wIdx], wIdx, 5);
+      drawOne('cv-right', 'ind-right', frames.right[wIdx], wIdx, 5, false);
+      drawOne('cv-left', 'ind-left', frames.right[wIdx], wIdx, 5, true);
+      drawOne('cv-attack', 'ind-attack', frames.attack[aIdx], aIdx, 5);
+      drawKiBlast(idx, now * 0.001);
+      drawFlyUp(idx, now * 0.001);
+      drawFlyDash(idx, now * 0.001);
+    }
+    requestAnimationFrame(loop);
+
+    document.getElementById('btn-play').addEventListener('click', (e) => {
+      playing = !playing;
+      e.target.textContent = playing ? '⏸ Tạm dừng' : '▶ Tiếp tục';
+    });
+    document.getElementById('rng-fps').addEventListener('input', (e) => {
+      fps = Number(e.target.value);
+      document.getElementById('lbl-fps').textContent = fps;
+    });
+  </script>
+</body>
+</html>

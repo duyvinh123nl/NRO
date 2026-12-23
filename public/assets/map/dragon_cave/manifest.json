@@ -1,0 +1,41 @@
+{
+  "source": "C:\\Users\\tongv\\.gemini\\antigravity\\brain\\2deec8bd-a8ce-4c61-af5d-06c65791bddb\\.user_uploaded\\media_1797927520537_58d9be62.jpg",
+  "grid": {
+    "rows": 1,
+    "cols": 1,
+    "cell_w": 760,
+    "cell_h": 625
+  },
+  "anchor": [
+    380,
+    617
+  ],
+  "outline": "defringe",
+  "palette_colors": 0,
+  "qc": {
+    "alpha_binary": true,
+    "spill_count": 0,
+    "spill": [],
+    "rows": {
+      "cave": {
+        "adjacent_iou": [],
+        "half_cycle_iou": [],
+        "has_duplicate_half_cycle": false
+      }
+    }
+  },
+  "frames": {
+    "cave_0.png": {
+      "row": "cave",
+      "col": 0,
+      "x": 0,
+      "y": 0,
+      "w": 760,
+      "h": 625,
+      "anchor": [
+        380,
+        617
+      ]
+    }
+  }
+}

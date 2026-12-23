@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="sbg" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#92400e"/>
+      <stop offset="100%" stop-color="#0b1220"/>
+    </radialGradient>
+    <linearGradient id="gi" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#sbg)"/>
+  <circle cx="128" cy="126" r="98" fill="none" stroke="#fde047" stroke-width="5" opacity="0.5"/>
+  <!-- Orange Gi & blue undershirt -->
+  <path d="M22 256 C36 192, 82 178, 128 178 C174 178, 220 192, 234 256 Z" fill="url(#gi)" stroke="#0f172a" stroke-width="6"/>
+  <polygon points="94,184 128,236 162,184" fill="#1d4ed8" stroke="#0f172a" stroke-width="5"/>
+  <!-- Neck -->
+  <rect x="106" y="160" width="44" height="36" rx="10" fill="#f4c29b" stroke="#0f172a" stroke-width="5"/>
+  <!-- Spiky black Saiyan hair -->
+  <path d="M62 128 L26 108 L68 96 L48 54 L94 74 L128 18 L158 72 L208 46 L186 92 L230 108 L192 128 L182 156 L74 156 Z" fill="#18181b" stroke="#0f172a" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Face -->
+  <path d="M80 112 C80 86, 176 86, 176 112 C176 154, 152 178, 128 178 C104 178, 80 154, 80 112 Z" fill="#f4c29b" stroke="#0f172a" stroke-width="6"/>
+  <!-- Front hair bangs -->
+  <polygon points="84,104 102,130 118,98 128,128 142,98 158,128 172,102 156,82 100,82" fill="#18181b" stroke="#0f172a" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Eyes -->
+  <polygon points="90,126 120,132 116,144 92,142" fill="#fff" stroke="#0f172a" stroke-width="4"/>
+  <polygon points="166,126 136,132 140,144 164,142" fill="#fff" stroke="#0f172a" stroke-width="4"/>
+  <circle cx="109" cy="136" r="5.5" fill="#0f172a"/>
+  <circle cx="147" cy="136" r="5.5" fill="#0f172a"/>
+  <!-- Confident grin -->
+  <path d="M110 158 Q128 168 146 155" fill="none" stroke="#0f172a" stroke-width="5" stroke-linecap="round"/>
+</svg>
