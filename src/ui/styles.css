@@ -1545,12 +1545,18 @@ html, body, #game-root {
 .wm-edge {
   fill: none;
   stroke: #fde047;
-  stroke-width: 0.34;
+  stroke-width: 0.25;
   stroke-linecap: round;
   stroke-dasharray: 2.2 1.4;
   filter: drop-shadow(0 0 0.5px rgba(250, 204, 21, 0.85));
   animation: wmDash 1.4s linear infinite;
   opacity: 0.82;
+}
+.wm-edge-faint {
+  opacity: 0.14;
+  filter: none;
+  animation: none;
+  stroke-dasharray: 1.2 1.6;
 }
 @keyframes wmDash {
   from { stroke-dashoffset: 0; }
@@ -1618,22 +1624,21 @@ html, body, #game-root {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: rgba(6, 11, 22, 0.78);
-  backdrop-filter: blur(4px);
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  color: #f8fafc;
-  font-size: 9.5px;
-  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(6, 11, 22, 0.45);
+  border: none;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
   line-height: 1.2;
   white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 3px #000, 0 0 6px #000;
   pointer-events: none;
   transition: background 0.14s ease, border-color 0.14s ease;
 }
 .wm-pin-tier {
+  display: none;
   font-style: normal;
   font-size: 8.5px;
   font-weight: 800;
@@ -1641,11 +1646,14 @@ html, body, #game-root {
   padding-left: 4px;
   border-left: 1px solid rgba(250, 204, 21, 0.28);
 }
+.wm-pin:hover .wm-pin-tier,
+.wm-pin.sel .wm-pin-tier { display: inline; }
 .wm-pin:hover .wm-pin-label,
 .wm-pin.sel .wm-pin-label {
-  border-color: #fde047;
-  background: rgba(24, 18, 6, 0.94);
+  border: 1px solid #fde047;
+  background: rgba(24, 18, 6, 0.92);
   color: #fff;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.55);
 }
 .wm-pin-here {
   position: absolute;

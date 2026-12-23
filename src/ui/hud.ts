@@ -2679,8 +2679,28 @@ export class HUDController {
       )
       .join('');
 
+    // Tên rút gọn hiển thị trên ghim bản đồ (tên đầy đủ vẫn ở cột chi tiết bên phải)
+    const MAP_SHORT_NAMES: Record<string, string> = {
+      'Tháp Karin & Thần Điện Thượng Đế': 'Tháp Karin',
+      'Đảo Kame (Nhà Quy Lão)': 'Đảo Kame',
+      'Rừng Paozu & Nhà Goku': 'Rừng Paozu',
+      'Sa Mạc Yamcha & Ốc Đảo': 'Sa Mạc Yamcha',
+      'Võ Đài Thiên Hạ Đệ Nhất': 'Võ Đài Thiên Hạ',
+    };
+    const shortPinName = (n: string) => MAP_SHORT_NAMES[n] || n;
+
+    // Chỉ vẽ đường nối + mũi tên nổi bật cho các tuyến xuất phát từ khu vực đang chọn;
+    // các tuyến khác để cực mờ và không có mũi tên để tránh rối mắt.
     const svgLines = edges
-      .map(({ from, to }) => `<line x1="${from.mapX}" y1="${from.mapY}" x2="${to.mapX}" y2="${to.mapY}" class="wm-edge" marker-end="url(#map-arrow)" />`)
+      .map(({ from, to }) => {
+        const isFromSel = from.id === sel.id || to.id === sel.id;
+        if (!isFromSel) {
+          return `<line x1="${from.mapX}" y1="${from.mapY}" x2="${to.mapX}" y2="${to.mapY}" class="wm-edge wm-edge-faint" />`;
+        }
+        const a = from.id === sel.id ? from : to;
+        const b = from.id === sel.id ? to : from;
+        return `<line x1="${a.mapX}" y1="${a.mapY}" x2="${b.mapX}" y2="${b.mapY}" class="wm-edge wm-edge-active" marker-end="url(#map-arrow)" />`;
+      })
       .join('');
 
     const pinsHtml = zoneList
@@ -2693,7 +2713,7 @@ export class HUDController {
         return `<button class="wm-pin ${isSel ? 'sel' : ''} ${isHere ? 'here' : ''} ${locked ? 'locked' : ''} ${boss ? 'boss' : ''}" style="left:${w.mapX}%;top:${w.mapY}%;--pin-color:${col}" data-wp="${w.id}" data-planet="${planet}" title="${w.vietnameseName} · ${w.recommendedTier} · Lực chiến ${fmt(w.minPower)}+">
           <span class="wm-pin-dot">${kindIcon(w.kind)}</span>
           ${boss ? '<span class="wm-pin-blink"></span>' : ''}
-          <span class="wm-pin-label">${w.vietnameseName}<em class="wm-pin-tier">${w.recommendedTier}</em></span>
+          <span class="wm-pin-label">${shortPinName(w.vietnameseName)}<em class="wm-pin-tier">${w.recommendedTier}</em></span>
           ${isHere ? '<span class="wm-pin-here">📍 Bạn đang ở đây</span>' : ''}
         </button>`;
       })
@@ -2727,7 +2747,7 @@ export class HUDController {
                   <img class="wm-map-img" src="${pTab.bgImage}" alt="${pTab.vietnameseName}" draggable="false" />
                   <svg class="wm-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                     <defs>
-                      <marker id="map-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+                      <marker id="map-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
                         <path d="M 0 0 L 10 5 L 0 10 z" fill="#fde047"></path>
                       </marker>
                     </defs>
