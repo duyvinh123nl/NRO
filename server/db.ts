@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,13 +41,61 @@ export function loadDb(): DbShape {
       const raw = fs.readFileSync(DB_FILE, 'utf8');
       const parsed = JSON.parse(raw) as Partial<DbShape>;
       cache = { users: Array.isArray(parsed.users) ? parsed.users : [] };
+      ensureBuiltInTestAccount(cache);
       return cache;
     }
   } catch (err) {
     console.error('[db] Không đọc được db.json, tạo mới:', err);
   }
   cache = emptyDb();
+  ensureBuiltInTestAccount(cache);
   return cache;
+}
+
+/** Tài khoản test full tài nguyên tự khởi tạo cho bản Beta/Render (xóa khi mở chính thức) */
+function ensureBuiltInTestAccount(db: DbShape): void {
+  const exists = db.users.some((u) => u.username.toLowerCase() === 'test');
+  if (exists) return;
+  const now = Date.now();
+  const fullState = {
+    playerName: 'Chiến Binh Test',
+    race: 'saiyan',
+    power: 50_000_000_000,
+    potential: 99_999_999_999,
+    scouterPower: 50_000_000,
+    zeni: 999_999_999,
+    diamonds: 99_999,
+    hp: 25_000,
+    maxHp: 25_000,
+    ki: 12_000,
+    maxKi: 12_000,
+    statPoints: 5_000,
+    stats: { str: 500, kiPow: 500, vit: 500, hpMaxStat: 5_000, kiMaxStat: 2_000 },
+    bag: [
+      { id: 'senzu', name: 'Đậu Thần', category: 'consumable', count: 99, rarity: 'legend', icon: '🌿', desc: 'Hồi đầy 100% HP & Ki tức thì (phím 0).' },
+      { id: 'egg_normal', name: 'Trứng Đệ Tử Thường', category: 'consumable', count: 10, rarity: 'rare', icon: '🥚', desc: 'Nở ngẫu nhiên 1 trong 4 hành tinh.' },
+      { id: 'egg_mythic', name: 'Trứng Đệ Tử Xịn', category: 'consumable', count: 10, rarity: 'legend', icon: '🌟', desc: 'Nở ngẫu nhiên Mabư Jin, Broly hoặc Super Buu.' },
+      { id: 'mythic_egg_shard', name: 'Mảnh Trứng Thần Thoại', category: 'material', count: 30, rarity: 'legend', icon: '🔮', desc: 'Ghép 10 mảnh thành 1 Trứng Đệ Tử Xịn.' },
+      { id: 'disciple_skill_scroll', name: 'Sách Đổi Chiêu Đệ', category: 'consumable', count: 20, rarity: 'epic', icon: '📜', desc: 'Đổi ngẫu nhiên chiêu trong Ô chiêu đã mở của Đệ tử.' },
+      { id: 'skh_chest', name: 'Rương Set Kích Hoạt', category: 'bag', count: 15, rarity: 'legend', icon: '🎁', desc: 'Mở nhận 1 món Set Kích Hoạt theo tộc.' },
+      { id: 'potara_shard', name: 'Mảnh Bông tai Porata', category: 'material', count: 50, rarity: 'legend', icon: '💍', desc: 'Ghép Bông tai Porata Cấp 1–3.' },
+      { id: 'shard_forge', name: 'Mảnh rèn tuyệt phẩm', category: 'material', count: 99, rarity: 'rare', icon: '🔩', desc: 'Dùng nâng cấp trang bị tại Lò rèn.' },
+      { id: 'capsule', name: 'Viên Nang Capsule', category: 'bag', count: 50, rarity: 'rare', icon: '💊', desc: 'Mở trong Xưởng (K) nhận quà ngẫu nhiên.' },
+      { id: 'copper_ore', name: 'Quặng Đồng', category: 'material', count: 99, rarity: 'uncommon', icon: '🪨', desc: 'Nguyên liệu rèn cường hóa trang bị.' },
+    ],
+  };
+  db.users.push({
+    id: newUserId(),
+    username: 'test',
+    passwordHash: bcrypt.hashSync('123456', 10),
+    playerName: 'Chiến Binh Test',
+    race: 'saiyan',
+    stateJson: JSON.stringify(fullState),
+    power: fullState.power,
+    zeni: fullState.zeni,
+    updatedAt: now,
+    createdAt: now,
+  });
 }
 
 export function saveDbNow(): void {
