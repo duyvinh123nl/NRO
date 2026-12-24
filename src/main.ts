@@ -3,6 +3,7 @@ import { createInitialState, EQUIP_SLOTS, getSkillsForRace, INITIAL_DRAGON_BALLS
 import { SoundEngine } from './engine/sound';
 import { World2D } from './engine/world2d';
 import { HUDController } from './ui/hud';
+import { LoginFlowController } from './ui/panels/loginFlow';
 import { multiplayer, formatZoneChannelRoom } from './net/multiplayer';
 import type { EquipSlot, RaceId } from './types';
 
@@ -193,32 +194,11 @@ function applySavedAccountState(saved: unknown, user?: { playerName?: string; ra
   hud?.refreshBars();
 }
 
-async function initMultiplayer() {
-  const savedToken = localStorage.getItem('nro_mp_token');
-  if (savedToken) {
-    multiplayer.token = savedToken;
-    const me = await multiplayer.fetchMe();
-    if (me.ok && me.user) {
-      applySavedAccountState(me.savedState, me.user);
-      hud?.updateAuthButton();
-    } else if (!multiplayer.serverOnline) {
-      // Server đang tắt -> giữ token, chơi offline bình thường
-    } else {
-      localStorage.removeItem('nro_mp_token');
-      multiplayer.token = null;
-    }
-  }
-  multiplayer.connectSocket({
-    zoneId: formatZoneChannelRoom(state.zoneId, state.channel),
-    playerName: state.playerName,
-    race: state.race,
-    snapshot: world.getLocalSyncSnapshot(),
-  });
-}
+let inWorld = false;
 
 let lastZone = formatZoneChannelRoom(state.zoneId, state.channel);
 window.setInterval(() => {
-  if (!multiplayer.connected) return;
+  if (!inWorld || !multiplayer.connected) return;
   const snap = world.getLocalSyncSnapshot();
   const roomKey = formatZoneChannelRoom(state.zoneId, state.channel);
   if (roomKey !== lastZone) {
@@ -229,31 +209,77 @@ window.setInterval(() => {
   }
 }, 70);
 
-// Tự động lưu tiến độ nhân vật lên server mỗi 15 giây nếu đã đăng nhập
+// Tự động lưu tiến độ nhân vật lên server mỗi 15 giây khi đang ở trong thế giới
 window.setInterval(() => {
-  if (multiplayer.token) {
+  if (inWorld && multiplayer.token && multiplayer.activeCharId) {
     void multiplayer.saveState(state);
   }
 }, 15000);
 
 window.addEventListener('beforeunload', () => {
-  if (multiplayer.token) {
+  if (inWorld && multiplayer.token && multiplayer.activeCharId) {
     void multiplayer.saveState(state);
   }
 });
 
+const loginFlow = new LoginFlowController({
+  onVisibilityChange: (open) => {
+    if (open) {
+      inWorld = false;
+      state.activePanel = null;
+      hud?.renderPanel();
+    }
+  },
+  onEnterWorld: ({ mode, savedState, user, character }) => {
+    if (mode === 'online') {
+      applySavedAccountState(savedState, {
+        playerName: character?.playerName ?? user?.playerName,
+        race: character?.race ?? user?.race,
+        power: character?.power ?? user?.power,
+        zeni: character?.zeni ?? user?.zeni,
+      });
+      hud?.updateAuthButton();
+      inWorld = true;
+      lastZone = formatZoneChannelRoom(state.zoneId, state.channel);
+      multiplayer.connectSocket({
+        zoneId: lastZone,
+        playerName: state.playerName,
+        race: state.race,
+        snapshot: world.getLocalSyncSnapshot(),
+      });
+    } else {
+      multiplayer.disconnect();
+      inWorld = true;
+      hud?.updateAuthButton();
+      hud?.refreshBars();
+    }
+  },
+});
+
+async function handleSwitchCharacter() {
+  if (inWorld && multiplayer.token && multiplayer.activeCharId) {
+    await multiplayer.saveState(state);
+  }
+  inWorld = false;
+  multiplayer.disconnect();
+  void loginFlow.openCharacterSelect();
+}
+
 hud = new HUDController(hudRoot, labelsRoot, state, world, sound, {
   onAccountLoaded: (saved, user) => {
     applySavedAccountState(saved, user);
+    inWorld = true;
+    lastZone = formatZoneChannelRoom(state.zoneId, state.channel);
     multiplayer.connectSocket({
-      zoneId: formatZoneChannelRoom(state.zoneId, state.channel),
+      zoneId: lastZone,
       playerName: state.playerName,
       race: state.race,
       snapshot: world.getLocalSyncSnapshot(),
     });
   },
+  onSwitchCharacter: () => {
+    void handleSwitchCharacter();
+  },
 });
-hud.showLoadingSplash(() => {
-  hud.refreshBars();
-  void initMultiplayer();
-});
+
+void loginFlow.start();

@@ -4642,6 +4642,7 @@ export class World2D {
       }
     });
     this.canvas.addEventListener('pointerdown', (e) => {
+      if (document.body.classList.contains('login-flow-open')) return;
       if (e.pointerType !== 'touch' || this.state.activePanel || this.playerDead) return;
       const rect = this.canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
@@ -4676,6 +4677,7 @@ export class World2D {
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
+    if (document.body.classList.contains('login-flow-open')) return;
     if ((window as unknown as { __nroRebindingKey?: boolean }).__nroRebindingKey) return;
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -5416,7 +5418,7 @@ export class World2D {
 
     let ix = 0;
     let iz = 0;
-    if (!this.state.activePanel && !castingBeam && this.regenTimer <= 0) {
+    if (!document.body.classList.contains('login-flow-open') && !this.state.activePanel && !castingBeam && this.regenTimer <= 0) {
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) iz -= 1;
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iz += 1;
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) ix -= 1;

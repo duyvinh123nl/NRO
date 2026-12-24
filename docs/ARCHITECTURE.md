@@ -40,7 +40,7 @@ Mở riêng từng cuộc chat theo mục tiêu, làm việc trên nhánh `dev` 
   - `sound.ts`: âm thanh Web Audio API.
 - **Giao diện (`src/ui/`):**
   - `hud.ts` *(~3.7k dòng — đã tách gọn từ 6.2k dòng)* & `styles.css`: HUD màn hình chơi, thanh HP/KI/Skill, Chat, Minimap, Target Frame, Auth/BXH.
-  - `panels/`: `inventoryPanel.ts` (Túi đồ · Chỉ số · Thời trang · Đệ tử), `mentorPanel.ts` (Truyền Thụ), `worldMapPanel.ts` (Bản đồ `M`), `autoPanel.ts` (Cài đặt Auto), `npcDialoguePanel.ts` (Hộp thoại NPC), `mobileControls.ts` (Joystick cảm ứng 8 hướng · cụm nút chiến đấu đa chạm · nhắc xoay ngang), `uiHelpers.ts`.
+  - `panels/`: `loginFlow.ts` (Đăng nhập/Đăng ký · Chọn & Tạo tối đa 4 nhân vật · responsive PC/Mobile), `inventoryPanel.ts` (Túi đồ · Chỉ số · Thời trang · Đệ tử), `mentorPanel.ts` (Truyền Thụ), `worldMapPanel.ts` (Bản đồ `M`), `autoPanel.ts` (Cài đặt Auto), `npcDialoguePanel.ts` (Hộp thoại NPC), `mobileControls.ts` (Joystick cảm ứng 8 hướng · cụm nút chiến đấu đa chạm · nhắc xoay ngang), `uiHelpers.ts`.
 - **Multiplayer & Backend:**
   - `src/net/multiplayer.ts`: Client REST + Socket.IO (dev → `localhost:3001`, prod → `window.location.origin`).
   - `server/index.ts`, `server/db.ts`: Express 5 + Socket.IO + lưu tài khoản + serve `dist/` khi deploy.

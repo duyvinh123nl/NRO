@@ -13,11 +13,34 @@ export interface MultiplayerUser {
   createdAt?: number;
 }
 
+export interface CharacterSummary {
+  id: string;
+  playerName: string;
+  race: RaceKey | string;
+  power: number;
+  zeni: number;
+  zoneName?: string;
+  updatedAt: number;
+  createdAt?: number;
+}
+
 export interface AuthResult {
   ok: boolean;
   token?: string;
   user?: MultiplayerUser;
+  characters?: CharacterSummary[];
+  activeCharId?: string;
   savedState?: unknown;
+  error?: string;
+}
+
+export interface CharacterActionResult {
+  ok: boolean;
+  character?: CharacterSummary;
+  characters?: CharacterSummary[];
+  activeCharId?: string;
+  savedState?: unknown;
+  user?: MultiplayerUser;
   error?: string;
 }
 
@@ -142,6 +165,8 @@ export class MultiplayerClient {
   public readonly baseUrl: string;
   public token: string | null = null;
   public user: MultiplayerUser | null = null;
+  public characters: CharacterSummary[] = [];
+  public activeCharId = '';
   public zoneId = 'kame';
   public connected = false;
   public callbacks: MultiplayerCallbacks = {};
@@ -182,14 +207,16 @@ export class MultiplayerClient {
     }
   }
 
-  async register(username: string, password: string, playerName: string, race: string): Promise<AuthResult> {
+  async register(username: string, password: string, playerName = '', race = 'saiyan'): Promise<AuthResult> {
     const r = await this.request<AuthResult>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ username, password, playerName, race }),
+      body: JSON.stringify({ username, password, playerName: playerName || username, race }),
     });
     if (r.ok && r.token && r.user) {
       this.token = r.token;
       this.user = r.user;
+      this.characters = Array.isArray(r.characters) ? r.characters : [];
+      this.activeCharId = r.activeCharId || '';
     }
     return r;
   }
@@ -202,6 +229,8 @@ export class MultiplayerClient {
     if (r.ok && r.token && r.user) {
       this.token = r.token;
       this.user = r.user;
+      this.characters = Array.isArray(r.characters) ? r.characters : [];
+      this.activeCharId = r.activeCharId || '';
     }
     return r;
   }
@@ -209,29 +238,87 @@ export class MultiplayerClient {
   async fetchMe(): Promise<AuthResult> {
     if (!this.token) return { ok: false, error: 'Chưa đăng nhập.' };
     const r = await this.request<AuthResult>('/api/auth/me', { method: 'GET' });
-    if (r.ok && r.user) this.user = r.user;
+    if (r.ok && r.user) {
+      this.user = r.user;
+      this.characters = Array.isArray(r.characters) ? r.characters : [];
+      this.activeCharId = r.activeCharId || '';
+    }
     return r;
+  }
+
+  async createCharacter(playerName: string, race: string): Promise<CharacterActionResult> {
+    if (!this.token) return { ok: false, error: 'Chưa đăng nhập.' };
+    const r = await this.request<CharacterActionResult>('/api/characters/create', {
+      method: 'POST',
+      body: JSON.stringify({ playerName, race }),
+    });
+    if (r.ok) {
+      if (r.user) this.user = r.user;
+      if (Array.isArray(r.characters)) this.characters = r.characters;
+      if (typeof r.activeCharId === 'string') this.activeCharId = r.activeCharId;
+    }
+    return r;
+  }
+
+  async selectCharacter(characterId: string): Promise<CharacterActionResult> {
+    if (!this.token) return { ok: false, error: 'Chưa đăng nhập.' };
+    const r = await this.request<CharacterActionResult>('/api/characters/select', {
+      method: 'POST',
+      body: JSON.stringify({ characterId }),
+    });
+    if (r.ok) {
+      if (r.user) this.user = r.user;
+      if (Array.isArray(r.characters)) this.characters = r.characters;
+      if (typeof r.activeCharId === 'string') this.activeCharId = r.activeCharId;
+    }
+    return r;
+  }
+
+  async deleteCharacter(characterId: string): Promise<CharacterActionResult> {
+    if (!this.token) return { ok: false, error: 'Chưa đăng nhập.' };
+    const r = await this.request<CharacterActionResult>(`/api/characters/${encodeURIComponent(characterId)}`, {
+      method: 'DELETE',
+    });
+    if (r.ok) {
+      if (r.user) this.user = r.user;
+      if (Array.isArray(r.characters)) this.characters = r.characters;
+      if (typeof r.activeCharId === 'string') this.activeCharId = r.activeCharId;
+    }
+    return r;
+  }
+
+  logout(): void {
+    this.token = null;
+    this.user = null;
+    this.characters = [];
+    this.activeCharId = '';
+    this.disconnect();
   }
 
   async saveState(
     state: unknown,
-    meta?: { power?: number; zeni?: number; race?: string; playerName?: string }
+    meta?: { power?: number; zeni?: number; race?: string; playerName?: string; zoneName?: string; characterId?: string }
   ): Promise<{ ok: boolean; updatedAt?: number; error?: string }> {
     if (!this.token) return { ok: false, error: 'Chưa đăng nhập.' };
     const s = (state && typeof state === 'object' ? state : {}) as Record<string, unknown>;
     const body = {
       state,
+      characterId: meta?.characterId ?? this.activeCharId,
       power: meta?.power ?? s.power ?? 0,
       zeni: meta?.zeni ?? s.zeni ?? 0,
       race: meta?.race ?? s.race ?? 'saiyan',
       playerName: meta?.playerName ?? s.playerName ?? this.user?.playerName ?? '',
+      zoneName: meta?.zoneName ?? s.zone ?? 'Đảo Kame',
     };
-    const r = await this.request<{ ok: boolean; updatedAt?: number; user?: MultiplayerUser }>('/api/save', {
+    const r = await this.request<{ ok: boolean; updatedAt?: number; activeCharId?: string; user?: MultiplayerUser }>('/api/save', {
       method: 'POST',
       body: JSON.stringify(body),
       keepalive: true,
     } as RequestInit);
-    if (r.ok && r.user) this.user = r.user;
+    if (r.ok) {
+      if (r.user) this.user = r.user;
+      if (typeof r.activeCharId === 'string') this.activeCharId = r.activeCharId;
+    }
     return { ok: Boolean(r.ok), updatedAt: r.updatedAt, error: r.error };
   }
 

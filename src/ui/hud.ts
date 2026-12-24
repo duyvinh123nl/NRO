@@ -182,6 +182,7 @@ export class HUDController {
   private channelCdTimer: ReturnType<typeof setTimeout> | null = null;
   private mobileControls: MobileControls | null = null;
   private onAccountLoaded?: (savedState: unknown, user?: MultiplayerUser) => void;
+  private onSwitchCharacter?: () => void;
 
   constructor(
     root: HTMLElement,
@@ -189,7 +190,10 @@ export class HUDController {
     state: GameState,
     world: World2D,
     sound: SoundEngine,
-    opts?: { onAccountLoaded?: (savedState: unknown, user?: MultiplayerUser) => void }
+    opts?: {
+      onAccountLoaded?: (savedState: unknown, user?: MultiplayerUser) => void;
+      onSwitchCharacter?: () => void;
+    }
   ) {
     this.root = root;
     this.labelsRoot = labelsRoot;
@@ -197,6 +201,7 @@ export class HUDController {
     this.world = world;
     this.sound = sound;
     this.onAccountLoaded = opts?.onAccountLoaded;
+    this.onSwitchCharacter = opts?.onSwitchCharacter;
     this.renderShell();
     this.bindGlobalKeys();
   }
@@ -249,6 +254,7 @@ export class HUDController {
 
   private bindGlobalKeys() {
     window.addEventListener('keydown', (e) => {
+      if (document.body.classList.contains('login-flow-open')) return;
       if (this.rebindingKey) {
         e.preventDefault();
         e.stopPropagation();
@@ -3209,7 +3215,10 @@ export class HUDController {
         </div>
         <div class="mn-foot">
           <span class="mn-foot-hint">Nhấn <kbd class="mn-tile-key">Esc</kbd> bất kỳ lúc nào để đóng menu</span>
-          <button class="mn-resume-btn" data-close="1">▶ TIẾP TỤC CHƠI</button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button type="button" class="mn-quick-btn" data-mn-action="switch_char" title="Lưu tiến độ và quay lại màn chọn nhân vật">🔄 Đổi nhân vật</button>
+            <button class="mn-resume-btn" data-close="1">▶ TIẾP TỤC CHƠI</button>
+          </div>
         </div>
       </div>
     `;
@@ -3970,6 +3979,7 @@ export class HUDController {
         this.togglePanel(null);
         if (act === 'auth') this.openAuthModal();
         else if (act === 'lb') this.openLeaderboardModal();
+        else if (act === 'switch_char') this.onSwitchCharacter?.();
       })
     );
     mount.querySelectorAll('[data-otab]').forEach((el) =>

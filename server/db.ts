@@ -9,16 +9,32 @@ const __dirname = path.dirname(__filename);
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 
+export const MAX_CHARACTERS = 4;
+
+export interface DbCharacter {
+  id: string;
+  playerName: string;
+  race: string;
+  power: number;
+  zeni: number;
+  zoneName?: string;
+  stateJson: string;
+  updatedAt: number;
+  createdAt: number;
+}
+
 export interface DbUser {
   id: string;
   username: string;
   passwordHash: string;
   playerName: string;
   race: string;
-  /** JSON string của GameState đã lưu trên client */
+  /** JSON string của GameState đã lưu trên client (giữ tương thích ngược) */
   stateJson: string;
   power: number;
   zeni: number;
+  characters?: DbCharacter[];
+  activeCharId?: string;
   updatedAt: number;
   createdAt: number;
 }
@@ -42,6 +58,11 @@ export function loadDb(): DbShape {
       const parsed = JSON.parse(raw) as Partial<DbShape>;
       cache = { users: Array.isArray(parsed.users) ? parsed.users : [] };
       ensureBuiltInTestAccount(cache);
+      let migrated = false;
+      for (const u of cache.users) {
+        if (normalizeUserCharacters(u)) migrated = true;
+      }
+      if (migrated) saveDbSoon(200);
       return cache;
     }
   } catch (err) {
@@ -49,7 +70,85 @@ export function loadDb(): DbShape {
   }
   cache = emptyDb();
   ensureBuiltInTestAccount(cache);
+  for (const u of cache.users) normalizeUserCharacters(u);
   return cache;
+}
+
+/** Đảm bảo tương thích ngược 100%: chuyển stateJson cũ thành nhân vật đầu tiên trong characters[] */
+export function normalizeUserCharacters(u: DbUser): boolean {
+  let changed = false;
+  if (!Array.isArray(u.characters)) {
+    u.characters = [];
+    changed = true;
+    if (u.stateJson && u.stateJson.trim().length > 2) {
+      let zoneName = 'Đảo Kame';
+      let pName = u.playerName || u.username;
+      let race = u.race || 'saiyan';
+      let power = u.power || 0;
+      let zeni = u.zeni || 0;
+      try {
+        const s = JSON.parse(u.stateJson) as Record<string, unknown>;
+        if (typeof s.playerName === 'string' && s.playerName.trim()) pName = s.playerName.trim();
+        if (typeof s.race === 'string' && s.race) race = s.race;
+        if (typeof s.power === 'number') power = Math.max(power, Math.round(s.power));
+        if (typeof s.zeni === 'number') zeni = Math.max(zeni, Math.round(s.zeni));
+        if (typeof s.zone === 'string' && s.zone.trim()) zoneName = s.zone.trim();
+      } catch {
+        /* ignore */
+      }
+      const ch: DbCharacter = {
+        id: newUserId(),
+        playerName: pName,
+        race,
+        power,
+        zeni,
+        zoneName,
+        stateJson: u.stateJson,
+        updatedAt: u.updatedAt || Date.now(),
+        createdAt: u.createdAt || Date.now(),
+      };
+      u.characters.push(ch);
+      u.activeCharId = ch.id;
+    }
+  }
+  if (u.characters.length > 0) {
+    if (!u.activeCharId || !u.characters.some((c) => c.id === u.activeCharId)) {
+      u.activeCharId = u.characters[0].id;
+      changed = true;
+    }
+  } else if (u.activeCharId) {
+    u.activeCharId = '';
+    changed = true;
+  }
+  return changed;
+}
+
+export function getActiveCharacter(u: DbUser): DbCharacter | undefined {
+  normalizeUserCharacters(u);
+  if (!u.characters || u.characters.length === 0) return undefined;
+  return u.characters.find((c) => c.id === u.activeCharId) || u.characters[0];
+}
+
+export function syncUserSummaryFromCharacters(u: DbUser): void {
+  normalizeUserCharacters(u);
+  const chars = u.characters || [];
+  if (chars.length === 0) {
+    u.power = 0;
+    u.zeni = 0;
+    u.stateJson = '';
+    u.activeCharId = '';
+    return;
+  }
+  const active = getActiveCharacter(u) || chars[0];
+  let best = active;
+  for (const c of chars) {
+    if (c.power > best.power) best = c;
+  }
+  u.playerName = active.playerName;
+  u.race = active.race;
+  u.stateJson = active.stateJson;
+  u.power = best.power;
+  u.zeni = active.zeni;
 }
 
 /** Tài khoản test full tài nguyên tự khởi tạo cho bản Beta/Render (xóa khi mở chính thức) */
@@ -149,6 +248,8 @@ export function createUser(input: {
     stateJson: '',
     power: 0,
     zeni: 0,
+    characters: [],
+    activeCharId: '',
     updatedAt: now,
     createdAt: now,
   };

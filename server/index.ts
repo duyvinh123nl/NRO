@@ -11,10 +11,17 @@ import {
   createUser,
   findUserById,
   findUserByUsername,
+  getActiveCharacter,
   getLeaderboard,
   loadDb,
+  MAX_CHARACTERS,
+  newUserId,
+  normalizeUserCharacters,
   saveDbNow,
+  saveDbSoon,
+  syncUserSummaryFromCharacters,
   updateUser,
+  type DbCharacter,
   type DbUser,
 } from './db.ts';
 
@@ -57,13 +64,48 @@ function toPublicUser(u: DbUser): PublicUser {
   };
 }
 
-function parseSavedState(u: DbUser): unknown {
-  if (!u.stateJson) return null;
+interface PublicCharacter {
+  id: string;
+  playerName: string;
+  race: string;
+  power: number;
+  zeni: number;
+  zoneName?: string;
+  updatedAt: number;
+  createdAt: number;
+}
+
+function toPublicCharacter(c: DbCharacter): PublicCharacter {
+  return {
+    id: c.id,
+    playerName: c.playerName,
+    race: c.race,
+    power: c.power,
+    zeni: c.zeni,
+    zoneName: c.zoneName || 'Đảo Kame',
+    updatedAt: c.updatedAt,
+    createdAt: c.createdAt,
+  };
+}
+
+function toPublicCharacters(u: DbUser): PublicCharacter[] {
+  normalizeUserCharacters(u);
+  return (u.characters || []).map(toPublicCharacter);
+}
+
+function parseSavedStateJson(raw?: string): unknown {
+  if (!raw) return null;
   try {
-    return JSON.parse(u.stateJson);
+    return JSON.parse(raw);
   } catch {
     return null;
   }
+}
+
+function parseSavedState(u: DbUser): unknown {
+  const active = getActiveCharacter(u);
+  if (active) return parseSavedStateJson(active.stateJson);
+  return parseSavedStateJson(u.stateJson);
 }
 
 function signToken(u: DbUser): string {
@@ -110,7 +152,13 @@ app.post('/api/auth/register', (req, res) => {
     const passwordHash = bcrypt.hashSync(password, 10);
     const user = createUser({ username, passwordHash, playerName, race });
     saveDbNow();
-    return res.json({ ok: true, token: signToken(user), user: toPublicUser(user) });
+    return res.json({
+      ok: true,
+      token: signToken(user),
+      user: toPublicUser(user),
+      characters: toPublicCharacters(user),
+      activeCharId: user.activeCharId || '',
+    });
   } catch (err) {
     console.error('[register]', err);
     return res.status(500).json({ ok: false, error: 'Lỗi máy chủ khi đăng ký.' });
@@ -126,10 +174,13 @@ app.post('/api/auth/login', (req, res) => {
     if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
       return res.status(401).json({ ok: false, error: 'Sai tên đăng nhập hoặc mật khẩu.' });
     }
+    normalizeUserCharacters(user);
     return res.json({
       ok: true,
       token: signToken(user),
       user: toPublicUser(user),
+      characters: toPublicCharacters(user),
+      activeCharId: user.activeCharId || '',
       savedState: parseSavedState(user),
     });
   } catch (err) {
@@ -141,13 +192,123 @@ app.post('/api/auth/login', (req, res) => {
 app.get('/api/auth/me', (req, res) => {
   const user = authFromHeader(req);
   if (!user) return res.status(401).json({ ok: false, error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' });
-  return res.json({ ok: true, user: toPublicUser(user), savedState: parseSavedState(user) });
+  normalizeUserCharacters(user);
+  return res.json({
+    ok: true,
+    user: toPublicUser(user),
+    characters: toPublicCharacters(user),
+    activeCharId: user.activeCharId || '',
+    savedState: parseSavedState(user),
+  });
+});
+
+// ============================ CHARACTERS API (MAX 4) ============================
+app.post('/api/characters/create', (req, res) => {
+  const user = authFromHeader(req);
+  if (!user) return res.status(401).json({ ok: false, error: 'Chưa đăng nhập.' });
+  try {
+    normalizeUserCharacters(user);
+    const chars = user.characters || (user.characters = []);
+    if (chars.length >= MAX_CHARACTERS) {
+      return res.status(400).json({ ok: false, error: `Mỗi tài khoản chỉ tạo tối đa ${MAX_CHARACTERS} nhân vật.` });
+    }
+    const body = req.body || {};
+    const playerName = String(body.playerName ?? '').replace(/\s+/g, ' ').trim();
+    const race = String(body.race ?? 'saiyan');
+    if (playerName.length < 3 || playerName.length > 18) {
+      return res.status(400).json({ ok: false, error: 'Tên nhân vật cần từ 3 đến 18 ký tự.' });
+    }
+    if (!VALID_RACES.has(race)) {
+      return res.status(400).json({ ok: false, error: 'Hành tinh không hợp lệ.' });
+    }
+    const now = Date.now();
+    const ch: DbCharacter = {
+      id: newUserId(),
+      playerName,
+      race,
+      power: 0,
+      zeni: 0,
+      zoneName: 'Đảo Kame',
+      stateJson: '',
+      updatedAt: now,
+      createdAt: now,
+    };
+    chars.push(ch);
+    user.activeCharId = ch.id;
+    syncUserSummaryFromCharacters(user);
+    user.updatedAt = now;
+    saveDbNow();
+    return res.json({
+      ok: true,
+      character: toPublicCharacter(ch),
+      characters: toPublicCharacters(user),
+      activeCharId: user.activeCharId,
+      savedState: null,
+      user: toPublicUser(user),
+    });
+  } catch (err) {
+    console.error('[characters/create]', err);
+    return res.status(500).json({ ok: false, error: 'Lỗi máy chủ khi tạo nhân vật.' });
+  }
+});
+
+app.post('/api/characters/select', (req, res) => {
+  const user = authFromHeader(req);
+  if (!user) return res.status(401).json({ ok: false, error: 'Chưa đăng nhập.' });
+  try {
+    normalizeUserCharacters(user);
+    const charId = String((req.body || {}).characterId ?? '');
+    const ch = (user.characters || []).find((c) => c.id === charId);
+    if (!ch) return res.status(404).json({ ok: false, error: 'Không tìm thấy nhân vật.' });
+    user.activeCharId = ch.id;
+    syncUserSummaryFromCharacters(user);
+    saveDbSoon();
+    return res.json({
+      ok: true,
+      character: toPublicCharacter(ch),
+      characters: toPublicCharacters(user),
+      activeCharId: user.activeCharId,
+      savedState: parseSavedStateJson(ch.stateJson),
+      user: toPublicUser(user),
+    });
+  } catch (err) {
+    console.error('[characters/select]', err);
+    return res.status(500).json({ ok: false, error: 'Lỗi máy chủ khi chọn nhân vật.' });
+  }
+});
+
+app.delete('/api/characters/:id', (req, res) => {
+  const user = authFromHeader(req);
+  if (!user) return res.status(401).json({ ok: false, error: 'Chưa đăng nhập.' });
+  try {
+    normalizeUserCharacters(user);
+    const chars = user.characters || [];
+    const idx = chars.findIndex((c) => c.id === req.params.id);
+    if (idx < 0) return res.status(404).json({ ok: false, error: 'Không tìm thấy nhân vật.' });
+    chars.splice(idx, 1);
+    if (user.activeCharId === req.params.id) {
+      user.activeCharId = chars[0]?.id || '';
+    }
+    syncUserSummaryFromCharacters(user);
+    user.updatedAt = Date.now();
+    saveDbNow();
+    return res.json({
+      ok: true,
+      characters: toPublicCharacters(user),
+      activeCharId: user.activeCharId || '',
+      user: toPublicUser(user),
+    });
+  } catch (err) {
+    console.error('[characters/delete]', err);
+    return res.status(500).json({ ok: false, error: 'Lỗi máy chủ khi xóa nhân vật.' });
+  }
 });
 
 app.post('/api/save', (req, res) => {
   const user = authFromHeader(req);
   if (!user) return res.status(401).json({ ok: false, error: 'Chưa đăng nhập.' });
   try {
+    normalizeUserCharacters(user);
     const body = req.body || {};
     const state = body.state;
     if (!state || typeof state !== 'object') {
@@ -157,14 +318,58 @@ app.post('/api/save', (req, res) => {
     const zeni = Math.max(0, Math.round(Number(body.zeni ?? state.zeni ?? 0) || 0));
     const race = VALID_RACES.has(String(body.race ?? state.race)) ? String(body.race ?? state.race) : user.race;
     const playerName = String(body.playerName ?? state.playerName ?? user.playerName).trim().slice(0, 24) || user.playerName;
+    const zoneName = String(body.zoneName ?? state.zone ?? 'Đảo Kame').trim().slice(0, 48) || 'Đảo Kame';
     let stateJson: string;
     try {
       stateJson = JSON.stringify(state);
     } catch {
       return res.status(400).json({ ok: false, error: 'State không hợp lệ.' });
     }
-    const updated = updateUser(user.id, { stateJson, power, zeni, race, playerName });
-    return res.json({ ok: true, updatedAt: updated?.updatedAt ?? Date.now(), user: updated ? toPublicUser(updated) : toPublicUser(user) });
+    const now = Date.now();
+    const chars = user.characters || (user.characters = []);
+    const targetId = String(body.characterId || user.activeCharId || '');
+    let ch = chars.find((c) => c.id === targetId);
+    if (!ch && chars.length > 0) ch = chars[0];
+    if (!ch) {
+      ch = {
+        id: newUserId(),
+        playerName,
+        race,
+        power,
+        zeni,
+        zoneName,
+        stateJson,
+        updatedAt: now,
+        createdAt: now,
+      };
+      chars.push(ch);
+      user.activeCharId = ch.id;
+    } else {
+      ch.playerName = playerName;
+      ch.race = race;
+      ch.power = power;
+      ch.zeni = zeni;
+      ch.zoneName = zoneName;
+      ch.stateJson = stateJson;
+      ch.updatedAt = now;
+      user.activeCharId = ch.id;
+    }
+    syncUserSummaryFromCharacters(user);
+    const updated = updateUser(user.id, {
+      stateJson: user.stateJson,
+      power: user.power,
+      zeni: user.zeni,
+      race: user.race,
+      playerName: user.playerName,
+      characters: user.characters,
+      activeCharId: user.activeCharId,
+    });
+    return res.json({
+      ok: true,
+      updatedAt: updated?.updatedAt ?? now,
+      activeCharId: user.activeCharId,
+      user: updated ? toPublicUser(updated) : toPublicUser(user),
+    });
   } catch (err) {
     console.error('[save]', err);
     return res.status(500).json({ ok: false, error: 'Lỗi máy chủ khi lưu tiến độ.' });
