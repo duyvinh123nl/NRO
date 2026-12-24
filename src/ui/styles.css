@@ -11138,6 +11138,8 @@ html, body, #game-root {
     background: rgba(250, 204, 21, 0.16) !important;
   }
   .minimap-unit {
+    width: auto !important;
+    min-width: 0 !important;
     padding: 3px !important;
     border-radius: 10px !important;
     background: rgba(11, 18, 32, 0.86) !important;
@@ -11148,6 +11150,16 @@ html, body, #game-root {
     width: 96px !important;
     height: 96px !important;
     border-radius: 7px !important;
+    border-bottom: none !important;
+  }
+  .hud-top-center {
+    top: max(6px, env(safe-area-inset-top)) !important;
+    left: 44% !important;
+    transform: translateX(-50%) !important;
+  }
+  .hud-top-center .zone-title {
+    font-size: 11px !important;
+    padding: 3px 9px !important;
   }
   .minimap-meta,
   #hud-fps,
@@ -11167,6 +11179,8 @@ html, body, #game-root {
     overflow: visible !important;
     pointer-events: none !important;
   }
+  .hud-bottom-shell::before,
+  .hud-bottom-shell::after,
   .hud-bottom-center,
   .hud-bottom-right-wrap,
   .hud-bottom-right,
@@ -11224,6 +11238,8 @@ body.mobile-ui-active .mm-dir,
 body.mobile-ui-active #btn-reset-cd,
 body.mobile-ui-active #btn-weather,
 body.mobile-ui-active #btn-fullscreen,
+body.mobile-ui-active .hud-bottom-shell::before,
+body.mobile-ui-active .hud-bottom-shell::after,
 body.mobile-ui-active .hud-bottom-center,
 body.mobile-ui-active .hud-bottom-right-wrap,
 body.mobile-ui-active .hud-bottom-right,
@@ -11231,6 +11247,10 @@ body.mobile-ui-active .hud-wing-status-lip,
 body.mobile-ui-active .hud-wing-left-bar,
 body.mobile-ui-active .hud-wing-right-bar {
   display: none !important;
+}
+body.mobile-ui-active .minimap-unit {
+  width: auto !important;
+  min-width: 0 !important;
 }
 body.mobile-ui-active .mob-vitals-card,
 body.mobile-ui-active .mob-quick-nav {
