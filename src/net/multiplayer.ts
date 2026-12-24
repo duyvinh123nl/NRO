@@ -21,6 +21,27 @@ export interface AuthResult {
   error?: string;
 }
 
+export const MAX_CHANNELS = 5;
+export const CHANNEL_CAPACITY = 20;
+
+export interface ChannelStatusInfo {
+  id: number;
+  label: string;
+  players: number;
+  max: number;
+}
+
+export function parseChannelNumber(channel?: string): number {
+  const m = String(channel || '').match(/(\d+)/);
+  const n = m ? parseInt(m[1], 10) : 1;
+  return Math.max(1, Math.min(MAX_CHANNELS, Number.isFinite(n) ? n : 1));
+}
+
+export function formatZoneChannelRoom(zoneId: string, channel?: string): string {
+  const base = String(zoneId || 'kame').trim().toLowerCase().split('#')[0] || 'kame';
+  return `${base}#ch${parseChannelNumber(channel)}`;
+}
+
 export interface LeaderboardEntry {
   rank: number;
   id: string;
@@ -217,6 +238,15 @@ export class MultiplayerClient {
   async fetchLeaderboard(): Promise<{ ok: boolean; leaderboard: LeaderboardEntry[]; error?: string }> {
     const r = await this.request<{ ok: boolean; leaderboard: LeaderboardEntry[] }>('/api/leaderboard', { method: 'GET' });
     return { ok: Boolean(r.ok), leaderboard: Array.isArray(r.leaderboard) ? r.leaderboard : [], error: r.error };
+  }
+
+  async fetchChannels(zoneId: string): Promise<{ ok: boolean; channels: ChannelStatusInfo[]; error?: string }> {
+    const base = encodeURIComponent(String(zoneId || 'kame').split('#')[0] || 'kame');
+    const r = await this.request<{ ok: boolean; channels: ChannelStatusInfo[] }>(`/api/channels?zoneId=${base}`, { method: 'GET' }, 3500);
+    if (r.ok && Array.isArray(r.channels) && r.channels.length > 0) {
+      return { ok: true, channels: r.channels };
+    }
+    return { ok: false, channels: [], error: r.error };
   }
 
   // ============================ SOCKET.IO ============================

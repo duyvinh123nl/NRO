@@ -1,4 +1,5 @@
 import {
+  AUTO_REVIVE_DIAMOND_COST,
   BagItem,
   DiscipleMode,
   DiscipleSubTab,
@@ -14,9 +15,37 @@ import {
   Rarity,
   SkillCategory,
 } from '../types';
+import { EARTH_ROADS, EARTH_ZONE_LAYOUTS } from '../data/earthZoneLayouts';
 import {
+  buildCompactSkillTooltip,
   buildPowerTierTooltip,
+  canUpgradeSkillLevel,
+  computeBuyableStatPointsFromTn,
+  computeGearBonuses,
+  computeProgressiveStatTnCost,
   countEquippedSetPieces,
+  DEFAULT_KEYBINDS,
+  DEFAULT_SETTINGS,
+  formatKeyCode,
+  matchesKeybind,
+  saveGameSettings,
+  getSkillBookOffer,
+  getSkillEffectiveStats,
+  getSkillMasteryInfo,
+  getSkillProgressionMeta,
+  getTotalUpgradedStatPoints,
+  isSkillUnlockedByPower,
+  MENTOR_BRANCH_BY_ID,
+  MENTOR_BRANCHES,
+  MENTOR_NODE_BY_ID,
+  MENTOR_TREE_CONFIG,
+  canInvestMentorNode,
+  canRemoveMentorNode,
+  getBranchSpentPoints,
+  getNodeRank,
+  getTotalSpentPoints,
+  SKILL_MAX_LEVEL,
+  type MentorBranchId,
   DISCIPLE_GEAR_SLOTS,
   DISCIPLE_SKILL_SLOT_LABELS,
   DISCIPLE_SKILL_UNLOCK_POWERS,
@@ -65,117 +94,58 @@ import {
 } from '../data/gameData';
 import { CharacterPreview2D, getDisciplePortraitSrc, World2D } from '../engine/world2d';
 import { SoundEngine } from '../engine/sound';
-import { multiplayer, type MultiplayerUser } from '../net/multiplayer';
+import {
+  multiplayer,
+  CHANNEL_CAPACITY,
+  MAX_CHANNELS,
+  parseChannelNumber,
+  type ChannelStatusInfo,
+  type MultiplayerUser,
+} from '../net/multiplayer';
+import { fmt, fmtCompact, getPortrait, ITEM_ICON_SRC, itemIcon, uiIcon, dragonBallImg, SKILL_ICON_SRC, skillIcon, gearIconHtml, bagGearIconId } from './panels/uiHelpers';
+import { buildAutoSettingsPanel, wireAutoPanelEvents } from './panels/autoPanel';
+import { renderNpcDialogue, wireNpcDialogueEvents } from './panels/npcDialoguePanel';
+import { MobileControls } from './panels/mobileControls';
+import { buildMentorTreePanel, wireMentorPanelEvents } from './panels/mentorPanel';
+import { buildWorldMapPanel, wireWorldMapPanelEvents } from './panels/worldMapPanel';
+import {
+  buildInventoryPanel,
+  buildFashionTab,
+  buildDiscipleTab,
+  buildInvSetBoxHtml,
+  hideItemTooltip,
+  hideBagContextMenu,
+  isValuableForConfirm,
+  showBagContextMenu,
+  runBagContextAction,
+  positionItemTooltip,
+  showItemTooltip,
+  buildBagTooltipHtml,
+  buildEquippedTooltipHtml,
+  buildGearTooltipHtml,
+  wireInventoryPanelEvents,
+  type GearTooltipInfo,
+} from './panels/inventoryPanel';
 
-const fmt = (n: number) => Math.floor(n).toLocaleString('vi-VN');
-const PORTRAIT_MAP: Record<RaceId | 'krillin', string> = {
-  frieza: '/assets/portraits/frieza_sprite.png',
-  saiyan: '/assets/portraits/goku_forged.png',
-  namek: '/assets/portraits/namek.jpg',
-  earth: '/assets/portraits/earth_sprite.png',
-  krillin: '/assets/portraits/krillin.jpg',
-};
-const getPortrait = (id: RaceId | 'krillin') => PORTRAIT_MAP[id] || '/assets/portraits/namek.jpg';
-
-const ITEM_ICON_SRC: Record<string, string> = {
-  zeni: '/assets/ui/icons/zeni.png',
-  zeni_drop: '/assets/ui/icons/zeni.png',
-  power: '/assets/ui/icons/power.png',
-  diamond: '/assets/ui/icons/diamond.png',
-  capsule: '/assets/ui/icons/capsule.png',
-  copper_ore: '/assets/ui/icons/copper_ore.png',
-  forest_wood: '/assets/ui/icons/wood.png',
-  wood: '/assets/ui/icons/wood.png',
-  spirit_mushroom: '/assets/ui/icons/mushroom.png',
-  mushroom: '/assets/ui/icons/mushroom.png',
-  senzu: '/assets/ui/icons/senzu.png',
-  hp_pot: '/assets/ui/icons/hp_pot.png',
-  fish_paozu: '/assets/ui/icons/fish_paozu.png',
-  fish_gold: '/assets/ui/icons/fish_gold.png',
-  fish_dragon: '/assets/ui/icons/fish_dragon.png',
-};
-const uiIcon = (key: string, size = 16) =>
-  `<img class="ui-ico" src="${ITEM_ICON_SRC[key] || ITEM_ICON_SRC.zeni}" style="width:${size}px;height:${size}px" alt="" />`;
-const itemIcon = (id: string, fallback: string, size = 16) =>
-  ITEM_ICON_SRC[id]
-    ? `<img class="ui-ico" src="${ITEM_ICON_SRC[id]}" style="width:${size}px;height:${size}px" alt="" />`
-    : fallback;
-const SKILL_ICON_SRC: Record<string, string> = {
-  galick_punch: '/assets/ui/skills/galick_punch.png',
-  atomic: '/assets/ui/skills/atomic.png',
-  regen_energy: '/assets/ui/skills/regen_energy.png',
-  giant_ape: '/assets/ui/skills/giant_ape.png',
-  self_destruct: '/assets/ui/skills/self_destruct.png',
-  energy_shield: '/assets/ui/skills/energy_shield.png',
-  energy_bind: '/assets/ui/skills/energy_bind.png',
-  whistle_buff: '/assets/ui/skills/whistle_buff.png',
-  cadic_barrage: '/assets/ui/skills/cadic_barrage.png',
-  demon_punch: '/assets/ui/skills/namek_demon_punch.png',
-  masenko: '/assets/ui/skills/namek_masenko.png',
-  heal_namek: '/assets/ui/skills/namek_heal.png',
-  demon_egg: '/assets/ui/skills/namek_demon_egg.png',
-  giant_namek: '/assets/ui/skills/namek_giant.png',
-  multi_form: '/assets/ui/skills/namek_multiform.png',
-  combo_flurry: '/assets/ui/skills/namek_flurry.png',
-  chocolate_beam: '/assets/ui/skills/namek_chocolate.png',
-  dragon_egg: '/assets/ui/skills/namek_dragon_egg.png',
-  mafuba: '/assets/ui/skills/namek_mafuba.png',
-  earth_dragon_punch: '/assets/ui/skills/earth_dragon_punch.png',
-  earth_kame: '/assets/ui/skills/earth_kame.png',
-  earth_solar_flare: '/assets/ui/skills/earth_solar_flare.png',
-  earth_kaioken: '/assets/ui/skills/earth_kaioken.png',
-  earth_spirit_bomb: '/assets/ui/skills/earth_spirit_bomb.png',
-  earth_shield: '/assets/ui/skills/earth_shield.png',
-  earth_teleport: '/assets/ui/skills/earth_teleport.png',
-  earth_hypnosis: '/assets/ui/skills/earth_hypnosis.png',
-  earth_super_kame: '/assets/ui/skills/earth_super_kame.png',
-  frieza_tail_strike: '/assets/ui/skills/frieza_tail_strike.png',
-  frieza_death_beam: '/assets/ui/skills/frieza_death_beam.png',
-  frieza_death_saucer: '/assets/ui/skills/frieza_death_saucer.png',
-  frieza_golden: '/assets/ui/skills/frieza_golden.png',
-  frieza_death_ball: '/assets/ui/skills/frieza_death_ball.png',
-  frieza_shield: '/assets/ui/skills/frieza_shield.png',
-  frieza_telekinesis: '/assets/ui/skills/frieza_telekinesis.png',
-  frieza_nova_strike: '/assets/ui/skills/frieza_nova_strike.png',
-  frieza_supernova: '/assets/ui/skills/frieza_supernova.png',
-};
-const skillIcon = (id: string, fallback: string, size = 24) =>
-  SKILL_ICON_SRC[id]
-    ? `<img class="ui-ico" src="${SKILL_ICON_SRC[id]}" style="width:${size}px;height:${size}px;border-radius:3px" alt="" />`
-    : fallback;
-
-/** Icon ảnh thật /assets/ui/gear/<id>.png cho trang bị, tự fallback emoji nếu ảnh lỗi/không tồn tại */
-const gearIconHtml = (iconId: string | null, fallbackEmoji: string, size = 32) => {
-  const fs = Math.max(12, Math.round(size * 0.72));
-  if (!iconId) {
-    return `<span class="gear-ico-fallback" style="font-size:${fs}px;line-height:1">${fallbackEmoji}</span>`;
-  }
-  return `<span class="gear-ico" style="width:${size}px;height:${size}px"><span class="gear-ico-fallback" style="display:none;font-size:${fs}px;line-height:1">${fallbackEmoji}</span><img src="/assets/ui/gear/${iconId}.png" alt="" draggable="false" onerror="this.style.display='none';if(this.previousElementSibling)this.previousElementSibling.style.display='inline-flex'" /></span>`;
-};
-
-/** Lấy id icon gear (cho tooltip/ô túi) từ một BagItem */
-const bagGearIconId = (b: { id: string; category: string; gearId?: string }): string | null => {
-  if (b.gearId) return getGearIconId(b.gearId);
-  if (b.category === 'gear') return getGearIconId(b.id.endsWith('.png') ? b.id : b.id.startsWith('gear_') ? b.id : `gear_${b.id}`);
-  return getGearIconId(b.id);
-};
 
 
 export class HUDController {
   private root: HTMLElement;
   private labelsRoot: HTMLElement;
-  private state: GameState;
-  private world: World2D;
-  private sound: SoundEngine;
+  state: GameState;
+  world: World2D;
+  sound: SoundEngine;
 
-  private preview3d: CharacterPreview2D | null = null;
+  preview3d: CharacterPreview2D | null = null;
   private minimapCanvas: HTMLCanvasElement | null = null;
+  private minimapScale = 1.45;
+  private lastMinimapDrawAt = 0;
   private chatChannel: 'Khu vực' | 'Thế giới' | 'Bang hội' = 'Khu vực';
-  private mapZoom = 1;
-  private selectedWaypointId = 'kame_island';
+  mapZoom = 1;
+  selectedWaypointId = 'kame_island';
   /** Tab hành tinh đang chọn ở Bản đồ phím M (null = tự mở theo hành tinh nhân vật đang đứng) */
-  private worldMapPlanet: PlanetId | null = null;
-  private mapFilters = {
+  worldMapPlanet: PlanetId | null = null;
+  mapFilters = {
     town: true, dungeon: true, warp: true, boss: true, bank: true, auction: true, shop: true, craft: true,
   };
   private lastSnap: MinimapSnapshot | null = null;
@@ -185,18 +155,32 @@ export class HUDController {
   private wheelSpinning = false;
   private lastLootSig = '';
   private lastHotbarRace: RaceId | null = null;
+  private lastWeatherIcon = '';
+  private questTrackerCollapsed = false;
+  private questLogTab: 'main' | 'side' | 'all' = 'main';
+  private lastHpSig = '';
+  private lastKiSig = '';
+  lastNpcDlgSig = '';
+  npcTypewriterTimer: number | null = null;
+  private rebindingKey: string | null = null;
+  autoTab: 'combat' | 'loot' = 'combat';
+  selectedMentorNodeId = 'tank_t1_hp';
   private questBannerMsg = '';
-  private invBagFilter: 'all' | 'gear' | 'consumable' | 'material' | 'other' = 'all';
-  private invSearchQuery = '';
-  private invSearchOpen = false;
-  private invSelectedItemIdx = -1;
-  private invStatStep: '1' | '10' | 'max' = '1';
-  private itemTipEl: HTMLElement | null = null;
+  invBagFilter: 'all' | 'gear' | 'consumable' | 'material' | 'other' = 'all';
+  invSearchQuery = '';
+  invSearchOpen = false;
+  invSelectedItemIdx = -1;
+  invStatStep: '1' | '10' | 'max' = '1';
+  itemTipEl: HTMLElement | null = null;
   /** Cải trang đang được chọn làm ngoại hình thời trang (Hình) */
-  private fashionLookGearId: string | null = null;
+  fashionLookGearId: string | null = null;
   /** Menu chuột phải trong túi đồ */
-  private bagCtxEl: HTMLElement | null = null;
+  bagCtxEl: HTMLElement | null = null;
   private mpOnline = false;
+  private channelListCache: ChannelStatusInfo[] = [];
+  private channelLoading = false;
+  private channelCdTimer: ReturnType<typeof setTimeout> | null = null;
+  private mobileControls: MobileControls | null = null;
   private onAccountLoaded?: (savedState: unknown, user?: MultiplayerUser) => void;
 
   constructor(
@@ -265,6 +249,45 @@ export class HUDController {
 
   private bindGlobalKeys() {
     window.addEventListener('keydown', (e) => {
+      if (this.rebindingKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        const targetAction = this.rebindingKey;
+        const clearRebind = () => {
+          this.rebindingKey = null;
+          (window as unknown as { __nroRebindingKey?: boolean }).__nroRebindingKey = false;
+        };
+        if (e.code === 'Escape') {
+          clearRebind();
+          this.renderPanel();
+          return;
+        }
+        // Chặn các phím hệ thống / phím số thanh chiêu / WASD di chuyển
+        const forbidden = new Set([
+          'Enter', 'Tab', 'Backspace', 'Delete', 'MetaLeft', 'MetaRight', 'CapsLock',
+          'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+          'Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
+        ]);
+        if (forbidden.has(e.code)) {
+          this.sound.guard();
+          return;
+        }
+        const kb = this.state.settings.keybinds;
+        const prevCode = kb[targetAction];
+        // Nếu phím mới đang gán cho hành động khác -> hoán đổi để không trùng
+        for (const [k, v] of Object.entries(kb)) {
+          if (k !== targetAction && matchesKeybind(e.code, v)) {
+            kb[k] = prevCode;
+          }
+        }
+        kb[targetAction] = e.code;
+        saveGameSettings(this.state.settings);
+        clearRebind();
+        this.sound.pickup();
+        this.renderPanel();
+        return;
+      }
+
       const tag = (e.target as HTMLElement)?.tagName;
       if (e.code === 'Enter' && tag !== 'INPUT') {
         const inp = document.getElementById('chat-input') as HTMLInputElement | null;
@@ -275,25 +298,47 @@ export class HUDController {
         if (e.code === 'Escape') (e.target as HTMLElement).blur();
         return;
       }
-      const map: Record<string, PanelId> = {
-        KeyI: 'inventory',
-        KeyT: 'skills',
-        KeyL: 'quests',
-        KeyM: 'worldmap',
-        KeyX: 'radar',
-        KeyK: 'economy',
-        KeyU: 'senzu_tree',
-        Escape: 'menu',
-        KeyO: 'options',
-      };
-      if (map[e.code]) {
+      if (e.code === 'Escape' && this.world.getActiveNpcDialogue()) {
         e.preventDefault();
-        this.togglePanel(map[e.code]);
+        this.world.closeNpcDialogue();
+        this.renderNpcDialogue();
+        return;
+      }
+      if (e.code === 'Escape' && !this.state.activePanel && this.state.selectedTarget) {
+        e.preventDefault();
+        this.world.clearTarget();
+        return;
+      }
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        this.togglePanel('menu');
+        return;
+      }
+      const kb = this.state.settings.keybinds;
+      const panelBindings: [string, PanelId][] = [
+        ['inventory', 'inventory'],
+        ['skills', 'skills'],
+        ['mentor', 'mentor_tree'],
+        ['quests', 'quests'],
+        ['map', 'worldmap'],
+        ['radar', 'radar'],
+        ['economy', 'economy'],
+        ['senzu', 'senzu_tree'],
+        ['options', 'options'],
+      ];
+      for (const [keyName, panelId] of panelBindings) {
+        if (matchesKeybind(e.code, kb[keyName])) {
+          e.preventDefault();
+          this.togglePanel(panelId);
+          return;
+        }
       }
     });
   }
 
   public togglePanel(panel: PanelId) {
+    this.rebindingKey = null;
+    (window as unknown as { __nroRebindingKey?: boolean }).__nroRebindingKey = false;
     this.sound.click();
     const opening = this.state.activePanel !== panel;
     this.state.activePanel = opening ? panel : null;
@@ -307,26 +352,136 @@ export class HUDController {
     this.updateNavHighlight();
   }
 
+  private syncHpKiBars() {
+    const maxHp = Math.max(1, Math.round(Number.isFinite(this.state.maxHp) ? this.state.maxHp : 1));
+    const hp = Math.max(0, Math.min(maxHp, Math.round(Number.isFinite(this.state.hp) ? this.state.hp : 0)));
+    const hpPct = Math.max(0, Math.min(100, Math.round((hp / maxHp) * 100)));
+    const hpSig = `${hp}/${maxHp}`;
+    if (hpSig !== this.lastHpSig) {
+      this.lastHpSig = hpSig;
+      const hpBar = document.getElementById('hud-hp-bar');
+      const hpFill = document.getElementById('hud-hp-fill');
+      const hpTxt = document.getElementById('hud-hp-txt');
+      if (hpFill) hpFill.style.width = `${hpPct}%`;
+      if (hpTxt) hpTxt.textContent = `${fmt(hp)} / ${fmt(maxHp)} (${hpPct}%)`;
+      if (hpBar) {
+        hpBar.classList.toggle('low-hp', hpPct <= 25);
+        hpBar.title = `HP: ${fmt(hp)} / ${fmt(maxHp)} (${hpPct}%)`;
+      }
+    }
+
+    const maxKi = Math.max(1, Math.round(Number.isFinite(this.state.maxKi) ? this.state.maxKi : 1));
+    const ki = Math.max(0, Math.min(maxKi, Math.round(Number.isFinite(this.state.ki) ? this.state.ki : 0)));
+    const kiPct = Math.max(0, Math.min(100, Math.round((ki / maxKi) * 100)));
+    const kiSig = `${ki}/${maxKi}`;
+    if (kiSig !== this.lastKiSig) {
+      this.lastKiSig = kiSig;
+      const kiBar = document.getElementById('hud-ki-bar');
+      const kiFill = document.getElementById('hud-ki-fill');
+      const kiTxt = document.getElementById('hud-ki-txt');
+      if (kiFill) kiFill.style.width = `${kiPct}%`;
+      if (kiTxt) kiTxt.textContent = `${fmt(ki)} / ${fmt(maxKi)} (${kiPct}%)`;
+      if (kiBar) {
+        kiBar.title = `KI: ${fmt(ki)} / ${fmt(maxKi)} (${kiPct}%)`;
+      }
+    }
+  }
+
   public refreshBars() {
-    const hpFill = document.getElementById('hud-hp-fill');
-    const hpTxt = document.getElementById('hud-hp-txt');
-    const kiTxt = document.getElementById('hud-ki-txt');
-    const kiSegs = document.getElementById('hud-ki-segs');
+    const powerFill = document.getElementById('hud-power-fill');
+    const tierPill = document.getElementById('hud-tier-pill');
+    const avatarShell = document.getElementById('hud-avatar-shell');
+    const karmaTxt = document.getElementById('hud-karma-txt');
     const zTitle = document.getElementById('hud-zone-title');
     const zSub = document.getElementById('hud-zone-sub');
     const autoBtn = document.getElementById('btn-autofarm');
     const avImg = document.getElementById('hud-avatar-img') as HTMLImageElement | null;
     if (avImg) avImg.src = getPortrait(this.state.race);
     this.syncHotbarForRace();
+    this.syncHotbarLockAndLevels();
 
-    const hpPct = Math.max(0, Math.min(100, Math.round((this.state.hp / this.state.maxHp) * 100)));
-    const kiPct = Math.max(0, Math.min(100, Math.round((this.state.ki / this.state.maxKi) * 100)));
-    if (hpFill) hpFill.style.width = `${hpPct}%`;
-    if (hpTxt) hpTxt.textContent = `${hpPct}%`;
-    if (kiTxt) kiTxt.textContent = `${kiPct}%`;
-    if (kiSegs) {
-      const lit = Math.round((this.state.ki / this.state.maxKi) * 10);
-      Array.from(kiSegs.children).forEach((el, i) => el.classList.toggle('on', i < lit));
+    this.lastHpSig = '';
+    this.lastKiSig = '';
+    this.syncHpKiBars();
+    this.syncDashSegments();
+    this.renderNpcDialogue();
+    this.mobileControls?.sync();
+
+    const tierInfo = getPowerTierInfo(this.state.power);
+    if (powerFill) {
+      powerFill.style.width = `${tierInfo.pct}%`;
+      if (powerFill.parentElement) {
+        const tnVal = this.state.potential ?? 0;
+        powerFill.parentElement.title = `${buildPowerTierTooltip(this.state.power)}\nSức mạnh hiện tại: ${fmt(this.state.power)} (${tierInfo.pct.toFixed(2)}%)\nTiềm năng: ${fmt(tnVal)}`;
+      }
+    }
+    const powerPctEl = document.getElementById('hud-power-pct');
+    if (powerPctEl) {
+      powerPctEl.textContent = tierInfo.isMax ? 'MAX' : `${tierInfo.pct.toFixed(2)}%`;
+    }
+    // Đồng bộ trực tiếp thanh Sức mạnh & tiêu đề trong Túi đồ / Thời trang / Đệ tử nếu đang mở
+    const invPowerSub = document.getElementById('inv-live-power-sub');
+    if (invPowerSub) {
+      invPowerSub.textContent = `${RACES[this.state.race].name.toUpperCase()} · ${fmt(this.state.power)} SỨC MẠNH`;
+    }
+    const invTierVal = document.getElementById('inv-live-tier-val');
+    if (invTierVal) {
+      invTierVal.textContent = `${fmt(this.state.power)} / ${tierInfo.isMax ? 'MAX' : fmt(tierInfo.next!.minPower)}`;
+    }
+    const invTierFill = document.getElementById('inv-live-tier-fill');
+    if (invTierFill) {
+      invTierFill.style.width = `${tierInfo.isMax ? 100 : tierInfo.pct}%`;
+    }
+    const dTierLive = getDisciplePowerTierInfo(this.state.disciplePower);
+    const invDiscPow = document.getElementById('inv-live-disc-pow');
+    if (invDiscPow) invDiscPow.textContent = fmt(this.state.disciplePower);
+    const invDiscTierVal = document.getElementById('inv-live-disc-tier-val');
+    if (invDiscTierVal) {
+      invDiscTierVal.textContent = `${fmt(this.state.disciplePower)} / ${dTierLive.isMax ? 'MAX' : fmt(dTierLive.next!.minPower)}`;
+    }
+    const invDiscTierFill = document.getElementById('inv-live-disc-tier-fill');
+    if (invDiscTierFill) {
+      invDiscTierFill.style.width = `${dTierLive.isMax ? 100 : dTierLive.pct}%`;
+    }
+    // Đồng bộ trực tiếp Tiềm năng & Điểm mua được trong tab Chỉ số nếu đang mở
+    const tnNow = Math.max(0, Math.floor(this.state.potential ?? 0));
+    const spentPts = getTotalUpgradedStatPoints(this.state.stats);
+    const tnBuy = computeBuyableStatPointsFromTn(tnNow, spentPts);
+    const totalAvailPts = Math.max(0, this.state.statPoints) + tnBuy.buyable;
+    const stPtsNum = document.getElementById('st-live-pts-num');
+    if (stPtsNum) stPtsNum.textContent = fmt(totalAvailPts);
+    const stPtsSub = document.getElementById('st-live-pts-sub');
+    if (stPtsSub) {
+      stPtsSub.textContent = `Tiềm năng ${fmt(tnNow)} · điểm kế ${fmt(tnBuy.nextCost)} TN · tối đa 619/chỉ số · ★★ +10% điểm chỉ số`;
+    }
+    const stTabBadge = document.getElementById('inv-stats-tab-badge');
+    if (stTabBadge) stTabBadge.textContent = fmt(totalAvailPts);
+    if (tierPill) {
+      tierPill.textContent = `Bậc ${tierInfo.current.tier}`;
+      tierPill.title = `Bậc ${tierInfo.current.tier} · ${tierInfo.current.name}`;
+    }
+    if (avatarShell) {
+      avatarShell.title = `${this.state.playerName} · ${raceDisplayName(this.state.race)} · Bậc ${tierInfo.current.tier} (${fmt(this.state.power)} SM) — Nhấn để mở Hành trang [I]`;
+    }
+    if (karmaTxt) {
+      const karmaSign = this.state.karma >= 0 ? `+${this.state.karma}` : `${this.state.karma}`;
+      const karmaRole = this.state.karma >= 0 ? 'ANH HÙNG' : 'ÁC NHÂN';
+      karmaTxt.textContent = `KARMA ${karmaSign} · ${karmaRole}`;
+    }
+    const wPower = document.getElementById('hud-wealth-power');
+    const wZeni = document.getElementById('hud-wealth-zeni');
+    const wDia = document.getElementById('hud-wealth-diamonds');
+    if (wPower) {
+      wPower.textContent = fmtCompact(this.state.power);
+      wPower.parentElement?.setAttribute('title', `Sức mạnh: ${fmt(this.state.power)} (${tierInfo.current.name})`);
+    }
+    if (wZeni) {
+      wZeni.textContent = fmtCompact(this.state.zeni);
+      wZeni.parentElement?.setAttribute('title', `Vàng Zeni: ${fmt(this.state.zeni)}`);
+    }
+    if (wDia) {
+      wDia.textContent = fmtCompact(this.state.diamonds);
+      wDia.parentElement?.setAttribute('title', `Ngọc rồng: ${fmt(this.state.diamonds)}`);
     }
     if (zTitle) zTitle.textContent = this.state.zoneName;
     if (zSub) zSub.textContent = `◆ ${this.state.zoneSubtitle}`;
@@ -335,21 +490,56 @@ export class HUDController {
     if (mmZone) mmZone.textContent = curWpNow ? curWpNow.vietnameseName : this.state.zoneName;
     const mmPlanet = document.getElementById('mm-planet-name');
     if (mmPlanet) mmPlanet.textContent = planetLabel(getPlanetForZoneId(this.state.zoneId));
+    const chBtn = document.getElementById('hud-ch-btn');
+    if (chBtn) chBtn.textContent = `${this.state.channel} ▾`;
     const qtList = document.getElementById('hud-quest-tracker');
     if (qtList) {
       const visibleQs = this.state.quests
         .filter((q) => q.unlocked !== false && !q.claimed)
         .slice(0, 3);
-      qtList.innerHTML = `<div class="qt-head">NHIỆM VỤ</div>` + (visibleQs.length === 0
-        ? `<div class="qt-card" data-open-quests="1"><div class="qt-title">✓ Đã xong toàn bộ nhiệm vụ!</div></div>`
-        : visibleQs.map((q, idx) => `
-        <div class="qt-card ${idx === 0 ? 'primary' : ''} ${q.done && !q.claimed ? 'ready-claim' : ''}" data-open-quests="1">
-          <div class="qt-title">${q.done ? '🎁 ' : q.type === 'main' ? '★ ' : '◆ '}${q.title}</div>
-          <div class="qt-prog">${q.progress} / ${q.target}${q.done && !q.claimed ? ' · <b style="color:#4ade80">Hoàn thành!</b>' : ''}</div>
-          ${idx === 0 ? `<div class="qt-desc">${q.objective}</div>` : ''}
-          ${q.done && !q.claimed ? `<button class="qt-claim-btn" data-claim-quest="${q.id}">🎁 NHẬN THƯỞNG</button>` : ''}
+      const totalActive = this.state.quests.filter((q) => q.unlocked !== false && !q.claimed).length;
+      const bodyHtml = this.questTrackerCollapsed
+        ? ''
+        : visibleQs.length === 0
+        ? `<div class="qt-empty" data-open-quests="1">✓ Đã hoàn thành toàn bộ nhiệm vụ!</div>`
+        : `<div class="qt-list">${visibleQs
+            .map((q, idx) => {
+              const pct = Math.max(0, Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100)));
+              const isPrimary = idx === 0;
+              const ready = q.done && !q.claimed;
+              return `
+                <div class="qt-item ${isPrimary ? 'primary' : 'secondary'} ${ready ? 'ready-claim' : ''}" data-open-quests="1">
+                  <div class="qt-item-top">
+                    <span class="qt-ico ${q.type === 'main' ? 'main' : 'side'}">${ready ? '✦' : q.type === 'main' ? '★' : '◆'}</span>
+                    <span class="qt-title">${q.title}</span>
+                    <span class="qt-ratio ${ready ? 'done' : ''}">${q.progress}/${q.target}</span>
+                  </div>
+                  ${isPrimary ? `<div class="qt-desc">${q.objective}</div>` : ''}
+                  <div class="qt-bar"><div class="qt-bar-fill ${ready ? 'done' : ''}" style="width:${pct}%"></div></div>
+                  ${ready ? `<button class="qt-claim-btn" data-claim-quest="${q.id}">NHẬN THƯỞNG</button>` : ''}
+                </div>
+              `;
+            })
+            .join('')}</div>`;
+      qtList.classList.toggle('collapsed', this.questTrackerCollapsed);
+      qtList.innerHTML = `
+        <div class="qt-head" id="btn-qt-toggle" title="Thu gọn / Mở rộng bảng nhiệm vụ">
+          <span class="qt-head-left">
+            <svg class="qt-head-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="15" y2="13"/></svg>
+            <span>NHIỆM VỤ</span>
+            <span class="qt-count">${totalActive}</span>
+          </span>
+          <span class="qt-head-right">
+            <kbd class="qt-kbd" data-open-quests="1" title="Mở nhật ký nhiệm vụ (L)">L</kbd>
+            <span class="qt-chev">${this.questTrackerCollapsed ? '▸' : '▾'}</span>
+          </span>
         </div>
-      `).join(''));
+        ${bodyHtml}
+      `;
+      qtList.querySelector('#btn-qt-toggle')?.addEventListener('click', () => {
+        this.questTrackerCollapsed = !this.questTrackerCollapsed;
+        this.refreshBars();
+      });
       qtList.querySelectorAll('[data-claim-quest]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -358,7 +548,10 @@ export class HUDController {
         });
       });
       qtList.querySelectorAll('[data-open-quests]').forEach((el) => {
-        el.addEventListener('click', () => this.togglePanel('quests'));
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.togglePanel('quests');
+        });
       });
     }
     if (autoBtn) autoBtn.classList.toggle('active', this.state.autoFarm);
@@ -386,19 +579,45 @@ export class HUDController {
   public refreshChat() {
     const log = document.getElementById('chat-log');
     if (!log) return;
+    const chClass = (ch: string) =>
+      ch === 'Hệ thống' ? 'ch-sys' : ch === 'Thế giới' ? 'ch-world' : ch === 'Bang hội' ? 'ch-guild' : 'ch-zone';
+    const nowHm = () => {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
     log.innerHTML = this.state.chat
-      .slice(-8)
-      .map(
-        (m) =>
-          `<div class="chat-line"><span class="ch">[${m.channel}]</span> ${
-            m.sender ? `<b>${m.sender}:</b> ` : ''
-          }${m.text}</div>`
-      )
+      .slice(-14)
+      .map((m) => {
+        if (!m.time) m.time = nowHm();
+        return `<div class="chat-line"><span class="chat-ts">[${m.time}]</span> <span class="ch ${chClass(m.channel)}">[${m.channel}]</span> ${
+          m.sender ? `<b class="chat-sender">${m.sender}:</b> ` : ''
+        }<span class="chat-txt">${m.text}</span></div>`;
+      })
       .join('');
     log.scrollTop = log.scrollHeight;
   }
 
+  private syncDashSegments() {
+    const kiSegs = document.getElementById('hud-ki-segs');
+    if (!kiSegs) return;
+    const { charges, max } = this.world.getDashCharges();
+    const fullCount = Math.floor(charges);
+    kiSegs.title = `Lướt [Shift]: ${fullCount}/${max} lượt`;
+    Array.from(kiSegs.children).forEach((el, i) => {
+      const segPct = Math.max(0, Math.min(100, (charges - i) * 100));
+      const isFull = segPct >= 99.9;
+      el.classList.toggle('on', isFull);
+      el.classList.toggle('charging', !isFull && segPct > 0);
+      const fill = el.querySelector<HTMLElement>('.ki-seg-fill');
+      if (fill) fill.style.width = `${segPct.toFixed(1)}%`;
+    });
+  }
+
   public updateProjections(mobs: MobHudProjection[], damages: FloatingDamage[], snap: MinimapSnapshot) {
+    this.syncHpKiBars();
+    this.syncDashSegments();
+    this.renderNpcDialogue();
+    this.mobileControls?.sync();
     this.lastSnap = snap;
     const fpsEl = document.getElementById('hud-fps');
     if (fpsEl) {
@@ -409,9 +628,17 @@ export class HUDController {
     const clkEl = document.getElementById('mm-clock');
     const wthEl = document.getElementById('mm-weather');
     const wthBtn = document.getElementById('btn-weather');
+    const wingFps = document.getElementById('hud-wing-fps');
+    const wingClk = document.getElementById('hud-wing-clock');
+    if (wingFps) wingFps.textContent = `${snap.fps}fps`;
+    if (wingClk) wingClk.textContent = atmo.timeStr;
     if (clkEl) clkEl.textContent = `${atmo.icon} ${atmo.timeStr}`;
     if (wthEl) wthEl.textContent = `· ${atmo.weather}`;
-    if (wthBtn) wthBtn.textContent = atmo.icon;
+    if (wthBtn && this.lastWeatherIcon !== atmo.icon) {
+      this.lastWeatherIcon = atmo.icon;
+      wthBtn.title = `Thời tiết hiện tại: ${atmo.weather} (${atmo.timeStr}) — Nhấn để đổi`;
+      wthBtn.innerHTML = this.weatherSvg(atmo.icon);
+    }
 
     let html = '';
     if (this.state.settings.overheadMobName || this.state.settings.overheadMobHp) {
@@ -425,20 +652,21 @@ export class HUDController {
       }
     }
     for (const d of damages) {
-      html += `<div class="dmg-float ${d.isCrit ? 'crit' : ''}" style="left:${d.x}px;top:${d.y}px;color:${d.color};opacity:${Math.min(1, d.life * 1.4)}">${d.text}</div>`;
+      let kindCls = '';
+      if (d.kind === 'sm') kindCls = ' kind-sm';
+      else if (d.kind === 'tn') kindCls = ' kind-tn';
+      else if (/^[+-]\s*[\d.,]+.*\b(HP|KI)\b/i.test(d.text)) kindCls = ' kind-heal';
+      else if (/[a-zA-ZÀ-ỹ]{3,}/.test(d.text) && !/^(CRIT|CHÍ MẠNG|NÉ|ĐỠ)/i.test(d.text.trim())) kindCls = ' kind-pickup';
+      html += `<div class="dmg-float${d.isCrit ? ' crit' : ''}${kindCls}" style="left:${d.x}px;top:${d.y}px;color:${d.color};opacity:${Math.min(1, d.life * 1.4)}">${d.text}</div>`;
     }
     this.labelsRoot.innerHTML = html;
 
-    // Cập nhật hiệu ứng hồi chiêu + số giây đếm ngược trên toàn bộ icon chiêu thức (1..9 & Y)
-    const cdSlots: [number, string][] = [
-      [0, 'slot-0'], [1, 'slot-1'], [2, 'slot-2'], [3, 'slot-3'], [4, 'slot-4'],
-      [5, 'slot-5'], [6, 'slot-6'], [7, 'slot-7'], [8, 'slot-8'], [10, 'slot-ult'],
-    ];
-    for (const [idx, btnId] of cdSlots) {
-      const btn = document.getElementById(btnId);
+    // Cập nhật hiệu ứng hồi chiêu + số giây đếm ngược trên toàn bộ 10 ô chiêu thức (1..9 & 0)
+    for (let idx = 0; idx < 10; idx++) {
+      const btn = document.getElementById(`slot-${idx}`);
       const cdEl = document.getElementById(`cd-slot-${idx}`);
       if (!cdEl) continue;
-      const info = idx === 0 ? this.world.getMeleeCooldown() : this.world.getSkillCooldown(idx);
+      const info = this.world.getHotbarSlotCooldown(idx);
       if (info.rem > 0.02 && info.max > 0) {
         const doneDeg = Math.max(0, Math.min(360, (1 - info.rem / info.max) * 360));
         cdEl.style.display = 'flex';
@@ -457,22 +685,48 @@ export class HUDController {
       }
     }
 
-    // Update live Scouter target lock panel
+    // Update live Target Frame (60 FPS direct DOM updates, no full HUD re-render)
     const scEl = document.getElementById('hud-scouter');
     if (scEl) {
-      const tgt = this.world.getTargetedMobInfo();
+      const tgt = this.state.selectedTarget;
       if (tgt) {
-        const hpPct = Math.max(0, Math.min(100, (tgt.hp / tgt.maxHp) * 100));
+        const hpPct = Math.max(0, Math.min(100, (tgt.hp / Math.max(1, tgt.maxHp)) * 100));
         scEl.style.display = 'flex';
         scEl.classList.toggle('boss', tgt.isBoss);
+        scEl.classList.toggle('elite', !tgt.isBoss && tgt.isElite);
+        scEl.classList.toggle('enraged', Boolean(tgt.enraged));
+
+        const kindEl = document.getElementById('sc-kind');
         const nameEl = document.getElementById('sc-name');
-        const pwEl = document.getElementById('sc-power');
+        const tierEl = document.getElementById('sc-tier');
+        const enrageEl = document.getElementById('sc-enrage');
         const hpFill = document.getElementById('sc-hp-fill');
         const hpTxt = document.getElementById('sc-hp-txt');
-        if (nameEl) nameEl.textContent = `${tgt.isBoss ? '★ ' : ''}${tgt.name} · ${tgt.dist}m`;
-        if (pwEl) pwEl.textContent = `LC ${fmt(tgt.powerLevel)}`;
-        if (hpFill) hpFill.style.width = `${hpPct}%`;
-        if (hpTxt) hpTxt.textContent = `${fmt(tgt.hp)} / ${fmt(tgt.maxHp)}`;
+        const metaEl = document.getElementById('sc-meta');
+
+        if (kindEl) {
+          kindEl.textContent = tgt.isBoss ? 'BOSS' : tgt.isElite ? 'TINH ANH' : 'QUÁI';
+          kindEl.className = `sc-kind ${tgt.isBoss ? 'boss' : tgt.isElite ? 'elite' : 'normal'}`;
+        }
+        if (nameEl) nameEl.textContent = tgt.name;
+        if (tierEl) {
+          tierEl.textContent = `Bậc ${tgt.powerTier}`;
+          tierEl.className = `sc-tier t-${Math.min(7, Math.max(1, tgt.powerTier))}`;
+        }
+        if (enrageEl) enrageEl.style.display = tgt.enraged ? 'inline-flex' : 'none';
+        if (hpFill) hpFill.style.width = `${hpPct.toFixed(1)}%`;
+        if (hpTxt) hpTxt.textContent = `${fmt(tgt.hp)} / ${fmt(tgt.maxHp)} (${Math.round(hpPct)}%)`;
+        if (metaEl) {
+          const aiMap: Record<string, string> = {
+            passive: 'Bị động',
+            melee_chase: 'Cận chiến',
+            charger: 'Húc mạnh',
+            ranged_ki: 'Chưởng Ki',
+            boss_pattern: 'Boss Chiêu AoE',
+          };
+          const aiLbl = aiMap[tgt.aiStyle || ''] || (tgt.isBoss ? 'Boss Chiêu AoE' : 'Cận chiến');
+          metaEl.textContent = `SM ~${fmt(tgt.powerEstimate)} · ${aiLbl} · ${tgt.distance}m`;
+        }
       } else {
         scEl.style.display = 'none';
       }
@@ -522,148 +776,406 @@ export class HUDController {
     this.drawMinimap(snap);
   }
 
-  private drawMinimap(snap: MinimapSnapshot) {
+  private drawMinimap(snap: MinimapSnapshot, force = false) {
     const cv = this.minimapCanvas;
     if (!cv) return;
+    const now = performance.now();
+    if (!force && now - this.lastMinimapDrawAt < 65) return;
+    this.lastMinimapDrawAt = now;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
     const w = cv.width;
     const h = cv.height;
     const cx = w / 2;
     const cy = h / 2;
-    const scale = 1.9;
+    const scale = this.minimapScale;
 
     ctx.clearRect(0, 0, w, h);
-    // Crisp terrain minimap palette matching reference
-    ctx.fillStyle = '#193b21';
+
+    // Tactical Dragon Radar / Open-World Terrain background
+    const planet = getPlanetForZoneId(this.state.zoneId);
+    const bgGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, w * 0.72);
+    if (planet === 'namek') {
+      bgGrad.addColorStop(0, '#0d2b2b');
+      bgGrad.addColorStop(1, '#061318');
+    } else if (planet === 'frieza_saiyan') {
+      bgGrad.addColorStop(0, '#23172d');
+      bgGrad.addColorStop(1, '#0b0c18');
+    } else if (planet === 'divine') {
+      bgGrad.addColorStop(0, '#1e243e');
+      bgGrad.addColorStop(1, '#090e1c');
+    } else {
+      bgGrad.addColorStop(0, '#114a68');
+      bgGrad.addColorStop(1, '#092b40');
+    }
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle forest canopy speckles along sides
-    ctx.fillStyle = '#122b18';
-    ctx.fillRect(0, 0, w * 0.24, h);
-    ctx.fillRect(w * 0.76, 0, w * 0.24, h);
+    // Real open-world terrain shapes (islands, sandy shores, roads, major buildings & zone names) for Earth
+    if (planet === 'earth') {
+      const toMm = (wx: number, wz: number) => ({
+        x: cx + (wx - snap.playerX) * scale,
+        y: cy + (wz - snap.playerZ) * scale,
+      });
+      const layouts = Object.values(EARTH_ZONE_LAYOUTS);
 
-    // Road stripe
-    ctx.fillStyle = '#8b5e3c';
-    ctx.fillRect(cx + (0 - snap.playerX) * scale - 9, 0, 18, h);
+      // 1) Draw islands / land masses with sandy shore border + lush green fill
+      for (const z of layouts) {
+        const shape = z.landShape;
+        ctx.save();
+        ctx.beginPath();
+        if (shape.kind === 'polygon' && shape.points.length >= 3) {
+          const p0 = toMm(shape.points[0].x, shape.points[0].z);
+          ctx.moveTo(p0.x, p0.y);
+          for (let i = 1; i < shape.points.length; i++) {
+            const pi = toMm(shape.points[i].x, shape.points[i].z);
+            ctx.lineTo(pi.x, pi.y);
+          }
+          ctx.closePath();
+        } else if (shape.kind === 'ellipse') {
+          const pc = toMm(shape.cx, shape.cz);
+          ctx.ellipse(pc.x, pc.y, shape.rx * scale, shape.rz * scale, 0, 0, Math.PI * 2);
+        }
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+        ctx.lineWidth = Math.max(4, 3.6 * scale);
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.strokeStyle = '#d8be78';
+        ctx.lineWidth = Math.max(2.2, 2.0 * scale);
+        ctx.stroke();
+        ctx.fillStyle = z.zoneId === 'paozu_forest' ? '#2f6a3c' : z.zoneId === 'kame_island' ? '#589b49' : '#4a8c4a';
+        ctx.fill();
+        ctx.restore();
+      }
 
-    // Cave landmark
+      // 2) Draw land roads / bridges connecting zones
+      if (EARTH_ROADS.length) {
+        ctx.save();
+        ctx.strokeStyle = '#c9b176';
+        ctx.lineWidth = Math.max(2.5, 2.8 * scale);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const road of EARTH_ROADS) {
+          if (road.length < 2) continue;
+          ctx.beginPath();
+          const r0 = toMm(road[0].x, road[0].z);
+          ctx.moveTo(r0.x, r0.y);
+          for (let i = 1; i < road.length; i++) {
+            const ri = toMm(road[i].x, road[i].z);
+            ctx.lineTo(ri.x, ri.y);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 3) Draw major buildings (houses, windmills, gates) as crisp mini roof markers
+      for (const z of layouts) {
+        for (const pr of z.props) {
+          if (pr.h < 7.5 || pr.sway) continue;
+          const pp = toMm(pr.x, pr.z);
+          if (pp.x < -8 || pp.x > w + 8 || pp.y < -8 || pp.y > h + 8) continue;
+          const sz = Math.max(3.5, Math.min(8, pr.h * 0.45 * scale));
+          ctx.fillStyle = pr.src.includes('kame_house') ? '#f472b6' : '#f59e0b';
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.lineWidth = 1;
+          ctx.fillRect(pp.x - sz / 2, pp.y - sz / 2, sz, sz);
+          ctx.strokeRect(pp.x - sz / 2, pp.y - sz / 2, sz, sz);
+        }
+      }
+
+      // 4) Zone short names on visible islands (or subtle edge direction label for off-screen islands)
+      ctx.save();
+      ctx.font = '700 9.5px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const z of layouts) {
+        const pc = toMm(z.center.x, z.center.z);
+        const shortName = z.bannerTitle
+          .replace(/^BỜ BIỂN\s+/i, '')
+          .replace(/^RỪNG PAOZU.*/i, 'Rừng Paozu')
+          .replace(/^LÀNG KHỞI HÀNH/i, 'Làng Khởi Hành')
+          .replace(/^LÀNG ARU/i, 'Làng Aru')
+          .replace(/^ĐẢO KAME/i, 'Đảo Kame');
+        const inView = pc.x > 16 && pc.x < w - 16 && pc.y > 20 && pc.y < h - 18;
+        if (inView) {
+          ctx.lineWidth = 2.6;
+          ctx.strokeStyle = 'rgba(6, 12, 24, 0.88)';
+          ctx.strokeText(shortName, pc.x, pc.y - 10);
+          ctx.fillStyle = z.zoneId === this.state.zoneId ? '#fde047' : '#e2e8f0';
+          ctx.fillText(shortName, pc.x, pc.y - 10);
+        } else {
+          const ang = Math.atan2(pc.y - cy, pc.x - cx);
+          const rx = cx + Math.cos(ang) * (w * 0.41);
+          const ry = cy + Math.sin(ang) * (h * 0.41);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.88)';
+          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = 'rgba(6, 12, 24, 0.9)';
+          ctx.strokeText(shortName, rx, ry);
+          ctx.fillText(shortName, rx, ry);
+        }
+      }
+      ctx.restore();
+    }
+
+    // Subtle moving tactical world-space grid
+    const gridStep = 28;
+    const offX = ((-snap.playerX * scale) % gridStep + gridStep) % gridStep;
+    const offY = ((-snap.playerZ * scale) % gridStep + gridStep) % gridStep;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let gx = offX; gx < w; gx += gridStep) {
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+    }
+    for (let gy = offY; gy < h; gy += gridStep) {
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+    }
+    ctx.stroke();
+
+    // Subtle concentric Dragon Radar range rings + crosshairs
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.lineWidth = 1;
+    for (const r of [36, 70]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.11)';
+    ctx.beginPath();
+    ctx.moveTo(cx, 12);
+    ctx.lineTo(cx, h - 12);
+    ctx.moveTo(12, cy);
+    ctx.lineTo(w - 12, cy);
+    ctx.stroke();
+
+    // Soft rotating radar sweep beam
+    const sweepAngle = (now / 2600) % (Math.PI * 2);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(sweepAngle);
+    const sweepGrad = ctx.createLinearGradient(0, 0, 82, 0);
+    sweepGrad.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+    sweepGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = sweepGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 92, -0.34, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Landmark (Cave / Kame House)
     const cavePx = cx + (snap.caveX - snap.playerX) * scale;
     const cavePy = cy + (snap.caveZ - snap.playerZ) * scale;
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(cavePx - 14, cavePy - 8, 28, 12);
-    ctx.fillStyle = '#f97316';
-    ctx.fillRect(cavePx - 3, cavePy - 2, 6, 4);
-
-    // Mobs
-    for (const m of snap.mobs) {
-      const mx = cx + (m.x - snap.playerX) * scale;
-      const my = cy + (m.z - snap.playerZ) * scale;
-      ctx.fillStyle = m.isBoss ? '#c084fc' : '#ef4444';
-      ctx.beginPath();
-      ctx.arc(mx, my, m.isBoss ? 4.5 : 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Dragon Balls
-    for (const b of snap.balls) {
-      const bx = cx + (b.x - snap.playerX) * scale;
-      const by = cy + (b.z - snap.playerZ) * scale;
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.arc(bx, by, 3.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Disciple
-    if (snap.disciple) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(cx + (snap.disciple.x - snap.playerX) * scale, cy + (snap.disciple.z - snap.playerZ) * scale, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // NPC (Quy Lão Kame...) — hình vuông xanh lá
-    for (const n of snap.npcs || []) {
-      const nx = cx + (n.x - snap.playerX) * scale;
-      const ny = cy + (n.z - snap.playerZ) * scale;
-      if (Math.hypot(nx - cx, ny - cy) > 64) continue;
-      ctx.fillStyle = '#4ade80';
-      ctx.strokeStyle = '#052e16';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.rect(nx - 3, ny - 3, 6, 6);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Người chơi online — chấm xanh ngọc
-    for (const pl of snap.players || []) {
-      const nx = cx + (pl.x - snap.playerX) * scale;
-      const ny = cy + (pl.z - snap.playerZ) * scale;
-      if (Math.hypot(nx - cx, ny - cy) > 66) continue;
-      ctx.fillStyle = '#22d3ee';
-      ctx.strokeStyle = '#083344';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(nx, ny, 3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Cổng chuyển khu vực kế tiếp: mũi tên vàng hướng đi sát vành minimap
-    for (const pt of snap.portals || []) {
-      const rr = 56;
-      const ax = cx + Math.cos(pt.angle) * rr;
-      const ay = cy + Math.sin(pt.angle) * rr;
+    if (cavePx > -16 && cavePx < w + 16 && cavePy > -16 && cavePy < h + 16) {
       ctx.save();
-      ctx.translate(ax, ay);
-      ctx.rotate(pt.angle + Math.PI / 2);
-      ctx.fillStyle = '#fde047';
-      ctx.strokeStyle = '#3b2f05';
-      ctx.lineWidth = 1.6;
+      ctx.translate(cavePx, cavePy);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
       ctx.beginPath();
-      ctx.moveTo(0, -7.5);
-      ctx.lineTo(6, 4.5);
-      ctx.lineTo(0, 1.5);
-      ctx.lineTo(-6, 4.5);
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fb923c';
+      ctx.strokeStyle = '#090f1d';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(0, 5);
+      ctx.lineTo(-5, 0);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     }
 
-    // Boss: vòng sáng tím nhấp nháy
+    // Mobs & Bosses
     for (const m of snap.mobs) {
-      if (!m.isBoss) continue;
       const mx = cx + (m.x - snap.playerX) * scale;
       const my = cy + (m.z - snap.playerZ) * scale;
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 220);
-      ctx.strokeStyle = `rgba(192,132,252,${0.45 + pulse * 0.5})`;
-      ctx.lineWidth = 1.6;
+      if (mx < 4 || mx > w - 4 || my < 4 || my > h - 4) continue;
+      if (m.isBoss) {
+        const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+        ctx.strokeStyle = `rgba(192, 132, 252, ${0.42 + pulse * 0.5})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(mx, my, 7 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#d8b4fe';
+        ctx.strokeStyle = '#3b0764';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - 5);
+        ctx.lineTo(mx + 5, my);
+        ctx.lineTo(mx, my + 5);
+        ctx.lineTo(mx - 5, my);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#f87171';
+        ctx.strokeStyle = 'rgba(7, 11, 22, 0.9)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(mx, my, 3.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Dragon Balls (glowing amber-gold orbs)
+    for (const b of snap.balls) {
+      const bx = cx + (b.x - snap.playerX) * scale;
+      const by = cy + (b.z - snap.playerZ) * scale;
+      if (bx < 4 || bx > w - 4 || by < 4 || by > h - 4) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(now / 280);
+      ctx.fillStyle = `rgba(250, 204, 21, ${0.22 + pulse * 0.2})`;
       ctx.beginPath();
-      ctx.arc(mx, my, 7 + pulse * 2, 0, Math.PI * 2);
+      ctx.arc(bx, by, 6.5 + pulse * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
 
-    // Player arrow
+    // Disciple (cyan diamond)
+    if (snap.disciple) {
+      const dx = cx + (snap.disciple.x - snap.playerX) * scale;
+      const dy = cy + (snap.disciple.z - snap.playerZ) * scale;
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - 3.8);
+      ctx.lineTo(dx + 3.8, dy);
+      ctx.lineTo(dx, dy + 3.8);
+      ctx.lineTo(dx - 3.8, dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // NPCs (emerald square-diamond)
+    for (const n of snap.npcs || []) {
+      const nx = cx + (n.x - snap.playerX) * scale;
+      const ny = cy + (n.z - snap.playerZ) * scale;
+      if (Math.hypot(nx - cx, ny - cy) > 84) continue;
+      ctx.fillStyle = '#4ade80';
+      ctx.strokeStyle = '#052e16';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.rect(nx - 3.2, ny - 3.2, 6.4, 6.4);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Online players (aqua dots)
+    for (const pl of snap.players || []) {
+      const nx = cx + (pl.x - snap.playerX) * scale;
+      const ny = cy + (pl.z - snap.playerZ) * scale;
+      if (Math.hypot(nx - cx, ny - cy) > 84) continue;
+      ctx.fillStyle = '#22d3ee';
+      ctx.strokeStyle = '#083344';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Zone transition portals (gold directional chevrons along radar rim)
+    for (const pt of snap.portals || []) {
+      const rr = 72;
+      const ax = cx + Math.cos(pt.angle) * rr;
+      const ay = cy + Math.sin(pt.angle) * rr;
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(pt.angle + Math.PI / 2);
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#422006';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(5.5, 4);
+      ctx.lineTo(0, 1.4);
+      ctx.lineTo(-5.5, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Player directional chevron + subtle cyan FOV cone
+    // playerYaw = atan2(moveDirX, moveDirZ), nên Canvas rotate(-playerYaw) để mũi tên (0, +7) khớp đúng cả 8 hướng
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(snap.playerYaw);
-    ctx.fillStyle = '#ffffff';
+    ctx.rotate(-snap.playerYaw);
+    const fovGrad = ctx.createRadialGradient(0, 0, 2, 0, 16, 22);
+    fovGrad.addColorStop(0, 'rgba(125, 211, 252, 0.34)');
+    fovGrad.addColorStop(1, 'rgba(125, 211, 252, 0)');
+    ctx.fillStyle = fovGrad;
     ctx.beginPath();
-    ctx.moveTo(0, 6);
-    ctx.lineTo(-4.5, -5);
-    ctx.lineTo(4.5, -5);
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 24, Math.PI * 0.3, Math.PI * 0.7);
     ctx.closePath();
     ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#0284c7';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 7);
+    ctx.lineTo(-5, -5.5);
+    ctx.lineTo(0, -2.5);
+    ctx.lineTo(5, -5.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 
   private renderShell() {
     this.root.innerHTML = `
       <div class="hud-top-left">
-        <div class="karma-pill" title="Hệ thống đạo đức Karma">KARMA +${this.state.karma} · ANH HÙNG</div>
+        <div class="hud-top-left-row">
+          <div class="karma-pill" title="Hệ thống đạo đức Karma">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 7.1-1.01L12 2z"/></svg>
+            <span id="hud-karma-txt">KARMA +${this.state.karma} · ANH HÙNG</span>
+          </div>
+          <span class="safe-pill">SAFE</span>
+        </div>
+        <div class="top-actions hud-glass-bar">
+          <button class="icon-btn" id="btn-mp-auth" title="Đăng nhập / Đăng ký tài khoản lưu Cloud">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+            <span>Đăng nhập</span>
+          </button>
+          <button class="icon-btn" id="btn-mp-lb" title="Bảng Xếp Hạng Sức Mạnh Toàn Server">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4a2 2 0 0 1-2-2V5h4m12 4h2a2 2 0 0 0 2-2V5h-4M6 4h12v6a6 6 0 0 1-12 0V4zM12 16v4m-4 0h8"/></svg>
+            <span>BXH</span>
+          </button>
+          <button class="icon-btn accent-gold" id="btn-reset-cd" title="Reset hồi chiêu toàn bộ skill + đầy HP/KI để test nhanh">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>CD</span>
+          </button>
+          <button class="icon-btn sq" id="btn-weather" title="Đổi Thời gian / Thời tiết (Nắng · Hoàng hôn · Đêm · Mưa giông)">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+          </button>
+          <button class="icon-btn sq" id="btn-autofarm" title="Bật/tắt Auto Farm (Chuột phải: Cài đặt Auto)">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01M9 16h6"/></svg>
+          </button>
+          <button class="icon-btn sq auto-cfg-btn" id="btn-autofarm-cfg" title="Cài Đặt Auto (Chiến Đấu · Nhặt Đồ)">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button class="icon-btn sq" id="btn-fullscreen" title="Toàn màn hình">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="hud-top-center">
@@ -671,48 +1183,52 @@ export class HUDController {
         <div class="zone-sub" id="hud-zone-sub">◆ ${this.state.zoneSubtitle}</div>
       </div>
 
-      <div class="scouter-panel" id="hud-scouter" style="display:none">
+      <div class="scouter-panel hud-interactive" id="hud-scouter" style="display:none">
         <div class="sc-top">
-          <span class="sc-name" id="sc-name">Quái vật</span>
-          <span class="sc-power" id="sc-power">LC 4.200</span>
+          <div class="sc-ident">
+            <span class="sc-kind normal" id="sc-kind">QUÁI</span>
+            <span class="sc-name" id="sc-name">Quái vật</span>
+            <span class="sc-tier t-1" id="sc-tier">Bậc 1</span>
+            <span class="sc-enrage" id="sc-enrage" style="display:none">CUỒNG NỘ</span>
+          </div>
+          <button type="button" class="sc-close" id="sc-close" title="Bỏ chọn mục tiêu (Esc)" aria-label="Bỏ chọn">×</button>
         </div>
         <div class="sc-hp-bar">
           <div class="sc-hp-fill" id="sc-hp-fill" style="width:100%"></div>
-          <span class="sc-hp-txt" id="sc-hp-txt">100 / 100</span>
+          <span class="sc-hp-txt" id="sc-hp-txt">100 / 100 (100%)</span>
         </div>
-        <div class="sc-foot">SCOUTER · [Tab] đổi mục tiêu</div>
+        <div class="sc-foot">
+          <span id="sc-meta">SM ~1.200 · Cận chiến · 5m</span>
+          <span class="sc-hint">[Tab] Đổi</span>
+        </div>
       </div>
 
       <div class="hud-top-right">
         <div class="top-right-row">
-          <div class="top-actions">
-            <button class="icon-btn" id="btn-mp-auth" title="Đăng nhập / Đăng ký tài khoản lưu Cloud">👤 Đăng nhập</button>
-            <button class="icon-btn" id="btn-mp-lb" title="Bảng Xếp Hạng Sức Mạnh Toàn Server">🏆 BXH</button>
-            <button class="icon-btn" id="btn-reset-cd" title="Reset hồi chiêu toàn bộ skill + đầy HP/KI để test nhanh" style="color:#fde047;border-color:rgba(250,204,21,0.45)">⚡ CD</button>
-            <button class="icon-btn sq" id="btn-weather" title="Đổi Thời gian / Thời tiết (Nắng · Hoàng hôn · Đêm · Mưa giông)">☀</button>
-            <button class="icon-btn sq" id="btn-autofarm" title="Bật/tắt Auto Farm">🤖</button>
-            <button class="icon-btn sq" id="btn-fullscreen" title="Toàn màn hình">⛶</button>
-            <span class="safe-pill">SAFE</span>
-          </div>
           <div class="top-right-col">
-            <div class="minimap-shell">
-              <div class="minimap-n">N</div>
-              <div class="minimap-wrap" id="btn-mm-open-map" title="Nhấn M để mở Bản đồ Thế giới">
-                <canvas id="minimap-canvas" width="196" height="196"></canvas>
-                <span class="minimap-m-tag">M</span>
+            <div class="minimap-unit">
+              <div class="minimap-shell">
+                <div class="minimap-n">N</div>
+                <div class="minimap-wrap" id="btn-mm-open-map" title="Nhấn M để mở Bản đồ Thế giới">
+                  <canvas id="minimap-canvas" width="212" height="176"></canvas>
+                  <span class="mm-dir mm-dir-e" aria-hidden="true">E</span>
+                  <span class="mm-dir mm-dir-w" aria-hidden="true">W</span>
+                  <span class="mm-dir mm-dir-s" aria-hidden="true">S</span>
+                  <span class="minimap-m-tag">M</span>
+                </div>
+                <div class="fps-pill" id="hud-fps">60fps</div>
               </div>
-              <div class="fps-pill" id="hud-fps">60fps</div>
-            </div>
-            <div class="minimap-meta">
-              <div class="minimap-meta-planet" id="mm-planet-name">${planetLabel(getPlanetForZoneId(this.state.zoneId))}</div>
-              <div class="minimap-meta-top">
-                <strong id="mm-zone-name">${getWaypointById(this.state.zoneId)?.vietnameseName || this.state.zoneName}</strong>
-                <span class="ch-tag">${this.state.channel}</span>
-              </div>
-              <div class="minimap-meta-sub">
-                <span id="mm-clock">☀ 12:00</span>
-                <span id="mm-weather">· ${this.state.weather}</span>
-                <span class="online-dot" id="hud-online-dot">● ${this.state.onlineCount} online</span>
+              <div class="minimap-meta">
+                <div class="minimap-meta-row1">
+                  <span class="minimap-meta-planet" id="mm-planet-name">${planetLabel(getPlanetForZoneId(this.state.zoneId))}</span>
+                  <button type="button" class="ch-tag ch-tag-btn" id="hud-ch-btn" title="Bấm để chuyển Kênh (Khu 1 – Khu 5)">${this.state.channel} ▾</button>
+                </div>
+                <div class="minimap-meta-zone" id="mm-zone-name">${getWaypointById(this.state.zoneId)?.vietnameseName || this.state.zoneName}</div>
+                <div class="minimap-meta-sub">
+                  <span id="mm-clock">☀ 12:00</span>
+                  <span id="mm-weather">· ${this.state.weather}</span>
+                  <span class="online-dot" id="hud-online-dot">● ${this.state.onlineCount} online</span>
+                </div>
               </div>
             </div>
             <div class="quest-tracker" id="hud-quest-tracker"></div>
@@ -720,80 +1236,217 @@ export class HUDController {
         </div>
       </div>
 
-      <div class="hud-bottom-left hud-interactive">
-        <div class="chat-log" id="chat-log"></div>
-        <div class="chat-input-row">
-          <input id="chat-input" placeholder="Enter trò chuyện · Tab đổi kênh..." />
-          <button class="btn-ghost" id="chat-send" style="padding:2px 8px;font-size:10.5px;border-radius:2px">Gửi</button>
-        </div>
-      </div>
+      <div class="hud-bottom-shell" role="region" aria-label="Thanh điều khiển HUD">
+        <div class="hud-wing-left-bar" aria-hidden="true"></div>
+        <div class="hud-wing-right-bar" aria-hidden="true"></div>
 
-      <div class="hud-bottom-center">
-        <div class="status-deck-wrap">
-          <div class="status-deck-border">
-            <div class="status-deck">
-              <div class="bar-wrap">
-                <div class="bar-inline">
-                  <div class="hp-fill" id="hud-hp-fill" style="width:100%"></div>
-                  <span class="bar-tag-left">HP</span>
-                  <span class="bar-tag-right" id="hud-hp-txt">100%</span>
+        <div class="hud-bottom-left hud-interactive">
+          <div class="chat-tabs" role="tablist">
+            <button type="button" class="chat-tab active" data-ch="Khu vực">Khu vực</button>
+            <button type="button" class="chat-tab" data-ch="Thế giới">Thế giới</button>
+            <button type="button" class="chat-tab" data-ch="Bang hội">Bang hội</button>
+          </div>
+          <div class="chat-log" id="chat-log"></div>
+          <div class="chat-input-row">
+            <div class="chat-input-wrap">
+              <svg class="chat-input-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <input id="chat-input" placeholder="Enter trò chuyện · Tab đổi kênh..." autocomplete="off" />
+              <button class="chat-send-btn" id="chat-send" title="Gửi tin nhắn (Enter)">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-bottom-center">
+          <svg class="cockpit-frame-svg" viewBox="0 0 860 156" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="cpBgGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#132138" stop-opacity="0.96"/>
+                <stop offset="52%" stop-color="#0b1324" stop-opacity="0.98"/>
+                <stop offset="100%" stop-color="#060a14" stop-opacity="0.99"/>
+              </linearGradient>
+              <linearGradient id="cpGoldGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f7dfa0"/>
+                <stop offset="45%" stop-color="#c89a4a"/>
+                <stop offset="100%" stop-color="#7c5722"/>
+              </linearGradient>
+              <linearGradient id="cpCyanGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.25"/>
+                <stop offset="50%" stop-color="#7dd3fc" stop-opacity="0.95"/>
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.25"/>
+              </linearGradient>
+              <linearGradient id="cpRedAccent" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#ef4444" stop-opacity="0"/>
+                <stop offset="100%" stop-color="#f87171" stop-opacity="0.95"/>
+              </linearGradient>
+              <linearGradient id="cpBlueAccent" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.95"/>
+                <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <!-- Main sculpted armor plate (wide raised center collar cleanly encloses HP, Hex Portrait & KI) -->
+            <path d="M 10 156 L 76 26 L 146 26 L 156 34 L 314 34 L 330 14 L 530 14 L 546 34 L 704 34 L 714 26 L 784 26 L 850 156 Z" fill="url(#cpBgGrad)"/>
+            <!-- Outer metallic gold armor trim -->
+            <path d="M 10 156 L 76 26 L 146 26 L 156 34 L 314 34 L 330 14 L 530 14 L 546 34 L 704 34 L 714 26 L 784 26 L 850 156" fill="none" stroke="url(#cpGoldGrad)" stroke-width="2.6" stroke-linejoin="miter"/>
+            <!-- Heavy gold shoulder caps -->
+            <path d="M 74 26 L 148 26 L 154 31 L 78 31 Z" fill="url(#cpGoldGrad)"/>
+            <path d="M 712 26 L 786 26 L 782 31 L 706 31 Z" fill="url(#cpGoldGrad)"/>
+            <!-- Bottom-left & bottom-right diagonal gold wing anchor brackets -->
+            <path d="M 0 156 L 10 156 L 34 112 L 24 112 Z" fill="url(#cpGoldGrad)" opacity="0.9"/>
+            <path d="M 860 156 L 850 156 L 826 112 L 836 112 Z" fill="url(#cpGoldGrad)" opacity="0.9"/>
+            <!-- Inner glowing cyan edge rails along diagonal side walls -->
+            <path d="M 22 150 L 82 34 L 144 34" fill="none" stroke="#38bdf8" stroke-width="1.2" opacity="0.65"/>
+            <path d="M 838 150 L 778 34 L 716 34" fill="none" stroke="#38bdf8" stroke-width="1.2" opacity="0.65"/>
+            <!-- Sleek red (HP) & cyan (KI) inner collar accents seated cleanly inside the raised gold bezel -->
+            <path d="M 252 34 L 312 34 L 317 29 L 260 29 Z" fill="url(#cpRedAccent)" opacity="0.88"/>
+            <path d="M 608 34 L 548 34 L 543 29 L 600 29 Z" fill="url(#cpBlueAccent)" opacity="0.88"/>
+            <!-- Horizontal inner separator above skill slots -->
+            <line x1="68" y1="84" x2="792" y2="84" stroke="url(#cpCyanGrad)" stroke-width="1" opacity="0.45"/>
+          </svg>
+
+          <div class="status-deck-wrap">
+            <div class="status-deck-border">
+              <div class="status-deck">
+                <div class="bar-wrap bar-wrap-hp">
+                  <div class="bar-head-row hp-head">
+                    <span class="bar-head-lbl hp">HP</span>
+                  </div>
+                  <div class="bar-inline" id="hud-hp-bar">
+                    <div class="hp-fill" id="hud-hp-fill" style="width:100%"></div>
+                    <span class="bar-val-txt" id="hud-hp-txt">${fmt(this.state.hp)} / ${fmt(this.state.maxHp)} (100%)</span>
+                  </div>
+                  <div class="sub-strip-row hp-sub">
+                    <span class="sub-strip-lbl">EXP</span>
+                    <div class="power-strip"><div class="power-strip-fill" id="hud-power-fill" style="width:0%"></div></div>
+                    <span class="sub-strip-pct" id="hud-power-pct">0.00%</span>
+                  </div>
                 </div>
-                <div class="power-strip"><div class="power-strip-fill"></div></div>
+                <div class="hex-spacer"></div>
+                <div class="bar-wrap bar-wrap-ki">
+                  <div class="bar-head-row ki-head">
+                    <span class="bar-head-lbl ki">KI</span>
+                  </div>
+                  <div class="ki-bar-inline" id="hud-ki-bar">
+                    <div class="ki-fill" id="hud-ki-fill" style="width:100%"></div>
+                    <span class="bar-val-txt ki" id="hud-ki-txt">${fmt(this.state.ki)} / ${fmt(this.state.maxKi)} (100%)</span>
+                  </div>
+                  <div class="sub-strip-row ki-sub">
+                    <div class="ki-segments" id="hud-ki-segs" title="Lướt [Shift]: 3/3 lượt">
+                      <div class="ki-seg on"><div class="ki-seg-fill" style="width:100%"></div></div>
+                      <div class="ki-seg on"><div class="ki-seg-fill" style="width:100%"></div></div>
+                      <div class="ki-seg on"><div class="ki-seg-fill" style="width:100%"></div></div>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div class="hex-spacer"></div>
-              <div class="bar-wrap">
-                <div class="ki-row">
-                  <span class="ki-label">KI</span>
-                  <div class="ki-segments" id="hud-ki-segs">${Array.from({ length: 10 }, () => '<div class="ki-seg on"></div>').join('')}</div>
-                  <span class="ki-pct" id="hud-ki-txt">100%</span>
+            </div>
+            <div class="hex-avatar-shell" id="hud-avatar-shell" role="button" tabindex="0" title="${this.state.playerName}">
+              <div class="hex-avatar-border">
+                <div class="hex-avatar-inner">
+                  <img id="hud-avatar-img" src="${getPortrait(this.state.race)}" alt="${this.state.playerName}" />
                 </div>
-                <div class="power-strip"><div class="power-strip-fill ki"></div></div>
+              </div>
+              <span class="tier-pill" id="hud-tier-pill">Bậc ${this.state.tier}</span>
+            </div>
+          </div>
+          <div class="hotbar-dock">
+            <button class="slot-btn dash" id="btn-dash" title="Lướt (Shift)">
+              <span class="dash-face">
+                <svg class="dash-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <path d="M5 12h11m0 0-4-4m4 4-4 4M18 6l4 6-4 6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="dash-txt">LƯỚT</span>
+              </span>
+              <span class="slot-key">SHIFT</span>
+            </button>
+            <div class="hotbar-row">
+              ${Array.from({ length: 10 }, (_, i) => {
+                const keyLbl = i === 9 ? '0' : `${i + 1}`;
+                return `<button class="slot-btn" id="slot-${i}" draggable="true" data-hotbar-idx="${i}"><img class="slot-icon" src="" alt="" /><span class="slot-cnt" id="cnt-slot-${i}" style="display:none"></span><span class="slot-cd" id="cd-slot-${i}"></span><span class="slot-key">${keyLbl}</span></button>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-bottom-right-wrap">
+          <div class="hud-wing-status-lip">
+            <span class="wing-stat-signal">
+              <svg viewBox="0 0 16 14" width="12" height="11" fill="currentColor" aria-hidden="true"><rect x="1" y="9" width="2.5" height="4" rx="0.5"/><rect x="5" y="6" width="2.5" height="7" rx="0.5"/><rect x="9" y="3" width="2.5" height="10" rx="0.5"/><rect x="13" y="0" width="2.5" height="13" rx="0.5" opacity="0.45"/></svg>
+              <span id="hud-wing-fps">60fps</span>
+            </span>
+            <span class="wing-stat-sep">·</span>
+            <span class="wing-stat-clock">
+              <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span id="hud-wing-clock">12:00</span>
+            </span>
+          </div>
+          <div class="hud-wealth-dock" title="Sức mạnh & Tài sản">
+            <div class="wealth-chip power" title="Sức mạnh">
+              ${uiIcon('power', 12)}
+              <span id="hud-wealth-power">${fmtCompact(this.state.power)}</span>
+            </div>
+            <div class="wealth-sub-row">
+              <div class="wealth-chip zeni" title="Vàng Zeni">
+                ${uiIcon('zeni', 11)}
+                <span id="hud-wealth-zeni">${fmtCompact(this.state.zeni)}</span>
+              </div>
+              <div class="wealth-chip dia" title="Ngọc">
+                ${uiIcon('diamond', 11)}
+                <span id="hud-wealth-diamonds">${fmtCompact(this.state.diamonds)}</span>
               </div>
             </div>
           </div>
-          <div class="hex-avatar-shell" title="${this.state.playerName}">
-            <div class="hex-avatar-border">
-              <div class="hex-avatar-inner">
-                <img id="hud-avatar-img" src="${getPortrait(this.state.race)}" alt="${this.state.playerName}" />
-              </div>
-            </div>
-            <span class="tier-pill">${this.state.tier}</span>
+          <div class="hud-bottom-right nav-dock">
+            <button class="nav-btn" data-panel="inventory" title="Hành trang & Đệ tử (I)"><svg class="nav-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M7 6V5a5 5 0 0 1 10 0v1h2a2 2 0 0 1 2 2v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a2 2 0 0 1 2-2h2zm2 0h6V5a3 3 0 0 0-6 0v1zm-2 5v2h10v-2H7z"/></svg><small>I</small></button>
+            <button class="nav-btn" data-panel="skills" title="Chiêu thức & Biến hình (T)"><svg class="nav-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 2C13 6.2 9.5 8.5 9.5 12.2a3.8 3.8 0 0 0 7.2 1.7c.4 4.2-2.7 7.6-6.9 7.6-3.9 0-6.8-3-6.8-7 0-4.2 3.2-7.1 5.2-9.5.9-1 1.8-2 2.3-3h2z"/></svg><small>T</small></button>
+            <button class="nav-btn" data-panel="mentor_tree" title="Truyền Thụ Võ Đạo (P)"><svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><small>P</small></button>
+            <button class="nav-btn" data-panel="economy" title="Xưởng Rèn · Vòng Quay · Capsule (K)"><svg class="nav-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21.7 7.3a5.5 5.5 0 0 1-7.2 7.2l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a5.5 5.5 0 0 1 7.2-7.2L15.6 7.4l2.9 2.9 3.2-3z"/></svg><small>K</small></button>
+            <button class="nav-btn" data-panel="quests" title="Nhiệm vụ (L)"><svg class="nav-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h11l4 4v14a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm10 1.5V8h3.5L15 4.5zM7 11v2h10v-2H7zm0 4v2h7v-2H7z"/></svg><small>L</small></button>
+            <button class="nav-btn" data-panel="worldmap" title="Bản đồ thế giới (M)"><svg class="nav-svg" viewBox="0 0 24 24" fill="currentColor"><path d="M2 5.5 8.5 3l7 2.5L22 3v15.5L15.5 21l-7-2.5L2 21V5.5zm7 .4v10.8l6 2.1V8L9 5.9z"/></svg><small>M</small></button>
+            <button class="nav-btn" data-panel="radar" title="Ra đa ngọc rồng (X)"><svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" fill="currentColor"/><line x1="12" y1="3.5" x2="12" y2="9"/></svg><small>X</small></button>
+            <button class="nav-btn" data-panel="menu" title="Menu chính (Esc)"><svg class="nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg><small>Esc</small></button>
           </div>
         </div>
-        <div class="hotbar-dock">
-          <button class="slot-btn dash" id="btn-dash" title="Lướt (Shift)">LƯỚT</button>
-          <div class="hotbar-row">
-            <button class="slot-btn" id="slot-0" title="1 / E / Chuột trái · Đấm Galick (CD 0.4s · 5 KI)"><img class="slot-icon" src="/assets/ui/skills/galick_punch.png" alt="Đấm Galick" /><span class="slot-cd" id="cd-slot-0"></span><span class="slot-key">1</span></button>
-            <button class="slot-btn" id="slot-1" title="2 · Atomic (Chưởng đơn mục tiêu)"><img class="slot-icon" src="/assets/ui/skills/atomic.png" alt="Atomic" /><span class="slot-cd" id="cd-slot-1"></span><span class="slot-key">2</span></button>
-            <button class="slot-btn" id="slot-2" title="3 · Tái tạo năng lượng (Hồi HP/KI + 3 đòn Chí Mạng)"><img class="slot-icon" src="/assets/ui/skills/regen_energy.png" alt="Tái tạo năng lượng" /><span class="slot-cd" id="cd-slot-2"></span><span class="slot-key">3</span></button>
-            <button class="slot-btn" id="slot-3" title="4 · Biến khỉ (Hóa Khỉ Đột khổng lồ)"><img class="slot-icon" src="/assets/ui/skills/giant_ape.png" alt="Biến khỉ" /><span class="slot-cd" id="cd-slot-3"></span><span class="slot-key">4</span></button>
-            <button class="slot-btn" id="slot-4" title="5 · Tự phát nổ (Hy sinh HP gây nổ cực lớn)"><img class="slot-icon" src="/assets/ui/skills/self_destruct.png" alt="Tự phát nổ" /><span class="slot-cd" id="cd-slot-4"></span><span class="slot-key">5</span></button>
-            <button class="slot-btn" id="slot-5" title="6 · Khiên năng lượng (Miễn nhiễm ST 5s)"><img class="slot-icon" src="/assets/ui/skills/energy_shield.png" alt="Khiên năng lượng" /><span class="slot-cd" id="cd-slot-5"></span><span class="slot-key">6</span></button>
-            <button class="slot-btn" id="slot-6" title="7 · Trói (Khống chế mục tiêu 4.5s)"><img class="slot-icon" src="/assets/ui/skills/energy_bind.png" alt="Trói" /><span class="slot-cd" id="cd-slot-6"></span><span class="slot-key">7</span></button>
-            <button class="slot-btn" id="slot-7" title="8 · Huýt sáo (Buff +35% Max HP bản thân & đệ tử)"><img class="slot-icon" src="/assets/ui/skills/whistle_buff.png" alt="Huýt sáo" /><span class="slot-cd" id="cd-slot-7"></span><span class="slot-key">8</span></button>
-            <button class="slot-btn" id="slot-8" title="9 · Cadic Liên Hoàn Chưởng (Bắn liên hoàn 6 cầu năng lượng)"><img class="slot-icon" src="/assets/ui/skills/cadic_barrage.png" alt="Cadic Liên Hoàn Chưởng" /><span class="slot-cd" id="cd-slot-8"></span><span class="slot-key">9</span></button>
-            <button class="slot-btn" id="slot-ult" title="Y · Tuyệt kỹ Ma Phong Ba (Nhốt đối thủ vào bình)" style="display:none;border-color:rgba(16,185,129,0.75)"><img class="slot-icon" src="/assets/ui/skills/namek_mafuba.png" alt="Ma Phong Ba" /><span class="slot-cd" id="cd-slot-10"></span><span class="slot-key" style="color:#34d399">Y</span></button>
-            <button class="slot-btn" id="slot-9" title="0 · Đậu Thần (Hồi đầy 100% HP & KI)"><img class="slot-icon" src="/assets/ui/icons/senzu.png" alt="Đậu Thần" style="padding:4px" /><span class="slot-cnt" id="cnt-senzu">5</span><span class="slot-key">0</span></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="hud-bottom-right">
-        <button class="nav-btn" data-panel="inventory" title="Hành trang & Đệ tử (I)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg><small>I</small></button>
-        <button class="nav-btn" data-panel="skills" title="Chiêu thức & Biến hình (T)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2c.5 4.5-3 6.5-3 10.5a4.5 4.5 0 0 0 9 0c0-3-2-5-3-7.5-.5 2-2 3-3 1.5z"/></svg><small>T</small></button>
-        <button class="nav-btn" data-panel="economy" title="Xưởng Rèn · Vòng Quay · Capsule (K)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><small>K</small></button>
-        <button class="nav-btn" data-panel="quests" title="Nhiệm vụ (L)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><small>L</small></button>
-        <button class="nav-btn" data-panel="worldmap" title="Bản đồ thế giới (M)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><small>M</small></button>
-        <button class="nav-btn" data-panel="radar" title="Ra đa ngọc rồng (X)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="3" x2="12" y2="9"/></svg><small>X</small></button>
-        <button class="nav-btn" data-panel="menu" title="Menu chính (Esc)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg><small>Esc</small></button>
       </div>
 
       <div class="loot-window hud-interactive" id="hud-loot-window" style="display:none"></div>
+      <div class="npc-dlg-dock hud-interactive" id="hud-npc-dialogue" style="display:none"></div>
+      <div class="mobile-controls" id="mobile-controls-root" style="display:none"></div>
       <div id="panel-mount"></div>
     `;
 
     this.minimapCanvas = document.getElementById('minimap-canvas') as HTMLCanvasElement;
+    this.minimapCanvas?.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.15 : 0.87;
+        this.minimapScale = Math.max(0.65, Math.min(2.6, this.minimapScale * factor));
+        if (this.lastSnap) this.drawMinimap(this.lastSnap, true);
+      },
+      { passive: false }
+    );
     document.getElementById('btn-mm-open-map')?.addEventListener('click', () => this.togglePanel('worldmap'));
+    document.getElementById('hud-ch-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openChannelPanel();
+    });
+    document.getElementById('sc-close')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.world.clearTarget();
+      this.sound.click();
+    });
+    document.getElementById('hud-avatar-shell')?.addEventListener('click', () => this.togglePanel('inventory'));
+    const mobRoot = document.getElementById('mobile-controls-root');
+    if (mobRoot) this.mobileControls = new MobileControls(mobRoot, this.state, this.world);
+    wireNpcDialogueEvents.call(this);
+    this.root.querySelectorAll<HTMLElement>('.chat-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ch = (btn.dataset.ch || 'Khu vực') as 'Khu vực' | 'Thế giới' | 'Bang hội';
+        this.setChatChannel(ch);
+      });
+    });
 
     document.getElementById('btn-reset-cd')?.addEventListener('click', () => {
       this.world.resetAllCooldowns();
@@ -803,16 +1456,26 @@ export class HUDController {
       this.world.cycleWeatherPreset();
     });
 
-    document.getElementById('btn-autofarm')?.addEventListener('click', () => {
+    const autoBtnEl = document.getElementById('btn-autofarm');
+    autoBtnEl?.addEventListener('click', () => {
       this.state.autoFarm = !this.state.autoFarm;
       this.sound.click();
       this.state.chat.push({
         id: Date.now(),
         channel: 'Hệ thống',
-        text: this.state.autoFarm ? 'Đã BẬT Auto Farm (bán kính 22m).' : 'Đã TẮT Auto Farm.',
+        text: this.state.autoFarm
+          ? `Đã BẬT Auto Farm (phạm vi ${this.world.autoSettings.rangePx}px).`
+          : 'Đã TẮT Auto Farm.',
         time: '',
       });
       this.refreshBars();
+    });
+    autoBtnEl?.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.togglePanel('auto_settings');
+    });
+    document.getElementById('btn-autofarm-cfg')?.addEventListener('click', () => {
+      this.togglePanel('auto_settings');
     });
 
     document.getElementById('btn-fullscreen')?.addEventListener('click', () => {
@@ -821,16 +1484,67 @@ export class HUDController {
     });
 
     document.getElementById('btn-dash')?.addEventListener('click', () => this.world.triggerDash());
+    let draggedHotbarIdx = -1;
+    let droppedOnHotbar = false;
+    const hotbarRowEl = document.querySelector<HTMLElement>('.hotbar-row');
     for (let i = 0; i < 10; i++) {
       const el = document.getElementById(`slot-${i}`);
-      el?.addEventListener('click', () => this.world.triggerSkill(i));
-      el?.addEventListener('mouseenter', () => this.showSkillTooltip(i, el));
-      el?.addEventListener('mouseleave', () => this.hideSkillTooltip());
+      if (!el) continue;
+      el.addEventListener('click', () => this.world.triggerHotbarSlot(i));
+      el.addEventListener('mouseenter', () => this.showSkillTooltip(i, el));
+      el.addEventListener('mouseleave', () => this.hideSkillTooltip());
+      el.addEventListener('dragstart', (ev) => {
+        if (!this.world.getHotbarEntry(i)) {
+          ev.preventDefault();
+          return;
+        }
+        draggedHotbarIdx = i;
+        droppedOnHotbar = false;
+        el.classList.add('dragging');
+        this.hideSkillTooltip();
+        ev.dataTransfer?.setData('text/plain', String(i));
+      });
+      el.addEventListener('dragover', (ev) => {
+        ev.preventDefault();
+        el.classList.add('drag-over');
+      });
+      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+      el.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        el.classList.remove('drag-over');
+        droppedOnHotbar = true;
+        const raw = ev.dataTransfer?.getData('text/plain');
+        const fromIdx = raw !== undefined && raw !== '' ? Number(raw) : draggedHotbarIdx;
+        if (!Number.isNaN(fromIdx) && fromIdx >= 0 && fromIdx < 10 && fromIdx !== i) {
+          this.world.swapHotbarSlots(fromIdx, i);
+          this.refreshBars();
+        }
+        draggedHotbarIdx = -1;
+      });
+      el.addEventListener('dragend', (ev) => {
+        el.classList.remove('dragging');
+        if (!droppedOnHotbar && draggedHotbarIdx >= 0) {
+          // Kéo thả ra ngoài thanh chiêu -> tự động bỏ gán ô đó (để trống)
+          const rect = hotbarRowEl?.getBoundingClientRect();
+          const outside =
+            !rect ||
+            ev.clientX < rect.left - 8 ||
+            ev.clientX > rect.right + 8 ||
+            ev.clientY < rect.top - 8 ||
+            ev.clientY > rect.bottom + 8;
+          if (outside) {
+            const id = this.world.getHotbarEntry(draggedHotbarIdx);
+            if (id) {
+              this.world.assignSkillToHotbar(id, null);
+              this.refreshBars();
+              if (this.state.activePanel === 'skills') this.renderPanel();
+            }
+          }
+        }
+        draggedHotbarIdx = -1;
+        droppedOnHotbar = false;
+      });
     }
-    const ultEl = document.getElementById('slot-ult');
-    ultEl?.addEventListener('click', () => this.world.triggerSkill(10));
-    ultEl?.addEventListener('mouseenter', () => this.showSkillTooltip(10, ultEl));
-    ultEl?.addEventListener('mouseleave', () => this.hideSkillTooltip());
     (['kaioken', 'ssj', 'ssg', 'ui'] as const).forEach((f) => {
       document.getElementById(`tf-${f}`)?.addEventListener('click', () => this.world.activateTransformForm(f));
     });
@@ -859,12 +1573,34 @@ export class HUDController {
       if (e.key === 'Tab') {
         e.preventDefault();
         const order: ('Khu vực' | 'Thế giới' | 'Bang hội')[] = ['Khu vực', 'Thế giới', 'Bang hội'];
-        this.chatChannel = order[(order.indexOf(this.chatChannel) + 1) % order.length];
-        (e.target as HTMLInputElement).placeholder = `Kênh ${this.chatChannel}...`;
+        const next = order[(order.indexOf(this.chatChannel) + 1) % order.length];
+        this.setChatChannel(next);
       }
     });
 
     this.refreshBars();
+  }
+
+  private setChatChannel(ch: 'Khu vực' | 'Thế giới' | 'Bang hội') {
+    this.chatChannel = ch;
+    this.root.querySelectorAll<HTMLElement>('.chat-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.ch === ch);
+    });
+    const inp = document.getElementById('chat-input') as HTMLInputElement | null;
+    if (inp) inp.placeholder = `[${ch}] Enter trò chuyện · Tab đổi kênh...`;
+  }
+
+  private weatherSvg(icon: string): string {
+    if (icon.includes('🌙') || icon.includes('☾')) {
+      return `<svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+    }
+    if (icon.includes('🌧') || icon.includes('⛈') || icon.includes('🌩')) {
+      return `<svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M8 19v2m4-2v2m4-2v2"/></svg>`;
+    }
+    if (icon.includes('🌅') || icon.includes('🌇')) {
+      return `<svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10V3m-7.07 9.93 1.41-1.41m12.73 0 1.41 1.41M2 18h20M7 18a5 5 0 0 1 10 0"/></svg>`;
+    }
+    return `<svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>`;
   }
 
   public setOnlineStatus(connected: boolean, count: number) {
@@ -880,14 +1616,14 @@ export class HUDController {
   public updateAuthButton() {
     const btn = document.getElementById('btn-mp-auth');
     if (!btn) return;
+    const userSvg = `<svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>`;
     if (multiplayer.user) {
-      btn.textContent = `${this.mpOnline ? '🟢' : '👤'} ${multiplayer.user.playerName}`;
-      btn.style.color = '#86efac';
-      btn.style.borderColor = 'rgba(74,222,128,0.45)';
+      const dot = this.mpOnline ? `<span class="mp-status-dot"></span>` : '';
+      btn.innerHTML = `${dot}${userSvg}<span>${multiplayer.user.playerName}</span>`;
+      btn.classList.add('auth-logged');
     } else {
-      btn.textContent = '👤 Đăng nhập';
-      btn.style.color = '';
-      btn.style.borderColor = '';
+      btn.innerHTML = `${userSvg}<span>Đăng nhập</span>`;
+      btn.classList.remove('auth-logged');
     }
   }
 
@@ -1025,179 +1761,350 @@ export class HUDController {
     wrap.id = 'mp-modal-root';
     wrap.className = 'mp-modal-backdrop';
     wrap.innerHTML = `
-      <div class="mp-modal mp-modal-wide">
-        <div class="mp-head">
-          <span>🏆 BẢNG XẾP HẠNG SỨC MẠNH TOÀN SERVER</span>
-          <button class="mp-x" id="mp-close">✕</button>
+      <div class="lb-shell" role="dialog" aria-modal="true" aria-label="Bảng Xếp Hạng Sức Mạnh Toàn Server">
+        <div class="lb-header">
+          <div class="lb-header-left">
+            <div class="lb-header-ico">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+            </div>
+            <div>
+              <div class="lb-header-title">BẢNG XẾP HẠNG SỨC MẠNH <span class="lb-tag">TOÀN SERVER</span></div>
+              <div class="lb-header-sub">Vinh danh các chiến binh có sức mạnh cao nhất vũ trụ</div>
+            </div>
+          </div>
+          <div class="lb-header-acts">
+            <button type="button" class="lb-refresh-btn" id="lb-refresh" title="Làm mới bảng xếp hạng">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              <span>Làm mới</span>
+            </button>
+            <button type="button" class="panel-close-btn" id="mp-close" aria-label="Đóng bảng xếp hạng">✕</button>
+          </div>
         </div>
-        <div class="mp-body" id="mp-lb-body">
-          <div style="text-align:center;color:#94a3b8;padding:18px">Đang tải bảng xếp hạng...</div>
+        <div class="lb-body" id="mp-lb-body">
+          <div class="lb-skeleton">
+            <div class="lb-skel-podium"><span></span><span></span><span></span></div>
+            <div class="lb-skel-row"></div>
+            <div class="lb-skel-row"></div>
+            <div class="lb-skel-row"></div>
+          </div>
         </div>
+        <div class="lb-footer" id="mp-lb-footer"></div>
       </div>`;
-    wrap.querySelector('#mp-close')?.addEventListener('click', () => this.closeMpModal());
+
+    const closeModal = () => {
+      window.removeEventListener('keydown', onEsc);
+      this.closeMpModal();
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    wrap.querySelector('#mp-close')?.addEventListener('click', closeModal);
     wrap.addEventListener('click', (e) => {
-      if (e.target === wrap) this.closeMpModal();
+      if (e.target === wrap) closeModal();
     });
     document.body.appendChild(wrap);
 
-    const res = await multiplayer.fetchLeaderboard();
-    const body = wrap.querySelector('#mp-lb-body');
-    if (!body) return;
-    if (!res.ok) {
-      body.innerHTML = `<div style="text-align:center;color:#f87171;padding:16px">${res.error || 'Không tải được bảng xếp hạng (kiểm tra server cổng 3001).'}</div>`;
-      return;
-    }
-    if (res.leaderboard.length === 0) {
-      body.innerHTML = `<div style="text-align:center;color:#cbd5e1;padding:18px">Chưa có võ sĩ nào đăng ký tài khoản. Hãy là người đầu tiên lên TOP 1!</div>`;
-      return;
-    }
-    const medal = (r: number) => (r === 1 ? '🥇' : r === 2 ? '🥈' : r === 3 ? '🥉' : `#${r}`);
-    const raceName = (id: string) => (id === 'namek' ? 'Namek' : id === 'earth' ? 'Trái Đất' : id === 'frieza' ? 'Frieza' : 'Xayda');
-    body.innerHTML = `
-      <div class="mp-lb-list">
-        ${res.leaderboard.map((row) => `
-          <div class="mp-lb-row ${row.rank <= 3 ? 'top' : ''}">
-            <span class="mp-lb-rank">${medal(row.rank)}</span>
-            <span class="mp-lb-name">${row.playerName} <small>(${raceName(row.race)})</small></span>
-            <span class="mp-lb-pow">⚡ ${fmt(row.power)}</span>
-            <span class="mp-lb-zeni">🪙 ${fmt(row.zeni)}</span>
+    const raceInfo = (id: string) =>
+      id === 'namek'
+        ? { label: 'Namek', cls: 'namek' }
+        : id === 'earth'
+          ? { label: 'Trái Đất', cls: 'earth' }
+          : id === 'frieza'
+            ? { label: 'Frieza', cls: 'frieza' }
+            : { label: 'Xayda', cls: 'saiyan' };
+
+    const boltSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>`;
+    const crownSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2 2-10 4.5 4L12 4l2.5 6L19 6l2 10H3z"/></svg>`;
+
+    const loadBoard = async () => {
+      const body = wrap.querySelector('#mp-lb-body');
+      const footer = wrap.querySelector('#mp-lb-footer');
+      if (!body || !footer) return;
+
+      const myName = this.state.playerName || 'Chiến Binh';
+      const myRace = raceInfo(this.state.race);
+      const renderFooter = (myRank: number | null) => {
+        footer.innerHTML = `
+          <div class="lb-me-left">
+            <span class="lb-me-rank">${myRank ? `#${myRank}` : '—'}</span>
+            <div>
+              <div class="lb-me-name">${myName} <span class="lb-race-pill ${myRace.cls}">${myRace.label}</span></div>
+              <div class="lb-me-sub">${myRank ? 'Thứ hạng hiện tại của bạn trên máy chủ' : 'Đăng nhập tài khoản để lưu hạng lên bảng toàn server'}</div>
+            </div>
           </div>
-        `).join('')}
-      </div>`;
+          <div class="lb-me-stats">
+            <span class="lb-pow">${boltSvg} ${fmt(this.state.power)}</span>
+            <span class="lb-zeni">${uiIcon('zeni', 13)} ${fmt(this.state.zeni)}</span>
+          </div>`;
+      };
+      renderFooter(null);
+
+      const res = await multiplayer.fetchLeaderboard();
+      if (!wrap.isConnected) return;
+      if (!res.ok) {
+        body.innerHTML = `
+          <div class="lb-empty error">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <strong>Không thể kết nối máy chủ BXH</strong>
+            <p>${res.error || 'Vui lòng kiểm tra server multiplayer (cổng 3001) rồi thử lại.'}</p>
+            <button type="button" class="npc-btn service" id="lb-retry">Thử lại ngay</button>
+          </div>`;
+        body.querySelector('#lb-retry')?.addEventListener('click', () => {
+          body.innerHTML = `<div class="lb-skeleton"><div class="lb-skel-podium"><span></span><span></span><span></span></div><div class="lb-skel-row"></div><div class="lb-skel-row"></div></div>`;
+          void loadBoard();
+        });
+        return;
+      }
+      if (res.leaderboard.length === 0) {
+        body.innerHTML = `
+          <div class="lb-empty">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+            <strong>Chưa có võ sĩ nào ghi danh</strong>
+            <p>Hãy đăng ký tài khoản để trở thành người đầu tiên chiếm ngôi TOP 1 toàn server!</p>
+          </div>`;
+        return;
+      }
+
+      const myRow = res.leaderboard.find((r) => r.playerName === myName);
+      renderFooter(myRow?.rank ?? null);
+
+      const top3 = res.leaderboard.slice(0, 3);
+      // Sắp xếp bục vinh quang: #2 (trái) · #1 (giữa cao nhất) · #3 (phải)
+      const podiumOrder = top3.length === 3 ? [top3[1], top3[0], top3[2]] : top3;
+      const podiumHtml = `
+        <div class="lb-podium">
+          ${podiumOrder
+            .map((row) => {
+              const rc = raceInfo(row.race);
+              const isMe = row.playerName === myName;
+              const tierCls = row.rank === 1 ? 'gold' : row.rank === 2 ? 'silver' : 'bronze';
+              return `
+                <div class="lb-pod-card ${tierCls} ${isMe ? 'is-me' : ''}">
+                  <div class="lb-pod-rank">${row.rank === 1 ? crownSvg : `#${row.rank}`}</div>
+                  <div class="lb-pod-name" title="${row.playerName}">${row.playerName}${isMe ? ' <em class="lb-you">BẠN</em>' : ''}</div>
+                  <span class="lb-race-pill ${rc.cls}">${rc.label}</span>
+                  <div class="lb-pod-pow">${boltSvg} ${fmt(row.power)}</div>
+                  <div class="lb-pod-zeni">${uiIcon('zeni', 12)} ${fmt(row.zeni)}</div>
+                </div>`;
+            })
+            .join('')}
+        </div>`;
+
+      const rest = res.leaderboard.slice(3);
+      const tableHtml =
+        rest.length > 0
+          ? `
+            <div class="lb-table-head">
+              <span>HẠNG</span>
+              <span>VÕ SĨ</span>
+              <span style="text-align:right">SỨC MẠNH</span>
+              <span style="text-align:right">ZENI</span>
+            </div>
+            <div class="lb-list">
+              ${rest
+                .map((row) => {
+                  const rc = raceInfo(row.race);
+                  const isMe = row.playerName === myName;
+                  return `
+                    <div class="lb-row ${isMe ? 'is-me' : ''}">
+                      <span class="lb-rank">#${row.rank}</span>
+                      <span class="lb-player">
+                        <strong>${row.playerName}</strong>
+                        ${isMe ? '<em class="lb-you">BẠN</em>' : ''}
+                        <span class="lb-race-pill ${rc.cls}">${rc.label}</span>
+                      </span>
+                      <span class="lb-pow">${boltSvg} ${fmt(row.power)}</span>
+                      <span class="lb-zeni">${uiIcon('zeni', 12)} ${fmt(row.zeni)}</span>
+                    </div>`;
+                })
+                .join('')}
+            </div>`
+          : '';
+
+      body.innerHTML = `${podiumHtml}${tableHtml}`;
+    };
+
+    wrap.querySelector('#lb-refresh')?.addEventListener('click', () => {
+      this.sound.click();
+      const body = wrap.querySelector('#mp-lb-body');
+      if (body) {
+        body.innerHTML = `<div class="lb-skeleton"><div class="lb-skel-podium"><span></span><span></span><span></span></div><div class="lb-skel-row"></div><div class="lb-skel-row"></div></div>`;
+      }
+      void loadBoard();
+    });
+
+    await loadBoard();
   }
 
   private syncHotbarForRace() {
-    if (this.lastHotbarRace === this.state.race) return;
     this.lastHotbarRace = this.state.race;
-    const isNamek = this.state.race === 'namek';
-    const isEarth = this.state.race === 'earth';
-    const isFrieza = this.state.race === 'frieza';
-    const slots: { title: string; icon: string }[] = isNamek
-      ? [
-          { title: '1 / E / Chuột trái · Đấm Demon (CD 0.35s · 4 KI)', icon: '/assets/ui/skills/namek_demon_punch.png' },
-          { title: '2 · Masenko (Chưởng vàng định hướng)', icon: '/assets/ui/skills/namek_masenko.png' },
-          { title: '3 · Trị thương (Hồi HP bản thân & đệ tử)', icon: '/assets/ui/skills/namek_heal.png' },
-          { title: '4 · Demon Egg (Triệu hồi Tambourine 30s)', icon: '/assets/ui/skills/namek_demon_egg.png' },
-          { title: '5 · Giant Namek (Khổng lồ hóa 18s)', icon: '/assets/ui/skills/namek_giant.png' },
-          { title: '6 · Multi-form (2 phân thân Đấm Demon 30s)', icon: '/assets/ui/skills/namek_multiform.png' },
-          { title: '7 · Liên hoàn (Chuỗi 3 đòn cận chiến nhanh)', icon: '/assets/ui/skills/namek_flurry.png' },
-          { title: '8 · Sô cô la (Biến mục tiêu thành kẹo 4.5s)', icon: '/assets/ui/skills/namek_chocolate.png' },
-          { title: '9 · Dragon Egg (Triệu hồi Cymbal 30s)', icon: '/assets/ui/skills/namek_dragon_egg.png' },
-        ]
-      : isEarth
-      ? [
-          { title: '1 / E / Chuột trái · Đấm Dragon (CD 0.35s · 4 KI)', icon: '/assets/ui/skills/earth_dragon_punch.png' },
-          { title: '2 · Kamejoko (Chưởng định hướng sát thương đơn cực lớn)', icon: '/assets/ui/skills/earth_kame.png' },
-          { title: '3 · Thái Dương Hạ San (Làm choáng / mù diện rộng 3.5s)', icon: '/assets/ui/skills/earth_solar_flare.png' },
-          { title: '4 · Kaioken (Tăng mạnh sát thương, tiêu hao HP & KI)', icon: '/assets/ui/skills/earth_kaioken.png' },
-          { title: '5 · Quả Cầu Kênh Khi (Giữ chọn điểm rơi nổ AoE khổng lồ)', icon: '/assets/ui/skills/earth_spirit_bomb.png' },
-          { title: '6 · Khiên Năng Lượng (Chặn 100% sát thương 5.5s)', icon: '/assets/ui/skills/earth_shield.png' },
-          { title: '7 · Dịch Chuyển Tức Thời (Áp sát mục tiêu + choáng nhẹ)', icon: '/assets/ui/skills/earth_teleport.png' },
-          { title: '8 · Thôi Miên (Ru ngủ bất động mục tiêu 5s)', icon: '/assets/ui/skills/earth_hypnosis.png' },
-          { title: '9 · Super Kamejoko (Tuyệt kỹ chưởng lực khổng lồ)', icon: '/assets/ui/skills/earth_super_kame.png' },
-        ]
-      : isFrieza
-      ? [
-          { title: '1 / E / Chuột trái · Quật Đuôi (CD 0.35s · 4 KI)', icon: '/assets/ui/skills/frieza_tail_strike.png' },
-          { title: '2 · Death Beam (Tia laser tím xuyên định hướng)', icon: '/assets/ui/skills/frieza_death_beam.png' },
-          { title: '3 · Đĩa Tử Thần (Phóng 2 đĩa năng lượng cắt xuyên)', icon: '/assets/ui/skills/frieza_death_saucer.png' },
-          { title: '4 · Golden Frieza (Biến hình Hoàng Kim +75% ST, +25% tốc độ)', icon: '/assets/ui/skills/frieza_golden.png' },
-          { title: '5 · Death Ball (Giữ chọn điểm rơi nổ Cầu Hủy Diệt AoE)', icon: '/assets/ui/skills/frieza_death_ball.png' },
-          { title: '6 · Khiên Năng Lượng (Chặn 100% sát thương 5.5s)', icon: '/assets/ui/skills/frieza_shield.png' },
-          { title: '7 · Niệm Lực Bóp Nghẹt (Giữ chọn mục tiêu nhấc bổng & khóa cứng 4s)', icon: '/assets/ui/skills/frieza_telekinesis.png' },
-          { title: '8 · Nova Strike (Giữ định hướng lao bọc khí đâm xuyên hất tung)', icon: '/assets/ui/skills/frieza_nova_strike.png' },
-          { title: '9 · Supernova (Tuyệt kỹ mặt trời lửa khổng lồ hủy diệt 10m)', icon: '/assets/ui/skills/frieza_supernova.png' },
-        ]
-      : [
-          { title: '1 / E / Chuột trái · Đấm Galick (CD 0.4s · 5 KI)', icon: '/assets/ui/skills/galick_punch.png' },
-          { title: '2 · Atomic (Chưởng định hướng)', icon: '/assets/ui/skills/atomic.png' },
-          { title: '3 · Tái tạo năng lượng (Đứng gồng hồi HP/KI + 3 đòn Chí Mạng)', icon: '/assets/ui/skills/regen_energy.png' },
-          { title: '4 · Biến khỉ (Hóa Khỉ Đột khổng lồ)', icon: '/assets/ui/skills/giant_ape.png' },
-          { title: '5 · Tự phát nổ (Hy sinh HP gây nổ cực lớn)', icon: '/assets/ui/skills/self_destruct.png' },
-          { title: '6 · Khiên năng lượng (Miễn nhiễm ST 5s)', icon: '/assets/ui/skills/energy_shield.png' },
-          { title: '7 · Trói (Tia định hướng khống chế 4.5s)', icon: '/assets/ui/skills/energy_bind.png' },
-          { title: '8 · Huýt sáo (Buff +35% Max HP bản thân & đệ tử)', icon: '/assets/ui/skills/whistle_buff.png' },
-          { title: '9 · Cadic Liên Hoàn Chưởng (Bắn liên hoàn 6 chưởng định hướng)', icon: '/assets/ui/skills/cadic_barrage.png' },
-        ];
-    slots.forEach((cfg, i) => {
+  }
+
+  /** Đồng bộ đủ 10 ô thanh chiêu (icon, số đậu, trạng thái khóa 🔒, badge Lv.X, ô trống) */
+  private syncHotbarLockAndLevels() {
+    const slots = this.world.getHotbarSlots();
+    const senzuCnt = this.state.bag.find((b) => b.id === 'senzu')?.count ?? 0;
+    for (let i = 0; i < 10; i++) {
       const btn = document.getElementById(`slot-${i}`);
-      if (!btn) return;
+      if (!btn) continue;
       btn.removeAttribute('title');
-      const img = btn.querySelector('img.slot-icon') as HTMLImageElement | null;
-      if (img) img.src = cfg.icon;
-    });
-    const ult = document.getElementById('slot-ult');
-    if (ult) {
-      ult.removeAttribute('title');
-      ult.style.display = isNamek ? 'flex' : 'none';
+      const img = btn.querySelector<HTMLImageElement>('img.slot-icon');
+      const cntEl = document.getElementById(`cnt-slot-${i}`);
+      let badge = btn.querySelector<HTMLElement>('.slot-lv-badge');
+      let emojiEl = btn.querySelector<HTMLElement>('.slot-emoji');
+      const id = slots[i];
+
+      if (!id) {
+        btn.classList.add('slot-empty');
+        btn.classList.remove('skill-locked');
+        if (img) { img.style.display = 'none'; img.src = ''; }
+        if (emojiEl) emojiEl.style.display = 'none';
+        if (cntEl) cntEl.style.display = 'none';
+        if (badge) badge.style.display = 'none';
+        continue;
+      }
+
+      btn.classList.remove('slot-empty');
+      if (id === 'senzu') {
+        btn.classList.remove('skill-locked');
+        if (img) {
+          img.style.display = 'block';
+          img.style.padding = '4px';
+          img.src = '/assets/ui/icons/senzu.png';
+          img.alt = 'Đậu Thần';
+        }
+        if (emojiEl) emojiEl.style.display = 'none';
+        if (cntEl) {
+          cntEl.style.display = 'flex';
+          cntEl.textContent = String(senzuCnt);
+        }
+        if (badge) badge.style.display = 'none';
+        continue;
+      }
+
+      const sk = this.state.skills.find((s) => s.id === id);
+      if (!sk) {
+        btn.classList.add('slot-empty');
+        btn.classList.remove('skill-locked');
+        if (img) img.style.display = 'none';
+        if (emojiEl) emojiEl.style.display = 'none';
+        if (cntEl) cntEl.style.display = 'none';
+        if (badge) badge.style.display = 'none';
+        continue;
+      }
+
+      if (cntEl) cntEl.style.display = 'none';
+      const iconSrc = SKILL_ICON_SRC[sk.id];
+      if (iconSrc && img) {
+        img.style.display = 'block';
+        img.style.padding = '0';
+        img.src = iconSrc;
+        img.alt = sk.name;
+        if (emojiEl) emojiEl.style.display = 'none';
+      } else {
+        if (img) img.style.display = 'none';
+        if (!emojiEl) {
+          emojiEl = document.createElement('span');
+          emojiEl.className = 'slot-emoji';
+          btn.insertBefore(emojiEl, btn.firstChild);
+        }
+        emojiEl.style.display = 'flex';
+        emojiEl.textContent = sk.icon || '✦';
+      }
+
+      const usable = this.world.isSkillUsable(sk) && isSkillUnlockedByPower(sk.id, this.state.power);
+      btn.classList.toggle('skill-locked', !usable);
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'slot-lv-badge';
+        btn.appendChild(badge);
+      }
+      badge.style.display = 'block';
+      if (usable) {
+        const lv = Math.max(1, Math.min(SKILL_MAX_LEVEL, Math.round(sk.level ?? 1)));
+        badge.textContent = `Lv.${lv}`;
+        badge.classList.remove('locked');
+      } else {
+        badge.textContent = isSkillUnlockedByPower(sk.id, this.state.power) ? '📖' : '🔒';
+        badge.classList.add('locked');
+      }
     }
-    document.getElementById('slot-9')?.removeAttribute('title');
   }
 
   private hideSkillTooltip() {
     document.getElementById('skill-tooltip-pop')?.remove();
   }
 
-  private showSkillTooltip(slotIndex: number, anchor: HTMLElement) {
+  private showSkillTooltip(barIndex: number, anchor: HTMLElement) {
     this.hideSkillTooltip();
+    const assignedId = this.world.getHotbarEntry(barIndex);
+    if (!assignedId) return;
+    const keyLbl = barIndex === 9 ? '0' : `${barIndex + 1}`;
     const pop = document.createElement('div');
     pop.id = 'skill-tooltip-pop';
     pop.className = 'sk-tip';
 
-    if (slotIndex === 9) {
+    if (assignedId === 'senzu') {
       const senzu = this.state.bag.find((b) => b.id === 'senzu');
       const cnt = senzu?.count ?? 0;
       pop.innerHTML = `
         <div class="sk-tip-head">
           <div class="sk-tip-ico">🫘</div>
           <div class="sk-tip-title-wrap">
-            <div class="sk-tip-name" style="color:#4ade80">Đậu Thần <kbd>0</kbd></div>
+            <div class="sk-tip-name" style="color:#4ade80">Đậu Thần <kbd>${keyLbl}</kbd></div>
             <div class="sk-tip-tags"><span class="sk-tip-tag">Vật phẩm tiêu hao</span><span class="sk-tip-lv">Còn ${cnt} hạt</span></div>
           </div>
         </div>
-        <div class="sk-tip-stats">
-          <div><span>⚡ Tiêu hao</span><b>0 KI</b></div>
-          <div><span>⏱ Hồi chiêu</span><b>0s</b></div>
-          <div><span>🎯 Phạm vi</span><b>Bản thân</b></div>
-          <div><span>💥 Hiệu quả</span><b>Hồi 100% HP & KI</b></div>
+        <div class="sk-tip-stats compact">
+          <div><span>⚡ KI</span><b>0</b></div>
+          <div><span>⏱ CD</span><b>0s</b></div>
+          <div><span>💥 Hồi</span><b style="color:#4ade80">100%</b></div>
         </div>
-        <div class="sk-tip-desc">Thần dược từ Tháp Karin giúp hồi phục lập tức toàn bộ sinh lực và nội lực ngay cả khi đang bay chiến đấu.</div>`;
+        <div class="sk-tip-desc compact">Hồi đầy 100% HP & KI ngay lập tức · Kéo thả để đổi ô.</div>`;
     } else {
-      const raceSkills = getSkillsForRace(this.state.race);
-      const sk = slotIndex === 10
-        ? raceSkills.find((s) => s.id === 'mafuba') || raceSkills[9]
-        : raceSkills[slotIndex];
+      const sk = this.world.getSkillForHotbarIndex(barIndex);
       if (!sk) return;
-      const cd = slotIndex === 0 ? this.world.getMeleeCooldown() : this.world.getSkillCooldown(slotIndex);
-      const lv = sk.level ?? Math.max(1, sk.mastery);
-      const maxLv = sk.maxLevel ?? 7;
-      const mastPct = Math.min(100, Math.round(((sk.mastery ?? 0) / Math.max(1, sk.maxMastery || 5)) * 100));
-      const keyLbl = sk.hotkey || (slotIndex === 10 ? 'Y' : `${slotIndex + 1}`);
+      const cd = this.world.getHotbarSlotCooldown(barIndex);
+      const lv = Math.max(1, Math.min(SKILL_MAX_LEVEL, Math.round(sk.level ?? 1)));
+      const masteryExp = Math.max(0, sk.masteryExp ?? 0);
+      const tip = buildCompactSkillTooltip(sk.id, lv, masteryExp, this.state.power, sk.kiCost, sk.cooldown);
+      const mast = getSkillMasteryInfo(sk.id, masteryExp);
+      const eff = getSkillEffectiveStats(sk.id, lv, masteryExp, sk.kiCost, sk.cooldown);
       const icoHtml = SKILL_ICON_SRC[sk.id]
         ? `<img src="${SKILL_ICON_SRC[sk.id]}" alt="" />`
         : `<span>${sk.icon}</span>`;
+      const tagsHtml = tip.tags.map((t) => `<span class="sk-tip-tag">${t.trim()}</span>`).join('');
+      const usable = this.world.isSkillUsable(sk) && tip.unlocked;
+      const bottomHtml = usable
+        ? `<div class="sk-tip-mast">
+            <div class="sk-tip-mast-top">
+              <span style="color:${mast.tierColor};font-weight:800">${mast.tierName}</span>
+              <b>${mast.pct}% · +${mast.dmgBonusPct}% ST</b>
+            </div>
+            <div class="sk-tip-mast-bar"><div class="sk-tip-mast-fill" style="width:${mast.pct}%;background:${mast.tierColor}"></div></div>
+          </div>`
+        : tip.unlocked
+          ? `<div class="sk-tip-lock-line" style="color:#fde047;border-color:rgba(250,204,21,0.5);background:rgba(250,204,21,0.14)">📖 Đủ SM — Mua Sách Lv.1 tại tab Sách Kỹ Năng (T)</div>`
+          : `<div class="sk-tip-lock-line">🔒 Mở ở mốc ${fmt(tip.unlockPower)} Sức mạnh</div>`;
       pop.innerHTML = `
         <div class="sk-tip-head">
           <div class="sk-tip-ico" style="border-color:${sk.color}">${icoHtml}</div>
           <div class="sk-tip-title-wrap">
-            <div class="sk-tip-name" style="color:${sk.color}">${sk.name} <kbd>${keyLbl}</kbd></div>
-            <div class="sk-tip-tags">
-              <span class="sk-tip-tag">${sk.castType || 'Kỹ năng chiến đấu'}</span>
-              <span class="sk-tip-lv">Cấp ${lv}/${maxLv}</span>
-            </div>
+            <div class="sk-tip-name" style="color:${sk.color}">${sk.name} <span class="sk-tip-lv">${tip.levelLabel}</span> <kbd>${keyLbl}</kbd></div>
+            <div class="sk-tip-tags">${tagsHtml}</div>
           </div>
         </div>
-        <div class="sk-tip-stats">
-          <div><span>⚡ Tiêu hao</span><b>${sk.kiCost} KI</b></div>
-          <div><span>⏱ Hồi chiêu</span><b>${sk.cooldown}s${cd.rem > 0.05 ? ` <em style="color:#f87171">(còn ${cd.rem.toFixed(1)}s)</em>` : ''}</b></div>
-          <div><span>🎯 Tầm chiêu</span><b>${sk.rangeLabel || 'Cận chiến'}</b></div>
-          <div><span>💥 Hiệu quả</span><b style="color:#fde047">${sk.damageLabel || (sk.powerMult ? `${Math.round(sk.powerMult * 100)}% ST` : 'Hỗ trợ')}</b></div>
+        <div class="sk-tip-desc compact">${tip.shortDesc}</div>
+        <div class="sk-tip-stats compact">
+          <div><span>💥 ST</span><b style="color:#fde047">${eff.dmgMult}x</b></div>
+          <div><span>⚡ KI</span><b>${eff.kiCost}</b></div>
+          <div><span>⏱ CD</span><b>${eff.cooldown}s${cd.rem > 0.05 ? ` <em style="color:#f87171">(${cd.rem.toFixed(1)}s)</em>` : ''}</b></div>
         </div>
-        <div class="sk-tip-desc">${sk.desc}</div>
-        <div class="sk-tip-mast">
-          <div class="sk-tip-mast-top"><span>Độ thuần thục</span><b>${sk.mastery}/${sk.maxMastery} (${mastPct}%)</b></div>
-          <div class="sk-tip-mast-bar"><div class="sk-tip-mast-fill" style="width:${mastPct}%;background:${sk.color}"></div></div>
-        </div>`;
+        ${bottomHtml}`;
     }
 
     document.body.appendChild(pop);
@@ -1209,392 +2116,29 @@ export class HUDController {
     pop.style.top = `${top}px`;
   }
 
-  /** Nội dung thanh .inv-set-box: trạng thái Set Kích Hoạt đang mặc (2/4/5 món) */
-  private buildInvSetBoxHtml(setInfo: ActiveSetBonusInfo | null, fallback: string): string {
-    if (!setInfo) {
-      const raceSet = SET_ID_BY_RACE[this.state.race];
-      const def = GEAR_SET_BONUSES[raceSet];
-      return `<div class="inv-set-head">
-          <span class="inv-set-ico">☆</span>
-          <b>Chưa kích hoạt Set Kích Hoạt</b>
-          <span class="inv-set-next">Tộc ${RACES[this.state.race].name} · mặc 2 món ${def.name} để bắt đầu</span>
-        </div>
-        <div class="inv-set-bar"><div class="inv-set-fill" style="width:0%"></div></div>
-        <div class="inv-set-lines">
-          <div class="inv-set-line off"><em>2 món</em><span>${def.piece2}</span><i>0/2</i></div>
-          <div class="inv-set-line off"><em>4 món</em><span>${def.piece4}</span><i>0/4</i></div>
-          <div class="inv-set-line off"><em>5 món</em><span>${def.piece5}</span><i>0/5</i></div>
-        </div>
-        <div class="inv-set-sel">${fallback}</div>`;
-    }
-    const def = GEAR_SET_BONUSES[setInfo.setId];
-    const pct = Math.round((setInfo.pieces / 5) * 100);
-    const tiers: [number, string, boolean][] = [
-      [2, def.piece2, setInfo.piece2Active],
-      [4, def.piece4, setInfo.piece4Active],
-      [5, def.piece5, setInfo.piece5Active],
-    ];
-    const rows = tiers
-      .map(
-        ([need, text, on]) =>
-          `<div class="inv-set-line ${on ? 'on' : 'off'}"><em>${need} món</em><span>${text}</span><i>${on ? '✔ Kích hoạt' : `${Math.min(setInfo.pieces, need)}/${need}`}</i></div>`
-      )
-      .join('');
-    return `<div class="inv-set-head">
-        <span class="inv-set-ico">${setInfo.piece5Active ? '🌟' : '⭐'}</span>
-        <b>${setInfo.name} (${setInfo.pieces}/5)</b>
-        ${setInfo.piece5Active ? `<span class="inv-set-full">KÍCH HOẠT 5/5</span>` : `<span class="inv-set-next">Thiếu ${5 - setInfo.pieces} món để đủ bộ</span>`}
-      </div>
-      <div class="inv-set-bar"><div class="inv-set-fill" style="width:${pct}%"></div></div>
-      <div class="inv-set-lines">${rows}</div>
-      <div class="inv-set-sel">${fallback}</div>`;
+  buildInvSetBoxHtml(setInfo: ActiveSetBonusInfo | null, fallback: string): string {
+    return buildInvSetBoxHtml.call(this, setInfo, fallback);
   }
 
-  // ======================= ITEM HOVER TOOLTIP (trang bị / túi đồ) =======================
-  private hideItemTooltip() {
-    document.getElementById('item-tooltip-pop')?.remove();
-    this.itemTipEl = null;
-  }
+  hideItemTooltip() { hideItemTooltip.call(this); }
 
-  // ======================= BAG CONTEXT MENU (chuột phải trong túi đồ) =======================
-  private hideBagContextMenu() {
-    this.bagCtxEl?.remove();
-    this.bagCtxEl = null;
-  }
+  hideBagContextMenu() { hideBagContextMenu.call(this); }
 
-  /** Vật phẩm quý cần hộp xác nhận trước khi bán / vứt */
-  private isValuableForConfirm(b: BagItem): boolean {
-    if (!b) return false;
-    if (b.rarity === 'epic' || b.rarity === 'legend') return true;
-    if (b.id === 'skh_chest' || b.id.startsWith('ngoc_rong') || b.id === 'db4' || b.id.startsWith('db')) return true;
-    const gid = getGearIdFromBagItem(b) || b.gearId || '';
-    const entry = gid ? getGearCatalogById(gid) : undefined;
-    if (entry && (entry.setId || entry.slot === 'potara')) return true;
-    return false;
-  }
+  isValuableForConfirm(b: BagItem): boolean { return isValuableForConfirm.call(this, b); }
 
-  private showBagContextMenu(bagIndex: number, x: number, y: number) {
-    const b = this.state.bag[bagIndex];
-    if (!b) return;
-    this.hideBagContextMenu();
-    this.hideItemTooltip();
-    const price = this.world.getItemSellPrice(b);
-    const gid = b.category === 'gear' ? getGearIdFromBagItem(b) || b.gearId || null : null;
-    const entry = gid ? getGearCatalogById(gid) : undefined;
-    const isGear = b.category === 'gear' || Boolean(entry);
-    const isChest = b.id === 'skh_chest';
-    const isConsumable = b.category === 'consumable';
-    const rMeta = GEAR_RARITY_META[b.rarity] || GEAR_RARITY_META.common;
+  showBagContextMenu(bagIndex: number, x: number, y: number) { showBagContextMenu.call(this, bagIndex, x, y); }
 
-    let primary = '';
-    if (isChest) primary = `<button class="bag-ctx-btn" data-ctx-action="open"><span>✨</span> Dùng / Mở</button>`;
-    else if (isGear) primary = `<button class="bag-ctx-btn" data-ctx-action="equip"><span>⚔️</span> Mặc</button>`;
-    else if (isConsumable) primary = `<button class="bag-ctx-btn" data-ctx-action="use"><span>✨</span> Dùng / Mở</button>`;
-    const canSellAll = b.count > 1 && !this.world.isProtectedBagItem(b) && price > 0;
-    const sellAll = canSellAll
-      ? `<button class="bag-ctx-btn sell" data-ctx-action="sellall"><span>💰</span> Bán tất cả x${b.count} (+${fmt(price * b.count)} Zeni)</button>`
-      : '';
+  runBagContextAction(idx: number, action: string) { runBagContextAction.call(this, idx, action); }
 
-    const menu = document.createElement('div');
-    menu.id = 'bag-context-menu';
-    menu.className = 'bag-ctx';
-    menu.innerHTML = `
-      <div class="bag-ctx-head">
-        <b style="color:${rMeta.color}">${b.name}</b>
-        <small>${b.count > 1 ? `x${b.count} · ` : ''}${fmt(price)} Z/món</small>
-      </div>
-      ${primary}
-      <button class="bag-ctx-btn sell" data-ctx-action="sell1"><span>💰</span> Bán 1 (+${fmt(price)} Zeni)</button>
-      ${sellAll}
-      <button class="bag-ctx-btn danger" data-ctx-action="discard"><span>🗑️</span> Vứt bỏ</button>`;
-    document.body.appendChild(menu);
-    const r = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(window.innerWidth - r.width - 8, x))}px`;
-    menu.style.top = `${Math.max(8, Math.min(window.innerHeight - r.height - 8, y))}px`;
-    this.bagCtxEl = menu;
+  positionItemTooltip(x: number, y: number) { positionItemTooltip.call(this, x, y); }
 
-    const onOutside = (ev: PointerEvent) => {
-      if (menu.contains(ev.target as Node)) return;
-      close();
-    };
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') close();
-    };
-    const close = () => {
-      this.hideBagContextMenu();
-      window.removeEventListener('pointerdown', onOutside, true);
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('resize', close);
-    };
-    window.addEventListener('pointerdown', onOutside, true);
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', close);
+  showItemTooltip(kind: 'bag' | 'equipped', key: string | number, x: number, y: number) { showItemTooltip.call(this, kind, key, x, y); }
 
-    menu.querySelectorAll<HTMLElement>('[data-ctx-action]').forEach((btn) => {
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        const action = btn.dataset.ctxAction || '';
-        close();
-        this.runBagContextAction(bagIndex, action);
-      });
-    });
-  }
+  buildBagTooltipHtml(bagIndex: number): string { return buildBagTooltipHtml.call(this, bagIndex); }
 
-  private runBagContextAction(idx: number, action: string) {
-    const b = this.state.bag[idx];
-    if (!b) return;
-    if (action === 'equip') {
-      this.world.equipBagItem(idx);
-      this.renderPanel();
-      return;
-    }
-    if (action === 'open') {
-      this.world.openSkhChest(idx);
-      this.renderPanel();
-      return;
-    }
-    if (action === 'use') {
-      this.world.useConsumableBagItem(idx);
-      this.renderPanel();
-      return;
-    }
-    if (action === 'sell1' || action === 'sellall') {
-      const qty = action === 'sellall' ? b.count : 1;
-      const total = this.world.getItemSellPrice(b) * qty;
-      if (this.isValuableForConfirm(b)) {
-        const ok = window.confirm(
-          `⚠️ Cảnh báo: ${b.name} là vật phẩm quý hiếm!\nBạn có chắc muốn bán ${qty > 1 ? `x${qty} ` : ''}${b.name} với giá ${fmt(total)} Zeni?`
-        );
-        if (!ok) return;
-      }
-      this.world.sellBagItem(idx, qty);
-      this.renderPanel();
-      return;
-    }
-    if (action === 'discard') {
-      if (this.isValuableForConfirm(b)) {
-        const ok = window.confirm(
-          `⚠️ Cảnh báo: ${b.name} là vật phẩm quý hiếm!\nBạn có chắc muốn vứt bỏ ${b.name}? Vật phẩm sẽ biến mất vĩnh viễn và không nhận được Zeni.`
-        );
-        if (!ok) return;
-      }
-      this.world.discardBagItem(idx, 1);
-      this.renderPanel();
-    }
-  }
+  buildEquippedTooltipHtml(slot: EquipSlot): string { return buildEquippedTooltipHtml.call(this, slot); }
 
-  private positionItemTooltip(x: number, y: number) {
-    const el = this.itemTipEl;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const pad = 12;
-    let left = x + 20;
-    let top = y + 18;
-    if (left + r.width + pad > window.innerWidth) left = x - r.width - 20;
-    if (top + r.height + pad > window.innerHeight) top = Math.max(pad, window.innerHeight - r.height - pad);
-    if (left < pad) left = pad;
-    if (top < pad) top = pad;
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
-  }
-
-  private showItemTooltip(kind: 'bag' | 'equipped', key: string | number, x: number, y: number) {
-    const html = kind === 'equipped' ? this.buildEquippedTooltipHtml(String(key) as EquipSlot) : this.buildBagTooltipHtml(Number(key));
-    if (!html) return;
-    this.hideItemTooltip();
-    const pop = document.createElement('div');
-    pop.id = 'item-tooltip-pop';
-    pop.className = 'it-tip';
-    pop.innerHTML = html;
-    document.body.appendChild(pop);
-    this.itemTipEl = pop;
-    this.positionItemTooltip(x, y);
-  }
-
-  private buildBagTooltipHtml(bagIndex: number): string {
-    const b = this.state.bag[bagIndex];
-    if (!b) return '';
-    if (b.id === 'skh_chest') {
-      const setDef = GEAR_SET_BONUSES[SET_ID_BY_RACE[this.state.race]];
-      const rMeta = GEAR_RARITY_META[b.rarity] ?? GEAR_RARITY_META.epic;
-      return `
-        <div class="it-tip-head">
-          <div class="it-tip-ico" style="border-color:${rMeta.color}">${gearIconHtml('skh_chest', b.icon, 38)}</div>
-          <div class="it-tip-title-wrap">
-            <div class="it-tip-name" style="color:${rMeta.color}">${b.name}${b.count > 1 ? ` <kbd>x${b.count}</kbd>` : ''}</div>
-            <div class="it-tip-tags">
-              <span class="it-tag rar" style="color:${rMeta.color};border-color:${rMeta.color}">${rMeta.label}</span>
-              <span class="it-tag slot">Rương SKH</span>
-            </div>
-          </div>
-        </div>
-        <div class="it-tip-race ok"><span>Tộc hiện tại</span><b>${RACES[this.state.race].name} → ${setDef.name}</b></div>
-        <div class="it-tip-race"><span>Phần thưởng</span><b>1 món Set Kích Hoạt ngẫu nhiên</b></div>
-        <div class="it-tip-desc">${b.desc}</div>
-        <div class="it-tip-set-box">
-          <div class="it-set-title"><span>${setDef.name}</span><b>2 / 4 / 5 món</b></div>
-          <div class="it-set-row"><em>2 món</em><span>${setDef.piece2}</span></div>
-          <div class="it-set-row"><em>4 món</em><span>${setDef.piece4}</span></div>
-          <div class="it-set-row"><em>5 món</em><span>${setDef.piece5}</span></div>
-        </div>
-        <div class="it-tip-price">💰 Giá bán: <b>${fmt(this.world.getItemSellPrice(b))}</b> Zeni</div>
-        <div class="it-tip-hint" style="color:#fde047">🖱 Click trái: Mở rương · Chuột phải: Bán / Vứt</div>`;
-    }
-    const gearId = b.category === 'gear' ? getGearIdFromBagItem(b) || b.gearId || null : null;
-    const entry = gearId ? getGearCatalogById(gearId) : undefined;
-    if (entry) {
-      const reqRace = entry.requiredRace ?? 'all';
-      const raceOk = reqRace === 'all' || reqRace === this.state.race;
-      return this.buildGearTooltipHtml({
-        name: entry.name,
-        rarity: entry.rarity,
-        iconId: entry.id,
-        iconEmoji: entry.icon,
-        tier: entry.tier,
-        slotLabel: entry.slotLabel,
-        requiredRace: reqRace,
-        setId: entry.setId,
-        desc: entry.desc,
-        powerBonus: entry.powerBonus,
-        sellPrice: this.world.getItemSellPrice(b),
-        hint: raceOk ? '🖱 Click trái: Mặc · Chuột phải: Bán / Vứt' : `⛔ Không đúng tộc (${raceDisplayName(reqRace)}) — không thể mặc`,
-        hintColor: raceOk ? '#4ade80' : '#f87171',
-      });
-    }
-    if (b.equipData) {
-      const eqd = b.equipData;
-      const meta = EQUIP_SLOT_META[eqd.slot as EquipSlot];
-      const reqRace = eqd.requiredRace ?? 'all';
-      const raceOk = reqRace === 'all' || reqRace === this.state.race;
-      return this.buildGearTooltipHtml({
-        name: eqd.name,
-        rarity: eqd.rarity,
-        iconId: eqd.gearId ?? null,
-        iconEmoji: eqd.icon,
-        tier: eqd.tier,
-        slotLabel: eqd.slotLabel ?? meta?.label,
-        requiredRace: reqRace,
-        setId: eqd.setId,
-        desc: eqd.desc,
-        powerBonus: eqd.powerBonus,
-        sellPrice: this.world.getItemSellPrice(b),
-        hint: raceOk ? '🖱 Click trái: Mặc · Chuột phải: Bán / Vứt' : `⛔ Không đúng tộc (${raceDisplayName(reqRace)}) — không thể mặc`,
-        hintColor: raceOk ? '#4ade80' : '#f87171',
-      });
-    }
-    // Vật phẩm tiêu hao / nguyên liệu / khác
-    const rMeta = GEAR_RARITY_META[b.rarity] ?? GEAR_RARITY_META.common;
-    const iconId = bagGearIconId(b);
-    const kindLabel = b.category === 'consumable' ? 'Vật phẩm tiêu hao' : b.category === 'material' ? 'Nguyên liệu' : b.category === 'gear' ? 'Trang bị' : 'Vật phẩm';
-    return `
-      <div class="it-tip-head">
-        <div class="it-tip-ico" style="border-color:${rMeta.color}">${iconId ? gearIconHtml(iconId, b.icon, 38) : `<span style="font-size:24px">${b.icon}</span>`}</div>
-        <div class="it-tip-title-wrap">
-          <div class="it-tip-name" style="color:${rMeta.color}">${b.name} <kbd>x${b.count}</kbd></div>
-          <div class="it-tip-tags">
-            <span class="it-tag rar" style="color:${rMeta.color};border-color:${rMeta.color}">${rMeta.label}</span>
-            <span class="it-tag slot">${kindLabel}</span>
-          </div>
-        </div>
-      </div>
-      <div class="it-tip-desc">${b.desc}</div>
-      <div class="it-tip-price">💰 Giá bán: <b>${fmt(this.world.getItemSellPrice(b))}</b> Zeni</div>
-      <div class="it-tip-hint" style="color:#94a3b8">🖱 Click trái: Chọn · Chuột phải: Bán / Vứt</div>`;
-  }
-
-  private buildEquippedTooltipHtml(slot: EquipSlot): string {
-    const eq = this.state.equipped ? this.state.equipped[slot] : undefined;
-    if (!eq) return '';
-    const entry = eq.gearId ? getGearCatalogById(eq.gearId) : undefined;
-    const meta = EQUIP_SLOT_META[slot];
-    return this.buildGearTooltipHtml({
-      name: eq.name,
-      rarity: eq.rarity,
-      iconId: entry?.id ?? (eq.gearId || null),
-      iconEmoji: eq.icon || meta?.icon || '❔',
-      tier: entry?.tier ?? eq.tier,
-      slotLabel: entry?.slotLabel ?? eq.slotLabel ?? meta?.label,
-      requiredRace: entry?.requiredRace ?? eq.requiredRace ?? 'all',
-      setId: entry?.setId ?? eq.setId,
-      desc: entry?.desc ?? eq.desc,
-      powerBonus: eq.powerBonus,
-      enhance: eq.enhance,
-      hint: '🖱 Click để tháo về túi đồ',
-      hintColor: '#fbbf24',
-    });
-  }
-
-  private buildGearTooltipHtml(info: {
-    name: string;
-    rarity: Rarity;
-    iconId: string | null;
-    iconEmoji: string;
-    tier?: string;
-    slotLabel?: string;
-    requiredRace?: RaceId | 'all';
-    setId?: 'songoku' | 'kakarot' | 'pikkoro' | 'frieza';
-    desc: string;
-    powerBonus: number;
-    enhance?: number;
-    sellPrice?: number;
-    hint: string;
-    hintColor: string;
-  }): string {
-    const rMeta = GEAR_RARITY_META[info.rarity] ?? GEAR_RARITY_META.common;
-    const tierMeta = info.tier ? GEAR_TIERS[info.tier as keyof typeof GEAR_TIERS] : undefined;
-    const req = info.requiredRace ?? 'all';
-    const raceOk = req === 'all' || req === this.state.race;
-    const titleColor = info.setId ? '#fde047' : rMeta.color;
-    const lines = splitGearDesc(info.desc);
-
-    let setHtml = '';
-    if (info.setId && GEAR_SET_BONUSES[info.setId]) {
-      const def = GEAR_SET_BONUSES[info.setId];
-      const pieces = countEquippedSetPieces(this.state.equipped)[info.setId] ?? 0;
-      const row = (need: number, text: string) =>
-        `<div class="it-set-row ${pieces >= need ? 'on' : ''}"><em>${need} món</em><span>${text}</span></div>`;
-      setHtml = `
-        <div class="it-tip-set-box">
-          <div class="it-set-title"><span>⚡ Set Kích Hoạt · ${def.name}</span><b>${pieces}/5</b></div>
-          ${row(2, def.piece2)}
-          ${row(4, def.piece4)}
-          ${row(5, def.piece5)}
-        </div>`;
-    }
-
-    const statsHtml = lines.length
-      ? `<div class="it-tip-stats">${lines
-          .map((l) =>
-            l.isStat
-              ? `<div class="it-stat plus"><span class="it-stat-bullet">◆</span><span>${l.text}</span></div>`
-              : `<div class="it-stat fx"><span class="it-stat-bullet">✦</span><span>${l.text}</span></div>`
-          )
-          .join('')}</div>`
-      : '';
-
-    return `
-      <div class="it-tip-head">
-        <div class="it-tip-ico" style="border-color:${rMeta.color}">${gearIconHtml(info.iconId, info.iconEmoji, 38)}</div>
-        <div class="it-tip-title-wrap">
-          <div class="it-tip-name" style="color:${titleColor}">${info.name}${info.enhance ? ` <em class="it-enh">+${info.enhance}</em>` : ''}</div>
-          <div class="it-tip-tags">
-            ${tierMeta ? `<span class="it-tag tier" style="color:${tierMeta.color};border-color:${tierMeta.color}">Bậc ${tierMeta.name}</span>` : ''}
-            ${info.slotLabel ? `<span class="it-tag slot">${info.slotLabel}</span>` : ''}
-            <span class="it-tag rar" style="color:${rMeta.color};border-color:${rMeta.color}">${rMeta.label}</span>
-            ${info.setId ? `<span class="it-tag skh">SKH · ${GEAR_SET_BONUSES[info.setId].name}</span>` : ''}
-          </div>
-        </div>
-      </div>
-      <div class="it-tip-race ${raceOk ? 'ok' : 'bad'}">
-        <span>Tộc sử dụng</span>
-        <b>${req === 'all' ? 'Mọi tộc' : raceOk ? raceDisplayName(req) : `${raceDisplayName(req)} — không khớp tộc hiện tại (${RACES[this.state.race].name})`}</b>
-      </div>
-      ${statsHtml}
-      <div class="it-tip-power">⚡ Lực chiến <b>+${fmt(info.powerBonus)}</b>${info.enhance ? ` · Cường hóa <b>+${info.enhance}</b>` : ''}${info.sellPrice !== undefined ? ` · 💰 Bán <b>${fmt(info.sellPrice)}</b> Z` : ''}</div>
-      ${setHtml}
-      ${info.desc ? `<div class="it-tip-desc">${info.desc}</div>` : ''}
-      <div class="it-tip-hint" style="color:${info.hintColor}">${info.hint}</div>`;
-  }
+  buildGearTooltipHtml(info: GearTooltipInfo): string { return buildGearTooltipHtml.call(this, info); }
 
   private updateNavHighlight() {
     document.querySelectorAll('.nav-btn[data-panel]').forEach((btn) => {
@@ -1609,7 +2153,11 @@ export class HUDController {
     }
   }
 
-  private renderPanel() {
+  renderNpcDialogue() {
+    renderNpcDialogue.call(this);
+  }
+
+  renderPanel() {
     this.destroyPreview();
     this.hideItemTooltip();
     this.hideBagContextMenu();
@@ -1628,10 +2176,16 @@ export class HUDController {
     else if (this.state.activePanel === 'radar') content = this.buildRadarPanel();
     else if (this.state.activePanel === 'economy') content = this.buildEconomyPanel();
     else if (this.state.activePanel === 'senzu_tree') content = this.buildSenzuTreePanel();
+    else if (this.state.activePanel === 'auto_settings') content = this.buildAutoSettingsPanel();
+    else if (this.state.activePanel === 'mentor_tree') content = this.buildMentorTreePanel();
+    else if (this.state.activePanel === 'channels') content = this.buildChannelsPanel();
     else if (this.state.activePanel === 'menu') content = this.buildMenuPanel();
     else if (this.state.activePanel === 'options') content = this.buildOptionsPanel();
 
     mount.innerHTML = `<div class="panel-overlay" id="panel-bg">${content}</div>`;
+    if (this.state.settings.largePanels) {
+      mount.querySelectorAll('.panel-box').forEach((b) => b.classList.add('large'));
+    }
     mount.querySelector('#panel-bg')?.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).id === 'panel-bg') this.togglePanel(null);
     });
@@ -1639,7 +2193,7 @@ export class HUDController {
     this.wirePanelEvents(mount);
   }
 
-  private headerHtml(title: string, extra = '') {
+  headerHtml(title: string, extra = '') {
     return `
       <div class="panel-head">
         <div>
@@ -1656,869 +2210,249 @@ export class HUDController {
   }
 
   private buildInventoryPanel(): string {
-    const fmtCompact = (n: number) => {
-      if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2).replace('.', ',')} tỉ`;
-      if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace('.', ',')} tr`;
-      if (n >= 10_000) return `${(n / 1_000).toFixed(1)}k`;
-      return fmt(n);
-    };
-    const fmtStack = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${n}`);
-    const tabs: { id: InventoryTab; label: string; key?: string; badge?: number }[] = [
-      { id: 'bag', label: 'TÚI', key: 'I' },
-      { id: 'stats', label: 'CHỈ SỐ', key: 'C', badge: this.state.statPoints > 0 ? this.state.statPoints : undefined },
-      { id: 'appearance', label: 'NGOẠI HÌNH' },
-      { id: 'fashion', label: 'THỜI TRANG' },
-      { id: 'disciple', label: 'ĐỆ TỬ' },
-    ];
-    const tabBar = `<div class="inv-pro-tabs">${tabs
-      .map(
-        (t) => `<button class="inv-pro-tab ${this.state.inventoryTab === t.id ? 'active' : ''}" data-inv-tab="${t.id}">
-          <span>${t.label}</span>
-          ${t.key ? `<kbd>${t.key}</kbd>` : ''}
-          ${t.badge ? `<em class="inv-tab-badge">${t.badge}</em>` : ''}
-        </button>`
-      )
-      .join('')}</div>`;
-
-    // Cột trái Paperdoll lục giác dùng chung cho cả tab TÚI và tab CHỈ SỐ (giống hệt ảnh mẫu!)
-    const buildLeftPaperdoll = () => {
-      const equipped = this.state.equipped || {};
-      const hexSlot = (slot: EquipSlot) => {
-        const meta = EQUIP_SLOT_META[slot];
-        const eq = equipped[slot];
-        const hasItem = Boolean(eq);
-        const entry = eq?.gearId ? getGearCatalogById(eq.gearId) : undefined;
-        const ico = hasItem && eq
-          ? gearIconHtml(entry?.id ?? eq.gearId ?? getGearIconId(eq.gearId || ''), eq.icon || meta.icon, 38)
-          : `<span class="gear-ico-fallback" style="font-size:22px">${meta.icon}</span>`;
-        const isSet = Boolean(entry?.setId || eq?.setId);
-        const tipAttrs = hasItem ? `data-tip-kind="equipped" data-tip-slot="${slot}"` : '';
-        return `<div class="inv-hex-wrap ${hasItem ? 'has-item' : ''}" data-equip-slot="${slot}" ${tipAttrs} aria-label="${hasItem && eq ? eq.name : meta.hexLabel}">
-          <div class="inv-hex-outer ${slot === 'potara' ? 'purple' : ''} ${hasItem ? 'filled' : 'empty'} rarity-${eq?.rarity ?? 'common'}">
-            <div class="inv-hex-inner">
-              <span class="inv-hex-ico ${hasItem ? '' : 'dim'}">${ico}</span>
-            </div>
-          </div>
-          ${isSet ? `<span class="inv-hex-set">BỘ</span>` : ''}
-          ${hasItem ? `<span class="inv-hex-label">${meta.label}</span>` : ''}
-        </div>`;
-      };
-      const pTierInfo = getPowerTierInfo(this.state.power);
-      const tierGoal = pTierInfo.next ? pTierInfo.next.minPower : pTierInfo.current.minPower;
-      const tierPct = pTierInfo.isMax ? 100 : pTierInfo.pct;
-      const pTierTip = buildPowerTierTooltip(this.state.power);
-      return `
-        <div class="inv-pro-left">
-          <div class="inv-paperdoll">
-            <div class="inv-hex-col">
-              ${EQUIP_HEX_LAYOUT.left.map(hexSlot).join('')}
-            </div>
-            <div class="inv-stage-center">
-              <div class="inv-rot-bar">
-                <button class="inv-rot-btn" id="inv-rot-left" title="Xoay trái">◀</button>
-                <button class="inv-rot-btn" id="inv-rot-right" title="Xoay phải">▶</button>
-              </div>
-              <div class="inv-spotlight">
-                <canvas id="char-preview-canvas" width="144" height="176"></canvas>
-                <div class="inv-pedestal"></div>
-              </div>
-              <div class="inv-race-mini">
-                ${(['saiyan', 'namek', 'earth', 'frieza'] as RaceId[])
-                  .map((r) => `<button class="inv-race-dot ${this.state.race === r ? 'active' : ''}" data-race="${r}" title="Đổi sang ${RACES[r].name}"><img src="${getPortrait(r)}" alt=""/></button>`)
-                  .join('')}
-              </div>
-            </div>
-            <div class="inv-hex-col">
-              ${EQUIP_HEX_LAYOUT.right.map(hexSlot).join('')}
-            </div>
-          </div>
-
-          <div class="inv-hex-bottom">
-            ${EQUIP_HEX_LAYOUT.bottom.map(hexSlot).join('')}
-          </div>
-
-          <div class="inv-cp-card">
-            <div>
-              <div class="inv-cp-lbl">SỨC CHIẾN ĐẤU</div>
-              <div class="inv-cp-sub">Chỉ số máy dò</div>
-            </div>
-            <div class="inv-cp-val">${fmt(this.state.scouterPower)}</div>
-          </div>
-
-          <div class="inv-stat-pair">
-            <div class="inv-stat-box"><span>HP TỐI ĐA</span><b>${fmt(this.state.maxHp)}</b></div>
-            <div class="inv-stat-box"><span>KI TỐI ĐA</span><b>${fmt(this.state.maxKi)}</b></div>
-          </div>
-
-          <div class="inv-tier-wrap" title="${pTierTip.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">
-            <div class="inv-tier-top">
-              <span>SỨC MẠNH · BẬC ${pTierInfo.current.tier} · <b style="color:${pTierInfo.current.color}">${pTierInfo.current.name.toUpperCase()}</b></span>
-              <b>${fmtCompact(this.state.power)} / ${pTierInfo.isMax ? 'MAX' : fmtCompact(tierGoal)}</b>
-            </div>
-            <div class="inv-tier-bar"><div class="inv-tier-fill" style="width:${tierPct}%;${pTierInfo.isMax ? 'background:linear-gradient(90deg,#f59e0b,#fde047)' : ''}"></div></div>
-          </div>
-        </div>`;
-    };
-
-    let body = '';
-    if (this.state.inventoryTab === 'bag') {
-      // Phân loại & lọc vật phẩm trong túi
-      const allBag = this.state.bag;
-      const cntGear = allBag.filter((b) => b.category === 'gear').length;
-      const cntCons = allBag.filter((b) => b.category === 'consumable').length;
-      const cntMat = allBag.filter((b) => b.category === 'material').length;
-      const cntOther = allBag.length - cntGear - cntCons - cntMat;
-
-      const filtered = allBag.filter((b) => {
-        if (this.invBagFilter === 'gear' && b.category !== 'gear' && b.id !== 'skh_chest') return false;
-        if (this.invBagFilter === 'consumable' && b.category !== 'consumable') return false;
-        if (this.invBagFilter === 'material' && b.category !== 'material') return false;
-        if (this.invBagFilter === 'other' && (b.category === 'gear' || b.category === 'consumable' || b.category === 'material' || b.id === 'skh_chest')) return false;
-        if (this.invSearchQuery.trim()) {
-          const q = this.invSearchQuery.trim().toLowerCase();
-          if (!b.name.toLowerCase().includes(q) && !b.desc.toLowerCase().includes(q)) return false;
-        }
-        return true;
-      });
-
-      const maxSlots = 218;
-      const isShowingFullBag = this.invBagFilter === 'all' && !this.invSearchQuery.trim();
-      const totalRender = isShowingFullBag
-        ? Math.max(maxSlots, filtered.length)
-        : Math.max(48, Math.ceil(filtered.length / 8) * 8);
-      const gridCells: string[] = [];
-      for (let i = 0; i < totalRender; i++) {
-        const b = filtered[i];
-        if (b) {
-          const realIdx = this.state.bag.indexOf(b);
-          const sel = this.invSelectedItemIdx === realIdx ? 'selected' : '';
-          const isChest = b.id === 'skh_chest';
-          const gearId = b.category === 'gear' ? getGearIdFromBagItem(b) || b.gearId || null : null;
-          const iconId = isChest ? 'skh_chest' : bagGearIconId({ id: gearId ? `gear_${gearId}` : b.id, category: b.category, gearId: b.gearId });
-          const isEquip = b.category === 'gear' || isChest;
-          const cellIcon = isEquip
-            ? gearIconHtml(iconId, b.icon, 40)
-            : itemIcon(b.id, b.icon, 34);
-          gridCells.push(`<button class="inv-cell filled rarity-${b.rarity} ${sel} ${isEquip ? 'equippable' : ''} ${isChest ? 'chest' : ''}" data-bag-idx="${realIdx}" data-tip-kind="bag" data-bag-tip="${realIdx}" aria-label="${b.name}">
-            <div class="inv-cell-ico">${cellIcon}</div>
-            ${b.count > 1 ? `<span class="inv-cell-cnt">${fmtStack(b.count)}</span>` : ''}
-            ${isEquip ? `<span class="inv-cell-equip-tag">${isChest ? 'MỞ' : 'MẶC'}</span>` : ''}
-            <span class="inv-cell-bar"></span>
-          </button>`);
-        } else {
-          gridCells.push(`<div class="inv-cell empty"></div>`);
-        }
-      }
-
-      const usedSlots = allBag.length;
-      const capPct = Math.min(100, Math.round((usedSlots / maxSlots) * 100));
-      const totalKg = (allBag.reduce((acc, b) => acc + Math.min(b.count, 500) * 0.15, 0)).toFixed(1);
-      const setInfo = this.world.getActiveSetBonus();
-      const selItem = this.invSelectedItemIdx >= 0 ? this.state.bag[this.invSelectedItemIdx] : null;
-      const gearSetStatus = selItem
-        ? `<b style="color:#fde047">${selItem.name}</b> (x${selItem.count}) — ${selItem.desc}`
-        : setInfo
-        ? `<b style="color:#fde047">${setInfo.name} (${setInfo.pieces}/5)</b> ${setInfo.piece5Active ? '✨ KÍCH HOẠT ĐỦ BỘ' : '· còn thiếu ' + (5 - setInfo.pieces) + ' món' + (setInfo.piece2Active || setInfo.piece4Active ? ' · áp dụng mốc 2/4 món' : '')}`
-        : 'Chưa mặc món trang bị thuộc bộ Set Kích Hoạt';
-
-      body = `
-        <div class="inv-pro-grid">
-          ${buildLeftPaperdoll()}
-          <div class="inv-pro-right">
-            <div class="inv-filter-bar">
-              <div class="inv-filter-pills">
-                <button class="inv-fpill ${this.invBagFilter === 'all' ? 'active' : ''}" data-bag-filter="all">⊞ <span>${allBag.length}</span></button>
-                <button class="inv-fpill ${this.invBagFilter === 'gear' ? 'active' : ''}" data-bag-filter="gear">⚔ <span>${cntGear}</span></button>
-                <button class="inv-fpill ${this.invBagFilter === 'consumable' ? 'active' : ''}" data-bag-filter="consumable">🫘 <span>${cntCons}</span></button>
-                <button class="inv-fpill ${this.invBagFilter === 'material' ? 'active' : ''}" data-bag-filter="material">💎 <span>${cntMat}</span></button>
-                <button class="inv-fpill ${this.invBagFilter === 'other' ? 'active' : ''}" data-bag-filter="other">🔗 <span>${cntOther}</span></button>
-              </div>
-              <div class="inv-filter-tools">
-                <button class="inv-tbtn inv-tbtn-sell" id="inv-btn-sell-junk" title="Bán nhanh toàn bộ trang bị Thường / Tân Thủ trong túi">💰 Bán đồ thường</button>
-                <button class="inv-tbtn ${this.invSearchOpen ? 'active' : ''}" id="inv-btn-search" title="Tìm vật phẩm">🔍</button>
-                <button class="inv-tbtn" id="inv-btn-sort" title="Sắp xếp túi theo phẩm chất">☰</button>
-              </div>
-            </div>
-            ${this.invSearchOpen ? `<input class="inv-search-inp" id="inv-search-inp" placeholder="Tìm tên vật phẩm..." value="${this.invSearchQuery}" />` : ''}
-
-            <div class="inv-bag-grid">${gridCells.join('')}</div>
-
-            <div class="inv-bag-foot">
-              <div class="inv-cap-row">
-                <span class="inv-cap-lbl">Ô TÚI</span>
-                <div class="inv-cap-bar"><div class="inv-cap-fill" style="width:${capPct}%"></div></div>
-                <span class="inv-cap-num">${usedSlots} / ${maxSlots}</span>
-                <span class="inv-cap-tag">Thời hạn</span>
-                <span class="inv-cap-kg">${totalKg} kg</span>
-              </div>
-              <div class="inv-set-box ${setInfo ? 'active' : ''}">${this.buildInvSetBoxHtml(setInfo, gearSetStatus)}</div>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (this.state.inventoryTab === 'stats') {
-      const s = this.state.stats;
-      const stepAmt = this.invStatStep === 'max' ? Math.max(1, this.state.statPoints) : Number(this.invStatStep);
-      const statRows: { key: keyof typeof s; name: string; sub: string; val: number; ico: string; theme: string; pct: number; bonusPct: number }[] = [
-        { key: 'str', name: 'Sức mạnh', sub: 'Đòn đánh cận chiến', val: s.str, ico: '👊', theme: 'str', pct: Math.min(100, Math.round((s.str / 1000) * 100)), bonusPct: 18 },
-        { key: 'kiPow', name: 'Khí công', sub: 'Chiêu thức Ki', val: s.kiPow, ico: '◎', theme: 'ki', pct: Math.min(100, Math.round((s.kiPow / 1200) * 100)), bonusPct: 0 },
-        { key: 'vit', name: 'Sức bền', sub: 'Đỡ đòn và kháng Ki', val: s.vit, ico: '🛡', theme: 'vit', pct: Math.min(100, Math.round((s.vit / 1000) * 100)), bonusPct: 14 },
-        { key: 'hpMaxStat', name: 'Máu', sub: 'Máu tối đa', val: this.state.maxHp, ico: '☀', theme: 'hp', pct: Math.min(100, Math.round((this.state.maxHp / 6000) * 100)), bonusPct: 26 },
-        { key: 'kiMaxStat', name: 'Ki tối đa', sub: 'Ki tối đa', val: this.state.maxKi, ico: '🎯', theme: 'mp', pct: Math.min(100, Math.round((this.state.maxKi / 1000) * 100)), bonusPct: 10 },
-      ];
-      body = `
-        <div class="inv-pro-grid">
-          ${buildLeftPaperdoll()}
-          <div class="inv-pro-right inv-stats-panel">
-            <div class="st-top-card">
-              <div class="st-pts-num">${this.state.statPoints}</div>
-              <div class="st-pts-meta">
-                <div class="st-pts-title">ĐIỂM MUA ĐƯỢC</div>
-                <div class="st-pts-sub">Tiềm năng ${fmtCompact(this.state.power)} · tối đa 619/chỉ số · ★★ +10% điểm chỉ số</div>
-              </div>
-              <div class="st-step-group">
-                <button class="st-step-btn ${this.invStatStep === '1' ? 'active' : ''}" data-stat-step="1">×1</button>
-                <button class="st-step-btn ${this.invStatStep === '10' ? 'active' : ''}" data-stat-step="10">×10</button>
-                <button class="st-step-btn ${this.invStatStep === 'max' ? 'active' : ''}" data-stat-step="max">Tối đa</button>
-              </div>
-            </div>
-
-            <div class="st-rows">
-              ${statRows
-                .map(
-                  (r) => `<div class="st-row">
-                    <div class="st-hex st-hex-${r.theme}">${r.ico}</div>
-                    <div class="st-info">
-                      <div class="st-name">${r.name}</div>
-                      <div class="st-sub">${r.sub}</div>
-                      <div class="st-bar">
-                        ${r.bonusPct > 0 ? `<span class="st-bar-a" style="width:${r.bonusPct}%"></span>` : ''}
-                        <span class="st-bar-b" style="width:${Math.max(6, r.pct)}%"></span>
-                      </div>
-                    </div>
-                    <div class="st-val">${fmt(r.val)}</div>
-                    <div class="st-input-box">${this.state.statPoints > 0 ? Math.min(this.state.statPoints, stepAmt) : 0}</div>
-                    <button class="st-plus-btn" data-add-stat="${r.key}" data-amt="${stepAmt}" title="Cộng +${stepAmt} ${r.name}">+</button>
-                  </div>`
-                )
-                .join('')}
-            </div>
-
-            <div class="st-summary-4">
-              <div class="st-sum-card"><span>HP TỐI ĐA</span><b>${fmt(this.state.maxHp)}</b></div>
-              <div class="st-sum-card"><span>KI TỐI ĐA</span><b>${fmt(this.state.maxKi)}</b></div>
-              <div class="st-sum-card"><span>CHÍ MẠNG</span><b>26,9%</b></div>
-              <div class="st-sum-card"><span>ST CHÍ MẠNG</span><b>+109%</b></div>
-            </div>
-
-            <div class="st-extra-text">
-              Hút máu +3% · Sức mạnh và Tiềm năng nhận +120% · Hút Ki +21% · Tiết kiệm Ki khi biến hình +6% · Giảm hồi chiêu +9% · Tỉ lệ chí mạng +15.3% · Sát thương chí mạng +62.2% · ST Boss +15%
-            </div>
-
-            <div class="st-footer">
-              <button class="st-foot-btn" id="st-btn-all">Tất cả chỉ số</button>
-              <span class="st-foot-hint">Chọn mức ×1 / ×10 / Tối đa rồi bấm +</span>
-              <button class="st-foot-btn" id="st-btn-reset">Đặt lại - 14.600 Z</button>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (this.state.inventoryTab === 'appearance') {
-      body = `
-        <div class="grid-2">
-          <div class="card">
-            <div style="font-weight:800;color:#fde047;margin-bottom:8px">DANH HIỆU (113 có thể mở)</div>
-            <div class="pill-row">
-              ${TITLES.map((t) => `<button class="btn-ghost ${this.state.activeTitle === t ? 'active' : ''}" data-title="${t}">${t}</button>`).join('')}
-            </div>
-          </div>
-          <div class="card">
-            <div style="font-weight:800;color:#fde047;margin-bottom:8px">KHUNG TÊN (19 mẫu)</div>
-            <div class="pill-row">
-              ${FRAMES.map((f) => `<button class="btn-ghost ${this.state.activeFrame === f ? 'active' : ''}" data-frame="${f}">${f}</button>`).join('')}
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (this.state.inventoryTab === 'fashion') {
-      body = this.buildFashionTab(fmtCompact);
-    } else {
-      body = this.buildDiscipleTab();
-    }
-
-    return `<div class="panel-box inv-pro-shell ${this.state.settings.largePanels ? 'large' : ''}">
-      <div class="inv-pro-header">
-        <div class="inv-pro-ident">
-          <span class="inv-pro-name">${this.state.playerName.toUpperCase()}</span>
-          <span class="inv-pro-sub">${RACES[this.state.race].name.toUpperCase()} · ${fmtCompact(this.state.power).toUpperCase()} SỨC MẠNH</span>
-        </div>
-        <div class="inv-pro-currencies">
-          <span class="inv-cur zeni">${uiIcon('zeni', 18)} <b>${fmt(this.state.zeni)}</b></span>
-          <span class="inv-cur dia">${uiIcon('diamond', 17)} <b>${fmt(this.state.diamonds)}</b> <button class="inv-dia-plus" title="Nạp Kim Cương">+</button></span>
-          <button class="inv-pro-close" data-close="1">✕</button>
-        </div>
-      </div>
-      ${tabBar}
-      <div class="panel-body inv-pro-body">${body}</div>
-    </div>`;
+    return buildInventoryPanel.call(this);
   }
 
-  // =====================================================================================
-  // TAB THỜI TRANG (fashion): Cải trang (chỉ số) tách riêng Thời trang (hình ảnh)
-  // =====================================================================================
-  private buildFashionTab(fmtCompact: (n: number) => string): string {
-    const tierGoal = Math.max(1000, (this.state.tier + 1) * 1_500_000);
-    const tierPct = Math.min(100, Math.round((this.state.power / tierGoal) * 100));
-    const eq = this.state.equipped || {};
-    const fashionEq = eq.fashion;
-    const fashionEntry = fashionEq?.gearId ? getGearCatalogById(fashionEq.gearId) : undefined;
-
-    type OwnedFashion = { gearId: string; name: string; icon: string; rarity: Rarity; equipped: boolean; desc: string; tier?: string; setId?: string };
-    const owned: OwnedFashion[] = [];
-    if (fashionEq) {
-      owned.push({
-        gearId: fashionEntry?.id || fashionEq.gearId || `legacy:${fashionEq.name}`,
-        name: fashionEq.name,
-        icon: fashionEq.icon,
-        rarity: fashionEq.rarity,
-        equipped: true,
-        desc: fashionEntry?.desc ?? fashionEq.desc,
-        tier: fashionEntry?.tier ?? fashionEq.tier,
-        setId: fashionEntry?.setId ?? fashionEq.setId,
-      });
-    }
-    for (const b of this.state.bag) {
-      if (b.category !== 'gear') continue;
-      const gid = getGearIdFromBagItem(b) || b.gearId || null;
-      const e = gid ? getGearCatalogById(gid) : undefined;
-      if (e && e.slot === 'fashion' && !owned.some((o) => o.gearId === e.id)) {
-        owned.push({ gearId: e.id, name: e.name, icon: e.icon, rarity: e.rarity, equipped: false, desc: e.desc, tier: e.tier, setId: e.setId });
-      }
-    }
-    // Hình thời trang đang chọn: ưu tiên mục người chơi đã chọn, mặc định là cải trang đang mặc
-    const look = owned.find((o) => o.gearId === this.fashionLookGearId) || owned.find((o) => o.equipped) || null;
-    const rMetaOf = (r: Rarity) => GEAR_RARITY_META[r] ?? GEAR_RARITY_META.common;
-
-    const ownIcon = (o: OwnedFashion, size: number) => {
-      const entry = getGearCatalogById(o.gearId);
-      return entry ? gearIconHtml(entry.id, o.icon, size) : `<span class="gear-ico-fallback" style="font-size:${Math.round(size * 0.72)}px">${o.icon}</span>`;
-    };
-
-    const card1 = fashionEq
-      ? `<div class="fas-card active">
-          <div class="fas-ico">${ownIcon(owned[0], 40)}</div>
-          <div class="fas-card-text">
-            <div class="fas-mini">CẢI TRANG · CHỈ SỐ</div>
-            <div class="fas-name">${fashionEq.name}</div>
-            <div class="fas-desc">${fashionEntry?.desc ?? fashionEq.desc} · <b>+${fmt(fashionEq.powerBonus)} LC</b></div>
-          </div>
-        </div>`
-      : `<div class="fas-card">
-          <div class="fas-ico empty">🧥</div>
-          <div class="fas-card-text">
-            <div class="fas-mini">CẢI TRANG · CHỈ SỐ</div>
-            <div class="fas-name dim">Chưa mặc cải trang</div>
-            <div class="fas-desc">Mặc cải trang trong Túi đồ để nhận chỉ số cộng thêm.</div>
-          </div>
-        </div>`;
-
-    const card2 = look
-      ? `<div class="fas-card look">
-          <div class="fas-ico hanger">${ownIcon(look, 40)}</div>
-          <div class="fas-card-text">
-            <div class="fas-mini">THỜI TRANG · HÌNH</div>
-            <div class="fas-name">${look.name}</div>
-            <div class="fas-desc">${this.state.showFashion ? 'Đang phát sáng ngoại hình này cho mọi người thấy' : 'Đang tắt công tắc — mọi người thấy hình cải trang'} · <span style="color:${rMetaOf(look.rarity).color}">${rMetaOf(look.rarity).label}</span></div>
-          </div>
-        </div>`
-      : `<div class="fas-card look">
-          <div class="fas-ico hanger empty">👕</div>
-          <div class="fas-card-text">
-            <div class="fas-mini">THỜI TRANG · HÌNH</div>
-            <div class="fas-name dim">Trống: chọn bên dưới</div>
-            <div class="fas-desc">Bạn chưa sở hữu cải trang nào để đổi ngoại hình.</div>
-          </div>
-        </div>`;
-
-    const rows = owned.length
-      ? owned
-          .map((o) => {
-            const rm = rMetaOf(o.rarity);
-            const isLook = look && look.gearId === o.gearId;
-            const tierMeta = o.tier ? GEAR_TIERS[o.tier as keyof typeof GEAR_TIERS] : undefined;
-            return `<div class="fas-row ${isLook ? 'selected' : ''}" data-fashion-row="${o.gearId}">
-              <div class="fas-row-ico ${o.equipped ? 'equipped' : ''}">${ownIcon(o, 34)}</div>
-              <div class="fas-row-info">
-                <div class="fas-row-name" style="color:${rm.color}">${o.name}${o.equipped ? '<span class="fas-tag wear">ĐANG MẶC</span>' : ''}${isLook ? '<span class="fas-tag look">HÌNH</span>' : ''}</div>
-                <div class="fas-row-sub">${tierMeta ? `Bậc ${tierMeta.name} · ` : ''}${o.desc}</div>
-              </div>
-              <button class="fas-row-btn ${o.equipped ? 'wear' : ''}" data-fashion-pick="${o.gearId}">${o.equipped ? 'ĐANG MẶC · CHUYỂN' : 'CHỌN HÌNH'}</button>
-            </div>`;
-          })
-          .join('')
-      : `<div class="fas-empty">Chưa có cải trang nào. Săn Boss hoặc xem Chợ để kiếm Cải trang Chiến Thần!</div>`;
-
-    const left = `
-      <div class="inv-pro-left">
-        <div class="inv-stage-center fas-stage">
-          <div class="inv-rot-bar">
-            <button class="inv-rot-btn" id="inv-rot-left" title="Xoay trái">◀</button>
-            <button class="inv-rot-btn" id="inv-rot-right" title="Xoay phải">▶</button>
-          </div>
-          <div class="inv-spotlight">
-            <canvas id="char-preview-canvas" width="144" height="176"></canvas>
-            <div class="inv-pedestal"></div>
-          </div>
-        </div>
-
-        <div class="inv-cp-card">
-          <div>
-            <div class="inv-cp-lbl">SỨC CHIẾN ĐẤU</div>
-            <div class="inv-cp-sub">Chỉ số máy dò</div>
-          </div>
-          <div class="inv-cp-val">${fmt(this.state.scouterPower)}</div>
-        </div>
-
-        <div class="inv-stat-pair">
-          <div class="inv-stat-box"><span>HP TỐI ĐA</span><b>${fmt(this.state.maxHp)}</b></div>
-          <div class="inv-stat-box"><span>KI TỐI ĐA</span><b>${fmt(this.state.maxKi)}</b></div>
-        </div>
-
-        <div class="inv-tier-wrap" title="${buildPowerTierTooltip(this.state.power).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">
-          <div class="inv-tier-top">
-            <span>SỨC MẠNH · BẬC ${getPowerTierInfo(this.state.power).current.tier} · <b style="color:${getPowerTierInfo(this.state.power).current.color}">${getPowerTierInfo(this.state.power).current.name.toUpperCase()}</b></span>
-            <b>${fmtCompact(this.state.power)} / ${getPowerTierInfo(this.state.power).isMax ? 'MAX' : fmtCompact(getPowerTierInfo(this.state.power).next!.minPower)}</b>
-          </div>
-          <div class="inv-tier-bar"><div class="inv-tier-fill" style="width:${getPowerTierInfo(this.state.power).isMax ? 100 : getPowerTierInfo(this.state.power).pct}%;${getPowerTierInfo(this.state.power).isMax ? 'background:linear-gradient(90deg,#f59e0b,#fde047)' : ''}"></div></div>
-        </div>
-      </div>`;
-
-    const right = `
-      <div class="inv-pro-right fas-panel">
-        <div class="fas-sec-title">ĐANG MẶC</div>
-        ${card1}
-        ${card2}
-
-        <button class="fas-toggle ${this.state.showFashion ? 'on' : 'off'}" id="btn-toggle-fashion" title="Bật/tắt hiển thị ngoại hình thời trang">
-          <span class="fas-toggle-lbl"><span class="fas-toggle-ico">👗</span> Hiện thời trang</span>
-          <span class="fas-toggle-state">${this.state.showFashion ? 'BẬT' : 'TẮT'}</span>
-        </button>
-
-        <div class="fas-list-head">
-          <span>CẢI TRANG CÓ HÌNH</span>
-          <b>${owned.length} món</b>
-        </div>
-        <div class="fas-list">${rows}</div>
-
-        <div class="fas-note">Thời trang chỉ đổi hình, không cộng chỉ số. Mọi người thấy hình thời trang; tắt công tắc thì thấy hình cải trang.</div>
-      </div>`;
-
-    return `<div class="inv-pro-grid fashion-grid">${left}${right}</div>`;
+  buildFashionTab(fmtCompact: (n: number) => string): string {
+    return buildFashionTab.call(this, fmtCompact);
   }
 
-  // =====================================================================================
-  // TAB ĐỆ TỬ (disciple): Paperdoll 9 ô lục giác + 3 sub-tab (Chỉ số · Đồ · Dự bị)
-  // =====================================================================================
-  private buildDiscipleTab(): string {
-    const fmtCompact = (n: number) => {
-      if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2).replace('.', ',')} tỉ`;
-      if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace('.', ',')} tr`;
-      if (n >= 10_000) return `${(n / 1_000).toFixed(1)}k`;
-      return fmt(n);
-    };
-    const fmtPower = (n: number) => {
-      if (n >= 1_000_000_000) {
-        const v = n / 1_000_000_000;
-        return `${(Math.round(v * 10) / 10).toString().replace('.', ',')} tỷ`;
-      }
-      if (n >= 1_000_000) return `${Math.round(n / 1_000_000)} triệu`;
-      return fmt(n);
-    };
-    const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const active = this.world.getActiveDisciple() || this.state.disciples[0];
-    if (!active) return `<div class="disc-sub-card">Chưa có đệ tử. Hãy mở Trứng Đệ Tử trong tab Dự bị!</div>`;
-    const rarityMeta: Record<string, { label: string; color: string; border: string }> = {
-      common: { label: 'THƯỜNG', color: '#cbd5e1', border: 'rgba(148,163,184,0.6)' },
-      uncommon: { label: 'KHÁ', color: '#4ade80', border: 'rgba(74,222,128,0.7)' },
-      rare: { label: 'HIẾM', color: '#38bdf8', border: 'rgba(56,189,248,0.75)' },
-      epic: { label: 'SỬ THI', color: '#c084fc', border: 'rgba(192,132,252,0.85)' },
-      legend: { label: 'THẦN THOẠI', color: '#fde047', border: 'rgba(250,204,21,0.9)' },
-    };
-    const rMeta = rarityMeta[active.rarity] || rarityMeta.common;
-    const subTabs: { id: DiscipleSubTab; label: string; ico: string }[] = [
-      { id: 'stats', label: 'Chỉ số', ico: '📊' },
-      { id: 'gear', label: 'Đồ', ico: '🛡️' },
-      { id: 'reserve', label: 'Dự bị', ico: '🎒' },
-    ];
-    if (!subTabs.some((t) => t.id === this.state.discipleTab)) this.state.discipleTab = 'stats';
-
-    const dPow = Math.max(0, this.state.disciplePower);
-    const dStats = this.world.computeDiscipleStats(active);
-    const spriteKey = active.sprite || 'earth';
-    const portraitSrc = active.portrait || getDisciplePortraitSrc(spriteKey);
-    const alloc = active.trainAlloc || { hp: 0, ki: 0, atk: 0 };
-    const profile = this.world.getDiscipleProfile(active);
-    const scrollCnt = this.state.bag.find((b) => b.id === 'disciple_skill_scroll')?.count ?? 0;
-    const fused = this.state.fused;
-
-    // ----- Cột trái: Paperdoll Đệ tử -----
-    const leftSlot = (ico: string, label: string, slot: EquipSlot) => {
-      const it = active.equipped?.[slot];
-      const icoHtml = it ? gearIconHtml(getGearIconId(it.gearId || '') || null, it.icon || ico, 26) : `<span class="inv-hex-ico dim">${ico}</span>`;
-      return `<div class="inv-hex-wrap disc-hex" aria-label="${label}" title="${escAttr(it ? `${it.name} (${it.desc})` : label)}">
-        <div class="inv-hex-outer ${it ? 'filled' : 'empty'}">
-          <div class="inv-hex-inner">${icoHtml}</div>
-        </div>
-        <span class="disc-hex-lbl">${label}</span>
-      </div>`;
-    };
-    const dTier = getDisciplePowerTierInfo(dPow);
-    const dGoal = dTier.next ? dTier.next.minPower : dTier.current.minPower;
-    const dPct = dTier.isMax ? 100 : dTier.pct;
-    const dTierTip = `Bậc ${dTier.current.tier} · ${dTier.current.name} (mốc ${dTier.current.minPower.toLocaleString('vi-VN')})${dTier.next ? `\nKế tiếp: Bậc ${dTier.next.tier} · ${dTier.next.name} tại ${dTier.next.minPower.toLocaleString('vi-VN')} Sức mạnh (+${dTier.next.trainPointsBonus} Điểm Huấn Luyện)` : '\nĐã đạt bậc tối đa của đệ tử'}`;
-
-    const left = `
-      <div class="inv-pro-left disc-left">
-        <div class="disc-head">
-          <div class="disc-head-row">
-            <img class="portrait-thumb" src="${portraitSrc}" alt="${active.name}" />
-            <span class="disc-head-name">${active.name.toUpperCase()}</span>
-            <span class="disc-rarity-badge" style="color:${rMeta.color};border-color:${rMeta.border};background:${rMeta.border.replace(/[\d.]+\)$/, '0.14)')}">${rMeta.label}</span>
-          </div>
-          <div class="disc-head-sub">${active.race} · ${active.role} · ${active.unlocked ? 'Đã chiêu mộ' : 'Chưa chiêu mộ'}</div>
-          <div class="disc-head-profile" title="${escAttr(profile.fusionBonusDesc)}">
-            <span class="disc-role-tag">${profile.roleTag}</span>
-            <span class="disc-fusion-desc">⚡ ${profile.fusionBonusDesc}</span>
-          </div>
-        </div>
-
-        <div class="inv-paperdoll disc-paperdoll">
-          <div class="inv-hex-col">
-            ${leftSlot('🎓', 'Mũ', 'radar')}
-            ${leftSlot('🦺', 'Áo', 'armor')}
-            ${leftSlot('👖', 'Quần', 'pants')}
-            ${leftSlot('🥾', 'Giày', 'boots')}
-          </div>
-          <div class="inv-stage-center">
-            <div class="inv-rot-bar">
-              <button class="inv-rot-btn" id="inv-rot-left" title="Xoay trái">◀</button>
-              <button class="inv-rot-btn" id="inv-rot-right" title="Xoay phải">▶</button>
-            </div>
-            <div class="inv-spotlight">
-              <canvas id="disciple-preview-canvas" width="144" height="176"></canvas>
-              <div class="inv-pedestal"></div>
-            </div>
-          </div>
-          <div class="inv-hex-col">
-            ${leftSlot('⚔️', 'Vũ khí', 'aura')}
-            ${leftSlot('🧤', 'Găng', 'gloves')}
-            ${leftSlot('📿', 'Bùa', 'potara')}
-            ${leftSlot('🎒', 'Cánh', 'wing')}
-          </div>
-        </div>
-        <div class="disc-hex-bottom">${leftSlot('🧥', 'Cải trang', 'fashion')}</div>
-
-        <div class="inv-cp-card disc-cp">
-          <div>
-            <div class="inv-cp-lbl">LỰC CHIẾN</div>
-            <div class="inv-cp-sub">Của đệ tử ${active.name}</div>
-          </div>
-          <div class="inv-cp-val">${fmt(this.state.discipleCombatPower)}</div>
-        </div>
-
-        <div class="inv-stat-pair">
-          <div class="inv-stat-box"><span>HP</span><b>${fmt(this.state.discipleHp)} / ${fmt(this.state.discipleMaxHp)}</b></div>
-          <div class="inv-stat-box"><span>KI</span><b>${fmt(this.state.discipleKi)} / ${fmt(this.state.discipleMaxKi)}</b></div>
-        </div>
-        <div class="inv-stat-pair">
-          <div class="inv-stat-box"><span>THỂ LỰC</span><b style="color:${(this.state.discipleStamina / Math.max(1, this.state.discipleMaxStamina)) < 0.15 ? '#f87171' : '#4ade80'}">${fmt(this.state.discipleStamina)} / ${fmt(this.state.discipleMaxStamina)}</b></div>
-          <div class="inv-stat-box"><span>SỨC MẠNH</span><b>${fmtCompact(dPow)}</b></div>
-        </div>
-
-        <div class="inv-tier-wrap" title="${escAttr(dTierTip)}">
-          <div class="inv-tier-top">
-            <span>SỨC MẠNH · BẬC ${dTier.current.tier} · <b style="color:${dTier.current.color}">${dTier.current.name.toUpperCase()}</b></span>
-            <b>${fmtCompact(dPow)} / ${dTier.isMax ? 'MAX' : fmtCompact(dGoal)}</b>
-          </div>
-          <div class="inv-tier-bar"><div class="inv-tier-fill disc-tier-fill" style="width:${dPct}%"></div></div>
-        </div>
-      </div>`;
-
-    // ----- Cột phải: 3 sub-tab -----
-    let right = '';
-    const modeInfo: [DiscipleMode, string, string, string][] = [
-      ['follow', 'Đi theo', '🚶', 'Đệ tử bám sát ngay sau lưng và yểm trợ khi bị tấn công.'],
-      ['protect', 'Bảo vệ', '🛡️', 'Đệ tử ưu tiên chặn đòn, bảo vệ chủ nhân trong giao tranh.'],
-      ['attack', 'Tấn công', '⚔️', 'Đệ tử chủ động lao vào tấn công mục tiêu gần nhất.'],
-      ['home', 'Về nhà', '🏠', 'Đệ tử về đứng canh nhà, không tham gia giao tranh.'],
-    ];
-    const curMode = modeInfo.find(([m]) => m === this.state.discipleMode) || modeInfo[0];
-
-    if (this.state.discipleTab === 'stats') {
-      const dodgePct = dStats.dodgePct;
-      const fusionTitleOf = getFusionTitle(active);
-      const fusionSub = fused ? 'Đang hợp thể' : this.world.canFuse() ? 'Sẵn sàng · cộng chỉ số đệ vào sư phụ theo tộc.' : 'Chưa đủ điều kiện · xem bảng mở khóa bên dưới.';
-
-      // 4 Ô chiêu thức
-      const skillCards = [0, 1, 2, 3]
-        .map((i) => {
-          const sk = active.skills?.[i] ?? null;
-          const unlockAt = DISCIPLE_SKILL_UNLOCK_POWERS[i];
-          const kindLabel = DISCIPLE_SKILL_SLOT_LABELS[i];
-          if (sk) {
-            return `<div class="disc-skill-card disc-slot-card ${i === 0 ? 'active' : ''}">
-              <div class="disc-skill-head">
-                <b>Ô chiêu ${i + 1} · ${sk.name} (${sk.planet})</b>
-                <span class="disc-skill-meta">${sk.kiCost} Ki · hồi ${sk.cooldown} giây</span>
-              </div>
-              <div class="disc-skill-desc">${sk.desc}</div>
-              <div class="disc-skill-next">${kindLabel}${i === 0 ? ' · Mở sẵn khi nở' : ` · Mốc ${fmtPower(unlockAt)} Sức mạnh`}</div>
-              <div class="disc-skill-actions">
-                <button class="disc-reroll-btn" data-disc-reroll="${i}" title="Tốn 1 Sách Đổi Chiêu Đệ để roll lại chiêu cùng pool 4 hành tinh">🎲 Đổi chiêu</button>
-                <span class="disc-scroll-cnt">📜 ${scrollCnt}</span>
-              </div>
-            </div>`;
-          }
-          const pct = unlockAt > 0 ? Math.min(100, Math.round((dPow / unlockAt) * 100)) : 0;
-          return `<div class="disc-skill-card disc-slot-locked">
-            <div class="disc-skill-head">
-              <b>🔒 Ô chiêu ${i + 1} · Chưa mở khóa</b>
-              <span class="disc-skill-meta">${kindLabel}</span>
-            </div>
-            <div class="disc-skill-next">Đạt ${fmtPower(unlockAt)} Sức mạnh để mở ngẫu nhiên 1 chiêu của 4 hành tinh</div>
-            <div class="disc-slot-prog"><div class="disc-slot-prog-fill" style="width:${pct}%"></div></div>
-            <div class="disc-slot-prog-txt">Tiến độ: ${fmtCompact(dPow)} / ${fmtCompact(unlockAt)} (${pct}%)</div>
-          </div>`;
-        })
-        .join('');
-
-      // 3 dòng cộng Điểm Huấn Luyện
-      const trainRows: { key: 'hp' | 'ki' | 'atk'; name: string; sub: string; ico: string; theme: string }[] = [
-        { key: 'hp', name: 'Sinh lực', sub: `HP tối đa (+${DISCIPLE_TRAIN_HP_PER_POINT} HP/điểm)`, ico: '☀', theme: 'hp' },
-        { key: 'ki', name: 'Nội lực', sub: `Ki tối đa (+${DISCIPLE_TRAIN_KI_PER_POINT} KI/điểm)`, ico: '◎', theme: 'mp' },
-        { key: 'atk', name: 'Sức đánh', sub: `Công và Công Ki (+${DISCIPLE_TRAIN_ATK_PCT_PER_POINT}%/điểm)`, ico: '👊', theme: 'str' },
-      ];
-      const trainHtml = trainRows
-        .map((r) => {
-          const dis = this.state.discipleTrainPoints <= 0 ? 'disabled' : '';
-          return `<div class="st-row disc-train-row">
-            <div class="st-hex st-hex-${r.theme}">${r.ico}</div>
-            <div class="st-info">
-              <div class="st-name">${r.name}</div>
-              <div class="st-sub">${r.sub}</div>
-            </div>
-            <div class="st-val disc-alloc-val">+${alloc[r.key]}</div>
-            <button class="st-plus-btn disc-add-btn" data-disc-train="${r.key}" data-amt="1" ${dis} title="Cộng +1 ${r.name}">+1</button>
-            <button class="st-plus-btn disc-add-btn" data-disc-train="${r.key}" data-amt="5" ${dis} title="Cộng +5 ${r.name}">+5</button>
-          </div>`;
-        })
-        .join('');
-
-      // Bảng điều kiện mở khóa Hợp thể & Biến hình
-      const okRow = (ok: boolean, label: string, value: string) =>
-        `<div class="disc-cond-row ${ok ? 'ok' : 'no'}"><span>${ok ? '✓' : '✗'} ${label}</span><b>${value}</b></div>`;
-      const pOk = this.state.scouterPower >= FUSION_REQ_PLAYER_POWER;
-      const dOk = this.state.disciplePower >= FUSION_REQ_DISCIPLE_POWER;
-      const fusionOpen = pOk && dOk;
-      const fusedPow = this.state.scouterPower + this.state.disciplePower;
-      const fusedOk = fusedPow >= FUSION_REQ_FUSED_POWER;
-      const tInfo = RACE_TRANSFORM_INFO[this.state.race];
-      const transformOk = isRaceTransformUnlocked(this.state.race, this.state.scouterPower);
-      const formOpen = fusedOk && transformOk;
-
-      right = `
-        <div class="disc-stat-row">
-          <div class="disc-stat-card atk"><span class="disc-stat-hex">⚔</span><div><small>CÔNG</small><b>${fmt(dStats.atk)}</b></div></div>
-          <div class="disc-stat-card kiatk"><span class="disc-stat-hex">✦</span><div><small>CÔNG KI</small><b>${fmt(dStats.kiAtk)}</b></div></div>
-          <div class="disc-stat-card def"><span class="disc-stat-hex">🛡</span><div><small>THỦ</small><b>${fmt(dStats.def)}</b></div></div>
-          <div class="disc-stat-card dodge"><span class="disc-stat-hex">💨</span><div><small>NÉ</small><b>${dodgePct}%</b></div></div>
-        </div>
-
-        <div class="disc-sec-title">KỸ NĂNG ĐỆ TỬ · 4 Ô CHIÊU</div>
-        <div class="disc-slot-list">${skillCards}</div>
-        <div class="disc-skill-card passive">
-          <div class="disc-skill-head">
-            <b>Nội tại · ${active.passiveName}</b>
-            <span class="disc-skill-meta on">Đang có hiệu lực</span>
-          </div>
-          <div class="disc-skill-desc">Nội tại bị động luôn kích hoạt cùng đệ tử: hỗ trợ ${active.role.toLowerCase()} và tăng hiệu quả chiến đấu.</div>
-          <div class="disc-skill-next">Tự động nâng cấp theo phẩm chất đệ tử (${rMeta.label}).</div>
-        </div>
-
-        <div class="disc-sec-title">CHẾ ĐỘ AI CỦA ĐỆ TỬ</div>
-        <div class="disc-mode-row">
-          ${modeInfo
-            .map(
-              ([m, l, ico]) => `<button class="disc-mode-btn ${this.state.discipleMode === m ? 'active' : ''}" data-dmode="${m}"><span>${ico}</span>${l}</button>`
-            )
-            .join('')}
-        </div>
-        <div class="disc-mode-desc">${curMode[2]}</div>
-
-        <div class="disc-train-bar">
-          <div class="disc-train-num">${this.state.discipleTrainPoints}</div>
-          <div class="disc-train-meta">
-            <div class="disc-train-title">ĐIỂM HUẤN LUYỆN</div>
-            <div class="disc-train-sub">Tăng theo Sức mạnh đệ · Mảnh đệ tử còn giữ: ${this.state.discipleShardsHeld}</div>
-          </div>
-          <button class="disc-train-reset" id="btn-reset-disc-train">Đặt lại - 11.300 Z</button>
-        </div>
-        <div class="st-rows disc-train-rows">${trainHtml}</div>
-
-        <div class="disc-fusion-box ${fused ? 'on' : ''}">
-          <div class="disc-fusion-left">
-            <span class="disc-fusion-bolt">⚡</span>
-            <div class="disc-fusion-txt">
-              <div class="disc-fusion-title">${fusionTitleOf}</div>
-              <div class="disc-fusion-sub">${fusionSub}</div>
-              <div class="disc-fusion-perk">${profile.fusionBonusDesc}</div>
-            </div>
-          </div>
-          <button class="btn-gold disc-fusion-btn" id="btn-fuse">${fused ? 'Tách thể' : 'Hợp thể'}</button>
-        </div>
-
-        <div class="disc-cond-box">
-          <div class="disc-cond-group">
-            <div class="disc-cond-head ${fusionOpen ? 'ok' : 'no'}">HỢP THỂ: ${fusionOpen ? 'ĐÃ MỞ' : 'CHƯA MỞ'}</div>
-            ${okRow(pOk, 'Lực chiến nhân vật', `${fmt(this.state.scouterPower)} / ${fmt(FUSION_REQ_PLAYER_POWER)}`)}
-            ${okRow(dOk, 'Lực chiến đệ tử', `${fmt(this.state.disciplePower)} / ${fmt(FUSION_REQ_DISCIPLE_POWER)}`)}
-          </div>
-          <div class="disc-cond-group">
-            <div class="disc-cond-head ${formOpen ? 'ok' : 'no'}">BIẾN HÌNH KHI HỢP THỂ: ${formOpen ? 'ĐÃ MỞ' : 'CHƯA MỞ'}</div>
-            ${okRow(fusedOk, 'Lực chiến khi hợp thể', `${fmt(fusedPow)} / ${fmt(FUSION_REQ_FUSED_POWER)}`)}
-            ${okRow(transformOk, `Đã mở biến hình tộc`, transformOk ? `Đã mở ${tInfo.name}` : `Chưa mở ${tInfo.name}`)}
-          </div>
-        </div>`;
-    } else if (this.state.discipleTab === 'gear') {
-      const equippedCount = DISCIPLE_GEAR_SLOTS.filter((g) => active.equipped?.[g.slot]).length;
-      const gearSlotsHtml = DISCIPLE_GEAR_SLOTS.map((g) => {
-        const it = active.equipped?.[g.slot];
-        return `<button class="disc-gear-slot ${it ? `filled rarity-${it.rarity}` : 'empty'}" data-disc-unequip="${g.slot}" title="${escAttr(it ? `Bấm để tháo ${it.name}` : `Ô ${g.label} trống`)}">
-          <span class="disc-gear-ico">${it ? gearIconHtml(getGearIconId(it.gearId || '') || null, it.icon || '🛡', 30) : g.ico}</span>
-          <span class="disc-gear-lbl">${g.label}</span>
-        </button>`;
-      }).join('');
-      const gearList = this.state.bag
-        .map((b, idx) => ({ b, idx }))
-        .filter(({ b }) => b.category === 'gear' || Boolean(getGearIdFromBagItem(b) || b.gearId));
-      const gearListHtml = gearList.length
-        ? gearList
-            .map(({ b, idx }) => {
-              const gid = getGearIdFromBagItem(b) || b.gearId || null;
-              const entry = gid ? getGearCatalogById(gid) : undefined;
-              const slot = entry?.slot as EquipSlot | undefined;
-              const usable = slot && DISCIPLE_GEAR_SLOTS.some((g) => g.slot === slot);
-              return `<button class="disc-bag-gear ${usable ? '' : 'disabled'}" data-disc-equip="${idx}" ${usable ? '' : 'disabled'} title="${escAttr(b.desc)}">
-                ${gearIconHtml(getGearIconId(gid || '') || null, b.icon || '🛡', 26)}
-                <span class="disc-bag-gear-name" style="color:${(GEAR_RARITY_META[b.rarity] || GEAR_RARITY_META.common).color}">${b.name}</span>
-                <span class="disc-bag-gear-slot">${slot ? (DISCIPLE_GEAR_SLOTS.find((g) => g.slot === slot)?.label ?? 'Không dùng') : 'Không dùng'}</span>
-              </button>`;
-            })
-            .join('')
-        : `<div class="disc-sub-desc">Túi sư phụ không có trang bị nào để mặc cho đệ tử.</div>`;
-      right = `<div class="disc-sub-card">
-          <div class="disc-sub-title">TRANG BỊ ĐỆ TỬ · ${equippedCount} / ${DISCIPLE_GEAR_SLOTS.length} Ô</div>
-          <div class="disc-sub-desc">Mặc trang bị từ túi sư phụ cho <b style="color:#fde047">${active.name}</b> — toàn bộ chỉ số HP / KI / Công / Thủ / Lực chiến sẽ cộng vào đệ tử. Bấm ô đã mặc để tháo trả về túi.${fused ? ' <b style="color:#f87171">Đang hợp thể: không thể đổi đồ!</b>' : ''}</div>
-        </div>
-        <div class="disc-gear-grid">${gearSlotsHtml}</div>
-        <div class="disc-sec-title">TRANG BỊ TRONG TÚI SƯ PHỤ (${gearList.length})</div>
-        <div class="disc-bag-gear-list">${gearListHtml}</div>`;
-    } else {
-      const unlockedList = this.state.disciples.filter((d) => d.unlocked);
-      const eggNormalCnt = this.state.bag.find((b) => b.id === 'egg_normal')?.count ?? 0;
-      const eggMythicCnt = this.state.bag.find((b) => b.id === 'egg_mythic')?.count ?? 0;
-      const shardCnt = this.state.bag.find((b) => b.id === 'mythic_egg_shard')?.count ?? 0;
-      const resCards = unlockedList
-        .map((d) => {
-          const rm = rarityMeta[d.rarity] || rarityMeta.common;
-          const pSrc = d.portrait || getDisciplePortraitSrc(d.sprite || 'earth');
-          const isActive = d.id === active.id;
-          return `<div class="disc-res-card ${isActive ? 'active' : ''}">
-            <img class="disc-res-portrait" src="${pSrc}" alt="${d.name}" />
-            <div class="disc-res-info">
-              <b style="color:${d.color}">${d.name}</b>
-              <small>${d.race} · ${d.role} · <span style="color:${rm.color};font-weight:900">${rm.label}</span></small>
-              <small>⚡ Sức mạnh: <b style="color:#fde047">${fmt(isActive ? this.state.disciplePower : d.power ?? 0)}</b> · Thể lực ${fmt(d.maxStamina ?? 100)}</small>
-            </div>
-            ${isActive ? `<span class="disc-res-active">ĐANG RA TRẬN</span>` : `<button class="btn-gold disc-res-btn" data-disc-switch="${d.id}">Đổi ra trận</button>`}
-          </div>`;
-        })
-        .join('');
-      right = `<div class="disc-sub-card">
-          <div class="disc-sub-title">ĐỆ DỰ BỊ · ${unlockedList.length}</div>
-          <div class="disc-sub-desc">Mỗi đệ giữ Sức mạnh, 4 ô chiêu và bộ đồ riêng. Đang ra trận: <b style="color:#fde047">${active.name}</b>.</div>
-        </div>
-        <div class="disc-res-list">${resCards}</div>
-        <div class="disc-sub-card disc-egg-card">
-          <div class="disc-sub-title">TRỨNG ĐỆ TỬ &amp; VẬT PHẨM</div>
-          <div class="disc-egg-row">
-            <button class="disc-egg-btn" data-disc-hatch="egg_normal" ${eggNormalCnt <= 0 ? 'disabled' : ''}>🥚 Nở Trứng Đệ Tử Thường (${eggNormalCnt})</button>
-            <button class="btn-gold disc-egg-buy" data-disc-buy="egg_normal">Mua 250.000 Z</button>
-          </div>
-          <div class="disc-egg-hint">Ngẫu nhiên 1 trong 4 hành tinh: Đệ tử Xayda · Namek · Trái Đất · Frieza (Hiếm / Sử thi).</div>
-          <div class="disc-egg-row">
-            <button class="disc-egg-btn mythic" data-disc-hatch="egg_mythic" ${eggMythicCnt <= 0 ? 'disabled' : ''}>🌟 Nở Trứng Đệ Tử Xịn (${eggMythicCnt})</button>
-            <button class="btn-gold disc-egg-buy" data-disc-buy="egg_mythic">Mua 150 💎</button>
-          </div>
-          <div class="disc-egg-hint">Ngẫu nhiên 1 trong 3 Đệ tử Thần Thoại: Mabư Jin · Broly · Super Buu.</div>
-          <div class="disc-egg-row">
-            <button class="disc-egg-btn craft" data-disc-craft-mythic ${shardCnt < 10 ? 'disabled' : ''}>🔮 Ghép 10 Mảnh Trứng Thần Thoại → Trứng Xịn (${shardCnt}/10)</button>
-          </div>
-          <div class="disc-egg-row">
-            <button class="disc-egg-btn" data-disc-buy="disciple_skill_scroll">📜 Mua Sách Đổi Chiêu Đệ (60.000 Z) · đang có ${scrollCnt}</button>
-          </div>
-        </div>`;
-    }
-
-    const subTabsHtml = `<div class="disc-tabs disc-tabs-3">${subTabs
-      .map(
-        (t) => `<button class="disc-tab ${this.state.discipleTab === t.id ? 'active' : ''}" data-dtab="${t.id}" data-disc-tab="${t.id}">
-          <span class="disc-tab-ico">${t.ico}</span>
-          <span class="disc-tab-lbl">${t.label}</span>
-        </button>`
-      )
-      .join('')}</div>`;
-
-    return `<div class="inv-pro-grid disciple-grid">${left}<div class="inv-pro-right disc-panel">${subTabsHtml}${right}</div></div>`;
+  buildDiscipleTab(): string {
+    return buildDiscipleTab.call(this);
   }
 
   private buildSkillsPanel(): string {
-    const cats: [SkillCategory, string][] = [
-      ['support', 'HỖ TRỢ'],
-      ['ki', 'ĐẠN KI'],
-      ['melee', 'CẬN CHIẾN'],
-      ['transform', 'BIẾN HÌNH'],
-      ['books', 'SÁCH'],
+    const cats: { id: SkillCategory; label: string; svg: string }[] = [
+      {
+        id: 'melee',
+        label: 'CẬN CHIẾN',
+        svg: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>`,
+      },
+      {
+        id: 'ki',
+        label: 'ĐẠN KI',
+        svg: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+      },
+      {
+        id: 'support',
+        label: 'HỖ TRỢ',
+        svg: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+      },
+      {
+        id: 'transform',
+        label: 'BIẾN HÌNH',
+        svg: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M12 2c.5 4.5-3 6.5-3 10.5a4.5 4.5 0 0 0 9 0c0-3-2-5-3-7.5-.5 2-2 3-3 1.5z"/></svg>`,
+      },
+      {
+        id: 'books',
+        label: 'SÁCH KỸ NĂNG',
+        svg: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+      },
     ];
-    const list = this.state.skills.filter((s) => s.category === this.state.skillTab);
-    return `
-      <div class="panel-box">
-        ${this.headerHtml('CHIÊU THỨC & BIẾN HÌNH')}
-        <div class="tab-bar">
-          ${cats.map(([id, l]) => `<button class="tab-btn ${this.state.skillTab === id ? 'active' : ''}" data-stab="${id}">${l}</button>`).join('')}
-        </div>
-        <div class="panel-body">
-          <div class="album-grid">
-            ${list
-              .map(
-                (s) => `<div class="card ${s.unlocked ? 'rarity-rare' : 'rarity-common'}">
-                  <div style="display:flex;justify-content:space-between;align-items:center">
-                    <strong style="color:${s.color};display:inline-flex;align-items:center;gap:6px">${skillIcon(s.id, s.icon, 24)} <span>${s.name}</span></strong>
-                    <span class="pips">${'●'.repeat(s.mastery)}${'○'.repeat(s.maxMastery - s.mastery)}</span>
-                  </div>
-                  <div style="font-size:11.5px;color:#cbd5e1;margin:6px 0">${s.desc}</div>
-                  <div style="font-size:10.5px;color:#94a3b8">Ki: ${s.kiCost} · Hồi: ${s.cooldown}s</div>
-                  ${
-                    s.unlocked
-                      ? `<button class="btn-gold" style="margin-top:8px" data-cast="${s.id}">Dùng thử ngay</button>`
-                      : s.bookPriceZeni
-                      ? `<button class="btn-ghost" style="margin-top:8px" data-buy-skill="${s.id}">Mua sách: ${fmt(s.bookPriceZeni)} Z</button>`
-                      : `<div style="margin-top:8px;font-size:11px;color:#fca5a5">🔒 ${s.unlockReq}</div>`
-                  }
-                </div>`
-              )
-              .join('')}
+
+    const isBooksTab = this.state.skillTab === 'books';
+    const list = isBooksTab
+      ? this.state.skills
+      : this.state.skills.filter((s) => s.category === this.state.skillTab);
+    const totalSkills = this.state.skills.length;
+    const unlockedCount = this.state.skills.filter((s) => this.world.isSkillUsable(s)).length;
+    const tfInfo = RACE_TRANSFORM_INFO[this.state.race];
+    const tfUnlocked = isRaceTransformUnlocked(this.state.race, this.state.scouterPower);
+    const tfActive = this.world.getTransformForm() !== 'none';
+    const tfMeta: Record<RaceId, { color: string; desc: string }> = {
+      saiyan: { color: '#facc15', desc: 'Hào quang vàng rực · tăng mạnh Sức đánh & tốc độ ra đòn' },
+      namek: { color: '#4ade80', desc: 'Hóa khổng lồ Namek · tăng máu tối đa, hồi phục & tầm đánh' },
+      earth: { color: '#f87171', desc: 'Khai mở Giới Vương Quyền · bùng nổ tốc độ & sát thương' },
+      frieza: { color: '#fbbf24', desc: 'Hình thái Hoàng Kim · uy lực chưởng Ki tối thượng' },
+    };
+    const tfStyle = tfMeta[this.state.race] || tfMeta.saiyan;
+
+    const headerSub = `
+      <span class="sk-head-badges">
+        <span class="sk-race-badge">${raceDisplayName(this.state.race).toUpperCase()}</span>
+        <span class="sk-count-pill">${unlockedCount} / ${totalSkills} ĐÃ MỞ</span>
+      </span>`;
+
+    const tfHeroHtml = `
+      <div class="sk-tf-banner ${tfUnlocked ? 'unlocked' : 'locked'} ${tfActive ? 'active' : ''}" style="--tf-col:${tfStyle.color}">
+        <div class="sk-tf-left">
+          <div class="sk-tf-crest" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2c.5 4.5-3 6.5-3 10.5a4.5 4.5 0 0 0 9 0c0-3-2-5-3-7.5-.5 2-2 3-3 1.5z"/></svg>
           </div>
+          <div class="sk-tf-info">
+            <div class="sk-tf-title-row">
+              <span class="sk-tf-kicker">BIẾN HÌNH TỐI THƯỢNG</span>
+              <span class="sk-tf-name">${tfInfo.name}</span>
+              <kbd class="sk-keycap">C</kbd>
+            </div>
+            <div class="sk-tf-desc">${tfStyle.desc} · Yêu cầu: <b>${fmt(tfInfo.minScouter)} LC</b></div>
+          </div>
+        </div>
+        <div class="sk-tf-right">
+          ${
+            tfUnlocked
+              ? `<button class="sk-tf-btn ${tfActive ? 'active' : ''}" data-cast="ssj_gold">${tfActive ? '✦ ĐANG KÍCH HOẠT' : '▶ BIẾN HÌNH [C]'}</button>`
+              : `<span class="sk-tf-lock">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  Chưa đạt ${fmt(tfInfo.minScouter)} LC
+                </span>`
+          }
+        </div>
+      </div>`;
+
+    const cardsHtml =
+      list.length === 0
+        ? `<div class="sk-empty">Chưa có chiêu thức trong mục này.</div>`
+        : list
+            .map((s) => {
+              const powerUnlocked = isSkillUnlockedByPower(s.id, this.state.power);
+              const learned = this.world.isSkillUsable(s);
+              const meta = getSkillProgressionMeta(s.id);
+              const lv = Math.max(1, Math.min(SKILL_MAX_LEVEL, Math.round(s.level ?? 1)));
+              const mExp = Math.max(0, s.masteryExp ?? 0);
+              const mast = getSkillMasteryInfo(s.id, mExp);
+              const eff = getSkillEffectiveStats(s.id, lv, mExp, s.kiCost, s.cooldown);
+
+              if (isBooksTab) {
+                const offer = getSkillBookOffer(s.id, learned, lv, this.state.power);
+                const canZeni = offer.zeniCost !== null && this.state.zeni >= offer.zeniCost;
+                const canDia = this.state.diamonds >= offer.diamondCost;
+                const bookAction =
+                  offer.mode === 'max'
+                    ? `<span class="sk-max-tag">★ ĐÃ HỌC TỐI ĐA Lv.${SKILL_MAX_LEVEL}</span>`
+                    : !offer.powerMet
+                      ? `<span class="sk-req-tag">🔒 Cần ${fmtCompact(offer.reqPower)} SM để mở bán Lv.${offer.targetLevel}</span>`
+                      : offer.mode === 'unlock_lv1'
+                        ? `<div class="sk-book-btns">
+                            <button class="sk-upg-btn ${canZeni ? 'ready' : 'locked'}" data-buy-book="${s.id}" data-pay="zeni" ${canZeni ? '' : 'disabled'}>
+                              📖 Mua Lv.1
+                              <small>${fmtCompact(offer.zeniCost!)} Zeni</small>
+                            </button>
+                            <button class="sk-upg-btn dia ${canDia ? 'ready' : 'locked'}" data-buy-book="${s.id}" data-pay="diamond" ${canDia ? '' : 'disabled'}>
+                              💎 Mua Lv.1
+                              <small>${offer.diamondCost} KC</small>
+                            </button>
+                          </div>`
+                        : `<button class="sk-upg-btn dia ${canDia ? 'ready' : 'locked'}" data-buy-book="${s.id}" data-pay="diamond" ${canDia ? '' : 'disabled'}>
+                            💎 Mua Sách Lv.${offer.targetLevel}
+                            <small>${offer.diamondCost} Kim Cương</small>
+                          </button>`;
+                const badgeTxt =
+                  offer.mode === 'max'
+                    ? `MAX Lv.${SKILL_MAX_LEVEL}`
+                    : offer.mode === 'unlock_lv1'
+                      ? 'SÁCH LV.1'
+                      : `SÁCH KẾ: LV.${offer.targetLevel}`;
+                return `
+                  <article class="sk-card ${offer.powerMet ? 'unlocked' : 'locked'}" style="--sk-col:${s.color}">
+                    <div class="sk-card-top">
+                      <div class="sk-ico-frame">${skillIcon(s.id, s.icon, 42)}</div>
+                      <div class="sk-card-head">
+                        <div class="sk-name-row">
+                          <h4 class="sk-name">Sách: ${s.name}</h4>
+                          <span class="sk-state-tag ${offer.powerMet ? 'on' : 'off'}">${badgeTxt}</span>
+                        </div>
+                        <div class="sk-mastery-row">
+                          <span class="sk-mastery-lbl" style="color:#94a3b8">${learned ? `Đang học: Lv.${lv}/${SKILL_MAX_LEVEL} · Sách kế bán bằng Kim Cương` : `Mốc mở bán: ${fmtCompact(meta.unlockPower)} SM · Mua bằng Zeni hoặc KC`}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <p class="sk-desc">${meta.shortDesc} <span class="sk-desc-tags">[${raceDisplayName(this.state.race)}]</span></p>
+                    <div class="sk-card-foot">
+                      <div class="sk-stats">
+                        <span class="sk-stat dmg">💥 ${eff.dmgMult}x</span>
+                        <span class="sk-stat ki">⚡ ${eff.kiCost} KI</span>
+                        <span class="sk-stat cd">⏱ ${eff.cooldown}s</span>
+                      </div>
+                      <div class="sk-action">${bookAction}</div>
+                    </div>
+                  </article>`;
+              }
+
+              const upg = canUpgradeSkillLevel(s.id, lv, this.state.power, Math.floor(this.state.potential ?? 0), this.state.zeni);
+              const req = upg.requirement;
+              const upgHint = req
+                ? `${fmtCompact(req.tnCost)} TN · ${fmtCompact(req.zeniCost)} Z · ${fmtCompact(req.reqPower)} SM`
+                : 'Đã đạt cấp tối đa';
+              const assignedSlot = this.world.getAssignedHotbarIndex(s.id);
+              const slotOpts = [
+                `<option value="" ${assignedSlot < 0 ? 'selected' : ''}>— Bỏ gán (Trống)</option>`,
+                ...Array.from({ length: 10 }, (_, idx) => {
+                  const key = idx === 9 ? '0' : `${idx + 1}`;
+                  return `<option value="${idx}" ${assignedSlot === idx ? 'selected' : ''}>Ô ${idx + 1} (Phím ${key})</option>`;
+                }),
+              ].join('');
+              return `
+                <article class="sk-card ${learned ? 'unlocked' : 'locked'}" style="--sk-col:${s.color}">
+                  <div class="sk-card-top">
+                    <div class="sk-ico-frame">
+                      ${skillIcon(s.id, s.icon, 42)}
+                      ${assignedSlot >= 0 ? `<kbd class="sk-ico-key">${assignedSlot === 9 ? '0' : assignedSlot + 1}</kbd>` : ''}
+                    </div>
+                    <div class="sk-card-head">
+                      <div class="sk-name-row">
+                        <h4 class="sk-name">${s.name}</h4>
+                        <span class="sk-state-tag ${learned ? 'on' : 'off'}">${learned ? `Lv.${lv}/${SKILL_MAX_LEVEL}` : powerUnlocked ? '📖 CHƯA MUA SÁCH' : '🔒 KHÓA'}</span>
+                      </div>
+                      <div class="sk-mastery-row" title="Độ Thông Thạo: ${mast.tierName} ${mast.pct}% (+${mast.dmgBonusPct}% ST)">
+                        <span class="sk-mastery-lbl" style="color:${mast.tierColor}">${mast.tierName} · ${mast.pct}% (+${mast.dmgBonusPct}% ST)</span>
+                      </div>
+                      <div class="sk-prog-bar"><div class="sk-prog-fill" style="width:${mast.pct}%;background:${mast.tierColor}"></div></div>
+                    </div>
+                  </div>
+
+                  <p class="sk-desc">${meta.shortDesc} <span class="sk-desc-tags">[${meta.effectTags.map((t) => t.trim()).join(' · ')}]</span></p>
+
+                  <div class="sk-assign-row">
+                    <span>Gán ô chiêu:</span>
+                    <select class="sk-slot-select" data-assign-skill="${s.id}">${slotOpts}</select>
+                  </div>
+
+                  <div class="sk-card-foot">
+                    <div class="sk-stats">
+                      <span class="sk-stat dmg">💥 ${eff.dmgMult}x</span>
+                      <span class="sk-stat ki">⚡ ${eff.kiCost} KI</span>
+                      <span class="sk-stat cd">⏱ ${eff.cooldown}s</span>
+                    </div>
+                    <div class="sk-action">
+                      ${
+                        !powerUnlocked
+                          ? `<span class="sk-req-tag">🔒 Mở ở ${fmtCompact(meta.unlockPower)} SM</span>`
+                          : !learned
+                            ? `<button class="sk-upg-btn ready" data-goto-books="1">📖 Mua Sách Lv.1<small>Tab Sách Kỹ Năng</small></button>`
+                            : lv >= SKILL_MAX_LEVEL
+                              ? `<span class="sk-max-tag">★ TỐI ĐA Lv.${SKILL_MAX_LEVEL}</span>`
+                              : `<button class="sk-upg-btn ${upg.canUpgrade ? 'ready' : 'locked'}" data-upgrade-skill="${s.id}" title="Cần: ${upgHint}">
+                                  ⬆ Nâng Lv.${lv + 1}
+                                  <small>${upgHint}</small>
+                                </button>`
+                      }
+                    </div>
+                  </div>
+                </article>`;
+            })
+            .join('');
+
+    return `
+      <div class="panel-box sk-modal-box">
+        ${this.headerHtml('CHIÊU THỨC & BIẾN HÌNH', headerSub)}
+        <div class="sk-tabs" role="tablist">
+          ${cats
+            .map((c) => {
+              const cnt = c.id === 'books'
+                ? this.state.skills.length
+                : this.state.skills.filter((s) => s.category === c.id).length;
+              return `<button class="sk-tab ${this.state.skillTab === c.id ? 'active' : ''}" data-stab="${c.id}">
+                ${c.svg}
+                <span>${c.label}</span>
+                <span class="sk-tab-cnt">${cnt}</span>
+              </button>`;
+            })
+            .join('')}
+        </div>
+        <div class="panel-body sk-modal-body">
+          ${tfHeroHtml}
+          <div class="sk-grid">${cardsHtml}</div>
         </div>
       </div>
     `;
@@ -2574,223 +2508,301 @@ export class HUDController {
   private buildQuestsPanel(): string {
     const mainQuests = this.state.quests.filter((q) => q.type === 'main');
     const otherQuests = this.state.quests.filter((q) => q.type !== 'main');
+    const claimedCount = this.state.quests.filter((q) => q.claimed).length;
+    const readyCount = this.state.quests.filter((q) => q.unlocked !== false && q.done && !q.claimed).length;
     const activeStory =
       mainQuests.find((q) => q.unlocked !== false && !q.claimed) ||
       mainQuests[mainQuests.length - 1];
 
     const renderRewardChips = (q: (typeof this.state.quests)[number]) => {
       const chips: string[] = [];
-      if (q.rewardZeni) chips.push(`<span>${uiIcon('zeni', 14)} +${fmt(q.rewardZeni)} Zeni</span>`);
-      if (q.rewardPower) chips.push(`<span>${uiIcon('power', 14)} +${fmt(q.rewardPower)} SM</span>`);
-      if (q.rewardDiamonds) chips.push(`<span>${uiIcon('diamond', 14)} +${q.rewardDiamonds} KC</span>`);
+      if (q.rewardZeni) chips.push(`<span class="qlog-rchip zeni">${uiIcon('zeni', 13)} +${fmt(q.rewardZeni)} Z</span>`);
+      if (q.rewardPower) chips.push(`<span class="qlog-rchip pow">${uiIcon('power', 13)} +${fmt(q.rewardPower)} SM</span>`);
+      if (q.rewardDiamonds) chips.push(`<span class="qlog-rchip dia">${uiIcon('diamond', 13)} +${q.rewardDiamonds} KC</span>`);
       if (q.rewardItems) {
         for (const it of q.rewardItems) {
-          chips.push(`<span>${itemIcon(it.id, it.icon, 14)} ${it.name} x${it.count}</span>`);
+          chips.push(`<span class="qlog-rchip item">${itemIcon(it.id, it.icon, 13)} ${it.name} ×${it.count}</span>`);
         }
       }
-      if (q.rewardTitle) chips.push(`<span style="color:#c084fc">🏅 ${q.rewardTitle}</span>`);
+      if (q.rewardTitle) {
+        chips.push(`<span class="qlog-rchip title">★ ${q.rewardTitle}</span>`);
+      }
       return chips.join('');
     };
 
-    const storyHero = activeStory
-      ? `<div class="story-hero-card">
-          <div class="story-hero-top">
-            <span class="story-chap-badge">CỐT TRUYỆN · CHƯƠNG ${activeStory.chapter}</span>
-            <span class="story-npc-tag">★ ${activeStory.npcName || 'Quy Lão Kame'} · ${activeStory.zone}</span>
-          </div>
-          <div class="story-hero-title">${activeStory.title}</div>
-          ${activeStory.storyIntro ? `<div class="story-quote">"${activeStory.storyIntro}"</div>` : ''}
-          <div class="story-obj-row">
-            <span>🎯 ${activeStory.objective}</span>
-            <strong style="color:${activeStory.done ? '#4ade80' : '#fde047'}">${activeStory.progress} / ${activeStory.target}</strong>
-          </div>
-          <div class="story-prog-bar"><div class="story-prog-fill" style="width:${Math.min(100, Math.round((activeStory.progress / Math.max(1, activeStory.target)) * 100))}%"></div></div>
-          <div class="story-rewards-row">${renderRewardChips(activeStory)}</div>
-          ${
-            activeStory.done && !activeStory.claimed
-              ? `<button class="btn-gold story-claim-big" data-claim-quest="${activeStory.id}">🎁 TRẢ NHIỆM VỤ & NHẬN THƯỞNG</button>`
-              : activeStory.claimed
-              ? `<div style="color:#4ade80;font-weight:800;font-size:12px">✅ Bạn đã hoàn thành toàn bộ mạch cốt truyện hiện tại!</div>`
-              : ''
-          }
-        </div>`
-      : '';
+    const storyHero =
+      activeStory && this.questLogTab !== 'side'
+        ? (() => {
+            const pct = Math.min(100, Math.round((activeStory.progress / Math.max(1, activeStory.target)) * 100));
+            const ready = activeStory.done && !activeStory.claimed;
+            return `
+              <section class="qlog-hero ${ready ? 'ready' : ''}">
+                <div class="qlog-hero-top">
+                  <span class="qlog-chap-badge">CỐT TRUYỆN · CHƯƠNG ${activeStory.chapter}</span>
+                  <span class="qlog-loc-pill">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    ${activeStory.npcName || 'Quy Lão Kame'} · ${activeStory.zone}
+                  </span>
+                </div>
+                <h4 class="qlog-hero-title">${activeStory.title}</h4>
+                ${activeStory.storyIntro ? `<blockquote class="qlog-quote">“${activeStory.storyIntro}”</blockquote>` : ''}
+                <div class="qlog-obj-row">
+                  <span class="qlog-obj-txt">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                    ${activeStory.objective}
+                  </span>
+                  <span class="qlog-obj-ratio ${activeStory.done ? 'done' : ''}">${activeStory.progress} / ${activeStory.target}</span>
+                </div>
+                <div class="qlog-prog-bar"><div class="qlog-prog-fill ${activeStory.done ? 'done' : ''}" style="width:${pct}%"></div></div>
+                <div class="qlog-hero-foot">
+                  <div class="qlog-rewards">${renderRewardChips(activeStory)}</div>
+                  ${
+                    ready
+                      ? `<button class="qlog-claim-btn lg" data-claim-quest="${activeStory.id}">✦ TRẢ NHIỆM VỤ & NHẬN THƯỞNG</button>`
+                      : activeStory.claimed
+                      ? `<span class="qlog-done-note">✓ Đã hoàn thành toàn bộ cốt truyện hiện tại</span>`
+                      : ''
+                  }
+                </div>
+              </section>`;
+          })()
+        : '';
 
     const renderRow = (q: (typeof this.state.quests)[number]) => {
       const locked = q.unlocked === false;
-      return `<div class="card quest-row ${q.done && !q.claimed ? 'rarity-uncommon' : ''} ${locked ? 'quest-locked' : ''}">
-        <div style="flex:1;min-width:220px">
-          <div style="font-weight:800;color:${locked ? '#64748b' : q.type === 'main' ? '#fde047' : '#38bdf8'}">
-            ${locked ? '🔒 ' : q.claimed ? '✅ ' : q.done ? '🎁 ' : ''}[Chương ${q.chapter}] ${q.title}
+      const ready = q.done && !q.claimed && !locked;
+      const pct = locked ? 0 : Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
+      const badgeInner = locked
+        ? `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
+        : q.claimed
+        ? `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
+        : q.type === 'main'
+        ? `<span>CH.${q.chapter}</span>`
+        : `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9 12 2"/></svg>`;
+
+      return `
+        <article class="qlog-card ${q.type === 'main' ? 'main' : 'side'} ${ready ? 'ready' : ''} ${q.claimed ? 'claimed' : ''} ${locked ? 'locked' : ''}">
+          <div class="qlog-medallion">${badgeInner}</div>
+          <div class="qlog-card-mid">
+            <div class="qlog-card-head">
+              <span class="qlog-card-title">${q.title}</span>
+              ${!locked && q.zone ? `<span class="qlog-card-zone">${q.zone}</span>` : ''}
+            </div>
+            <div class="qlog-card-obj">${locked ? 'Hoàn thành chương trước để mở khóa.' : q.objective}</div>
+            ${!locked ? `<div class="qlog-mini-bar"><div class="qlog-mini-fill ${q.done ? 'done' : ''}" style="width:${pct}%"></div></div>` : ''}
+            ${!locked ? `<div class="qlog-rewards">${renderRewardChips(q)}</div>` : ''}
           </div>
-          <div style="font-size:12px;color:${locked ? '#64748b' : '#cbd5e1'};margin-top:2px">${locked ? 'Hoàn thành chương trước để mở khóa.' : q.objective}</div>
-          ${!locked ? `<div class="story-rewards-row" style="margin-top:5px">${renderRewardChips(q)}</div>` : ''}
-        </div>
-        <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-          <div style="font-weight:900;color:${q.claimed ? '#94a3b8' : q.done ? '#4ade80' : '#fde047'}">${q.progress} / ${q.target}</div>
-          ${
-            q.claimed
-              ? '<span style="font-size:11px;color:#94a3b8;font-weight:700">Đã nhận ✓</span>'
-              : q.done && !locked
-              ? `<button class="btn-gold" style="padding:4px 10px;font-size:11px" data-claim-quest="${q.id}">🎁 Nhận thưởng</button>`
-              : locked
-              ? '<span style="font-size:10.5px;color:#64748b">Chưa mở</span>'
-              : '<span style="font-size:10.5px;color:#94a3b8">Đang thực hiện</span>'
-          }
-        </div>
-      </div>`;
+          <div class="qlog-card-right">
+            <span class="qlog-ratio ${q.claimed ? 'claimed' : q.done ? 'done' : ''}">${q.progress} / ${q.target}</span>
+            ${
+              q.claimed
+                ? `<span class="qlog-state claimed">ĐÃ NHẬN</span>`
+                : ready
+                ? `<button class="qlog-claim-btn" data-claim-quest="${q.id}">NHẬN THƯỞNG</button>`
+                : locked
+                ? `<span class="qlog-state locked">CHƯA MỞ</span>`
+                : `<span class="qlog-state active">ĐANG LÀM</span>`
+            }
+          </div>
+        </article>`;
     };
 
+    const headerSub = `
+      <span class="qlog-head-pills">
+        <span class="qlog-prog-pill">${claimedCount} / ${this.state.quests.length} HOÀN THÀNH</span>
+        ${readyCount > 0 ? `<span class="qlog-ready-pill">✦ ${readyCount} SẴN SÀNG NHẬN</span>` : ''}
+      </span>`;
+
+    const tabsHtml = `
+      <div class="qlog-tabs" role="tablist">
+        <button class="qlog-tab ${this.questLogTab === 'main' ? 'active' : ''}" data-qtab="main">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 7.1-1.01L12 2z"/></svg>
+          <span>CỐT TRUYỆN CHÍNH</span>
+          <span class="qlog-tab-cnt">${mainQuests.length}</span>
+        </button>
+        <button class="qlog-tab ${this.questLogTab === 'side' ? 'active' : ''}" data-qtab="side">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/></svg>
+          <span>NHIỆM VỤ PHỤ</span>
+          <span class="qlog-tab-cnt">${otherQuests.length}</span>
+        </button>
+        <button class="qlog-tab ${this.questLogTab === 'all' ? 'active' : ''}" data-qtab="all">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>TẤT CẢ</span>
+          <span class="qlog-tab-cnt">${this.state.quests.length}</span>
+        </button>
+      </div>`;
+
+    const showMain = this.questLogTab === 'main' || this.questLogTab === 'all';
+    const showSide = (this.questLogTab === 'side' || this.questLogTab === 'all') && otherQuests.length > 0;
+
     return `
-      <div class="panel-box ${this.state.settings.largePanels ? 'large' : ''}">
-        ${this.headerHtml('NHẬT KÝ CỐT TRUYỆN & NHIỆM VỤ', `<div style="font-size:11px;color:#94a3b8">Hoàn thành mục tiêu và bấm Nhận thưởng (hoặc gặp Quy Lão Kame) để mở chương tiếp theo</div>`)}
-        <div class="panel-body" style="display:flex;flex-direction:column;gap:10px">
-          ${this.questBannerMsg ? `<div class="econ-banner">${this.questBannerMsg}</div>` : ''}
+      <div class="panel-box qlog-modal-box">
+        ${this.headerHtml('NHẬT KÝ CỐT TRUYỆN & NHIỆM VỤ', headerSub)}
+        ${tabsHtml}
+        <div class="panel-body qlog-modal-body">
+          ${this.questBannerMsg ? `<div class="qlog-banner">${this.questBannerMsg}</div>` : ''}
           ${storyHero}
-          <div style="font-size:11px;font-weight:900;letter-spacing:0.8px;color:#fde047;margin-top:2px">LỘ TRÌNH CỐT TRUYỆN CHÍNH</div>
-          <div style="display:flex;flex-direction:column;gap:6px">${mainQuests.map(renderRow).join('')}</div>
-          ${otherQuests.length ? `<div style="font-size:11px;font-weight:900;letter-spacing:0.8px;color:#38bdf8;margin-top:4px">NHIỆM VỤ PHỤ & HỢP ĐỒNG</div><div style="display:flex;flex-direction:column;gap:6px">${otherQuests.map(renderRow).join('')}</div>` : ''}
+          ${
+            showMain
+              ? `<div class="qlog-sec-head"><span class="qlog-sec-title gold">LỘ TRÌNH CỐT TRUYỆN CHÍNH</span><span class="qlog-sec-sub">Trả thưởng để mở chương kế tiếp</span></div>
+                 <div class="qlog-list">${mainQuests.map(renderRow).join('')}</div>`
+              : ''
+          }
+          ${
+            showSide
+              ? `<div class="qlog-sec-head"><span class="qlog-sec-title cyan">NHIỆM VỤ PHỤ & HỢP ĐỒNG</span><span class="qlog-sec-sub">Săn quái & thu thập tài nguyên</span></div>
+                 <div class="qlog-list">${otherQuests.map(renderRow).join('')}</div>`
+              : ''
+          }
         </div>
       </div>
     `;
   }
 
   private buildWorldMapPanel(): string {
-    const curPlanet = getPlanetForZoneId(this.state.zoneId);
-    const planet: PlanetId = this.worldMapPlanet || curPlanet;
-    const pTab = PLANET_TABS[planet];
-    const zoneList = getWaypointsForPlanet(planet);
-    const sel = zoneList.find((w) => w.id === this.selectedWaypointId) || zoneList.find((w) => w.id === this.state.zoneId) || zoneList[0];
-    const curWpNow = getWaypointById(this.state.zoneId);
-    const hereLabel = curWpNow ? curWpNow.vietnameseName : this.state.zoneName;
-    const edges = getPlanetRouteEdges(planet);
-    const kindIcon = (k: ZoneKind[]) =>
-      k.includes('boss_arena') ? '💀' : k.includes('dungeon') ? '🐉' : k.includes('warp_gate') ? '🌀' : k.includes('town') ? '🏘️' : k.includes('safe_hub') ? '🏯' : '🌿';
-    const kindColor = (k: ZoneKind[]) =>
-      k.includes('boss_arena') ? '#ef4444' : k.includes('dungeon') ? '#c084fc' : k.includes('warp_gate') ? '#38bdf8' : k.includes('town') ? '#4ade80' : '#fbbf24';
-    const planetOrder: PlanetId[] = ['earth', 'namek', 'frieza_saiyan', 'divine'];
-    const planetTabsHtml = planetOrder
-      .map(
-        (id) =>
-          `<button class="wm-planet-tab ${id === planet ? 'active' : ''}" data-planet="${id}" style="--pt-color:${PLANET_TABS[id].themeColor}">
-            <span>${planetLabel(id)}</span>
-            ${id === curPlanet ? '<small class="wm-tab-here">● Đang ở</small>' : `<small>Bậc ${PLANET_TABS[id].minPowerTier}–${PLANET_TABS[id].maxPowerTier}</small>`}
-          </button>`
-      )
-      .join('');
+    return buildWorldMapPanel.call(this);
+  }
 
-    // Tên rút gọn hiển thị trên ghim bản đồ (tên đầy đủ vẫn ở cột chi tiết bên phải)
-    const MAP_SHORT_NAMES: Record<string, string> = {
-      'Tháp Karin & Thần Điện Thượng Đế': 'Tháp Karin',
-      'Đảo Kame (Nhà Quy Lão)': 'Đảo Kame',
-      'Rừng Paozu & Nhà Goku': 'Rừng Paozu',
-      'Sa Mạc Yamcha & Ốc Đảo': 'Sa Mạc Yamcha',
-      'Võ Đài Thiên Hạ Đệ Nhất': 'Võ Đài Thiên Hạ',
+  private buildRadarPanel(): string {
+    const px = this.lastSnap?.playerX ?? 0;
+    const pz = this.lastSnap?.playerZ ?? 18;
+    const range = this.state.radarRange;
+    const allBalls = this.state.dragonBalls;
+    const collectedCount = allBalls.filter((b) => b.collected).length;
+    const uncollected = allBalls.filter((b) => !b.collected);
+    const sortedUncollected = [...uncollected].sort(
+      (a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz)
+    );
+    const nearest = sortedUncollected[0];
+
+    const compassDir = (dx: number, dz: number): string => {
+      const deg = ((Math.atan2(dz, dx) * 180) / Math.PI + 360) % 360;
+      if (deg >= 337.5 || deg < 22.5) return 'Đông';
+      if (deg < 67.5) return 'Đông Nam';
+      if (deg < 112.5) return 'Nam';
+      if (deg < 157.5) return 'Tây Nam';
+      if (deg < 202.5) return 'Tây';
+      if (deg < 247.5) return 'Tây Bắc';
+      if (deg < 292.5) return 'Bắc';
+      return 'Đông Bắc';
     };
-    const shortPinName = (n: string) => MAP_SHORT_NAMES[n] || n;
 
-    // Chỉ vẽ đường nối + mũi tên nổi bật cho các tuyến xuất phát từ khu vực đang chọn;
-    // các tuyến khác để cực mờ và không có mũi tên để tránh rối mắt.
-    const svgLines = edges
-      .map(({ from, to }) => {
-        const isFromSel = from.id === sel.id || to.id === sel.id;
-        if (!isFromSel) {
-          return `<line x1="${from.mapX}" y1="${from.mapY}" x2="${to.mapX}" y2="${to.mapY}" class="wm-edge wm-edge-faint" />`;
-        }
-        const a = from.id === sel.id ? from : to;
-        const b = from.id === sel.id ? to : from;
-        return `<line x1="${a.mapX}" y1="${a.mapY}" x2="${b.mapX}" y2="${b.mapY}" class="wm-edge wm-edge-active" marker-end="url(#map-arrow)" />`;
+    const headerSub = `
+      <span class="rdr-head-pills">
+        <span class="rdr-cc-tag">CAPSULE CORP · MK-IV</span>
+        <span class="rdr-cnt-pill">${collectedCount} / ${allBalls.length} VIÊN</span>
+      </span>`;
+
+    const scopeRadius = 112;
+    const blipsHtml = uncollected
+      .map((b) => {
+        const rawDx = ((b.x - px) / range) * scopeRadius;
+        const rawDy = ((b.z - pz) / range) * scopeRadius;
+        const distPx = Math.hypot(rawDx, rawDy);
+        const maxR = scopeRadius - 12;
+        const scale = distPx > maxR ? maxR / distPx : 1;
+        const bx = 128 + rawDx * scale;
+        const by = 128 + rawDy * scale;
+        const isNearest = nearest && nearest.star === b.star;
+        return `
+          <div class="rdr-blip ${isNearest ? 'nearest' : ''}" style="left:${bx.toFixed(1)}px;top:${by.toFixed(1)}px" title="Ngọc Rồng ${b.star} sao · ${b.zone} (${Math.round(Math.hypot(b.x - px, b.z - pz))}m)">
+            <span class="rdr-blip-lbl">${b.star}★</span>
+          </div>`;
       })
       .join('');
 
-    const pinsHtml = zoneList
-      .map((w) => {
-        const isSel = w.id === sel.id;
-        const isHere = w.id === this.state.zoneId;
-        const boss = w.kind.includes('boss_arena');
-        const col = kindColor(w.kind);
-        const locked = this.state.power < w.minPower;
-        return `<button class="wm-pin ${isSel ? 'sel' : ''} ${isHere ? 'here' : ''} ${locked ? 'locked' : ''} ${boss ? 'boss' : ''}" style="left:${w.mapX}%;top:${w.mapY}%;--pin-color:${col}" data-wp="${w.id}" data-planet="${planet}" title="${w.vietnameseName} · ${w.recommendedTier} · Lực chiến ${fmt(w.minPower)}+">
-          <span class="wm-pin-dot">${kindIcon(w.kind)}</span>
-          ${boss ? '<span class="wm-pin-blink"></span>' : ''}
-          <span class="wm-pin-label">${shortPinName(w.vietnameseName)}<em class="wm-pin-tier">${w.recommendedTier}</em></span>
-          ${isHere ? '<span class="wm-pin-here">📍 Bạn đang ở đây</span>' : ''}
-        </button>`;
-      })
-      .join('');
-
-    const selCost = getWaypointWarpCost(sel);
-    const reqOk = this.state.power >= sel.minPower;
-    const routes: SpaceRoute[] = getSpaceRoutesFrom(sel.id);
-    const canPay = this.state.zeni >= selCost;
-    const isHereSel = sel.id === this.state.zoneId;
-    const zoneListHtml = zoneList
-      .map(
-        (w) =>
-          `<button class="wm-zone-item ${w.id === sel.id ? 'sel' : ''} ${w.id === this.state.zoneId ? 'here' : ''}" data-wp="${w.id}" data-planet="${planet}" style="--pin-color:${kindColor(w.kind)}">
-            <span class="wm-zone-ico">${kindIcon(w.kind)}</span>
-            <span class="wm-zone-name">${w.vietnameseName}</span>
-            <span class="wm-zone-tier">${w.recommendedTier}</span>
-          </button>`
-      )
-      .join('');
+    const nearestHtml = nearest
+      ? (() => {
+          const distM = Math.round(Math.hypot(nearest.x - px, nearest.z - pz));
+          const dirLbl = compassDir(nearest.x - px, nearest.z - pz);
+          return `
+            <div class="rdr-nearest">
+              ${dragonBallImg(nearest.star, 'rdr-ball-ico lg')}
+              <div class="rdr-nearest-info">
+                <div class="rdr-nearest-kicker">TÍN HIỆU MẠNH NHẤT · HƯỚNG ${dirLbl.toUpperCase()}</div>
+                <div class="rdr-nearest-title">Ngọc Rồng ${nearest.star} Sao · ${nearest.name}</div>
+                <div class="rdr-nearest-sub">${nearest.zone} (${nearest.channel})</div>
+              </div>
+              <div class="rdr-dist-badge">${distM}m</div>
+            </div>`;
+        })()
+      : `<div class="rdr-nearest done">
+          <img class="rdr-ball-ico lg" src="/assets/ui/drops/dragon_ball.png" alt="" />
+          <div class="rdr-nearest-info">
+            <div class="rdr-nearest-kicker">HOÀN TẤT THU THẬP</div>
+            <div class="rdr-nearest-title">Đã đủ 7 viên Ngọc Rồng!</div>
+            <div class="rdr-nearest-sub">Sẵn sàng triệu hồi Rồng Thần</div>
+          </div>
+        </div>`;
 
     return `
-      <div class="panel-box wm-panel">
-        ${this.headerHtml('BẢN ĐỒ THẾ GIỚI 4 HÀNH TINH', `<div class="wm-sub">Bạn đang ở: <b style="color:#fde047">${hereLabel}</b> · ${PLANET_TABS[curPlanet].vietnameseName}</div>`)}
-        <div class="panel-body wm-body">
-          <div class="wm-planet-tabs">${planetTabsHtml}</div>
-          <div class="worldmap-grid wm-grid">
-            <div class="wm-map-col">
-              <div class="wm-map-frame" style="--pt-color:${pTab.themeColor}">
-                <div class="wm-map-inner">
-                  <img class="wm-map-img" src="${pTab.bgImage}" alt="${pTab.vietnameseName}" draggable="false" />
-                  <svg class="wm-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                    <defs>
-                      <marker id="map-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#fde047"></path>
-                      </marker>
-                    </defs>
-                    ${svgLines}
-                  </svg>
-                  ${pinsHtml}
-                </div>
-              </div>
-              <div class="wm-footer-bar">
-                <div class="wm-footer-desc"><b style="color:${pTab.themeColor}">${pTab.vietnameseName}</b> · ${pTab.description}</div>
-                <div class="wm-legend">
-                  <span><i style="background:#4ade80"></i>Thành thị</span>
-                  <span><i style="background:#ef4444"></i>Boss</span>
-                  <span><i style="background:#c084fc"></i>Phó bản</span>
-                  <span><i style="background:#38bdf8"></i>Cổng</span>
-                  <span><i style="background:#fbbf24"></i>Hoang dã</span>
+      <div class="panel-box rdr-modal-box">
+        ${this.headerHtml('RA ĐA NGỌC RỒNG', headerSub)}
+        <div class="panel-body rdr-layout">
+          <div class="rdr-device-col">
+            <div class="rdr-housing">
+              <button class="rdr-knob" id="radar-knob" title="Bấm núm để đổi tầm quét">
+                <span class="rdr-knob-cap"></span>
+                <span class="rdr-knob-txt">ĐỔI TẦM QUÉT</span>
+              </button>
+              <div class="rdr-bezel">
+                <span class="rdr-compass n">N</span>
+                <span class="rdr-compass e">E</span>
+                <span class="rdr-compass s">S</span>
+                <span class="rdr-compass w">W</span>
+                <div class="rdr-scope">
+                  <div class="rdr-ring r1"></div>
+                  <div class="rdr-ring r2"></div>
+                  <div class="rdr-sweep"></div>
+                  ${blipsHtml}
+                  <div class="rdr-player" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" width="16" height="16"><polygon points="10,2 16,17 10,13.5 4,17" fill="#ef4444" stroke="#ffffff" stroke-width="1.3"/></svg>
+                  </div>
                 </div>
               </div>
             </div>
-            <div class="wm-info-col">
-              <div class="wm-info-card" style="border-color:${pTab.themeColor}66">
-                <div class="wm-info-head">
-                  <span class="wm-info-icon" style="color:${kindColor(sel.kind)};border-color:${kindColor(sel.kind)}77">${kindIcon(sel.kind)}</span>
-                  <div style="min-width:0">
-                    <div class="wm-info-name">${sel.vietnameseName}</div>
-                    <div class="wm-info-sub">${sel.name} · ${sel.region}</div>
-                  </div>
-                </div>
-                <div class="wm-badges">
-                  <span class="wm-badge" style="color:${pTab.themeColor};border-color:${pTab.themeColor}66">${planetLabel(sel.planet)}</span>
-                  <span class="wm-badge gold">⚔ ${sel.recommendedTier}</span>
-                  <span class="wm-badge ${reqOk ? 'ok' : 'no'}">${reqOk ? '✓ Đủ' : '✗ Thiếu'} Sức mạnh: ${fmt(this.state.power)} / ${fmt(sel.minPower)}</span>
-                  ${sel.hasSpaceport ? '<span class="wm-badge warp">🚀 Có phi thuyền</span>' : ''}
-                </div>
-                <div class="wm-info-row"><label>Quái</label><div class="wm-chips">${sel.mobs.map((m) => `<span class="wm-chip mob">${m}</span>`).join('')}</div></div>
-                <div class="wm-info-row"><label>Boss</label><div class="wm-chips">${sel.bosses.length ? sel.bosses.map((b) => `<span class="wm-chip boss">💀 ${b}</span>`).join('') : '<span class="wm-muted">Không có Boss</span>'}</div></div>
-                <div class="wm-info-row"><label>Rơi đồ</label><div class="wm-chips">${sel.lootHighlights.map((l) => `<span class="wm-chip loot">${l}</span>`).join('')}</div></div>
-                <div class="wm-info-row"><label>Kích thước</label><b>${sel.worldSize.width} × ${sel.worldSize.height}</b></div>
-                <div class="wm-info-row"><label>Phí dịch chuyển</label><b style="color:#fde047">${fmt(selCost)} Z</b></div>
-                <button class="btn-gold wm-teleport-btn" id="btn-teleport" ${canPay ? '' : 'disabled'}>${isHereSel ? '📍 Bạn đang ở khu vực này' : '🚀 Dịch chuyển / Bay tới ngay'} · ${fmt(selCost)} Z</button>
-                ${routes.length ? `<div class="wm-routes"><div class="wm-routes-title">TUYẾN PHI THUYỀN / CỔNG KHÔNG GIAN</div>${routes.map((r) => `<div class="wm-route"><b>${r.description}</b><small>${fmt(r.cost)} Z · Yêu cầu Bậc ${r.requiredPowerTier}</small></div>`).join('')}</div>` : ''}
-              </div>
-              <div class="wm-zone-list">${zoneListHtml}</div>
+
+            <div class="rdr-range-bar">
+              ${([160, 320, 640] as const)
+                .map(
+                  (r) =>
+                    `<button class="rdr-range-btn ${range === r ? 'active' : ''}" data-radar-range="${r}">${r}m</button>`
+                )
+                .join('')}
+            </div>
+
+            <div class="rdr-telemetry">
+              <span>Tầm quét: <b>${range} ô</b></span>
+              <span>·</span>
+              <span>Đang dò: <b style="color:#fde047">${uncollected.length} tín hiệu</b></span>
+            </div>
+          </div>
+
+          <div class="rdr-info-col">
+            ${nearestHtml}
+            <div class="rdr-list-head">
+              <span>DANH SÁCH 7 VIÊN NGỌC RỒNG</span>
+              <span class="rdr-list-sub">${collectedCount}/7 đã thu</span>
+            </div>
+            <div class="rdr-ball-list">
+              ${allBalls
+                .map((b) => {
+                  const d = Math.round(Math.hypot(b.x - px, b.z - pz));
+                  return `
+                    <div class="rdr-ball-row ${b.collected ? 'collected' : ''} ${nearest && nearest.star === b.star ? 'is-nearest' : ''}">
+                      ${dragonBallImg(b.star, 'rdr-ball-ico sm')}
+                      <div class="rdr-ball-meta">
+                        <b>Ngọc ${b.star} Sao</b>
+                        <small>${b.zone} · ${b.channel}</small>
+                      </div>
+                      <span class="rdr-ball-stat ${b.collected ? 'done' : ''}">${b.collected ? 'ĐÃ THU ✓' : `${d}m`}</span>
+                    </div>`;
+                })
+                .join('')}
+            </div>
+            <div class="rdr-event-note">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span><b>Ngọc Rồng Namek:</b> Rơi lúc <b>13:00</b> &amp; <b>21:30</b> hằng ngày · Đủ 7 viên gọi Rồng Porunga.</span>
             </div>
           </div>
         </div>
@@ -2798,39 +2810,127 @@ export class HUDController {
     `;
   }
 
-  private buildRadarPanel(): string {
-    const px = this.lastSnap?.playerX ?? 0;
-    const pz = this.lastSnap?.playerZ ?? 18;
-    const range = this.state.radarRange;
-    const uncollected = this.state.dragonBalls.filter((b) => !b.collected);
-    const nearest = uncollected.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz))[0];
+  private openChannelPanel(): void {
+    this.togglePanel('channels');
+    if (this.state.activePanel === 'channels') {
+      void this.refreshChannelList();
+    }
+  }
+
+  private async refreshChannelList(): Promise<void> {
+    this.channelLoading = true;
+    const res = await multiplayer.fetchChannels(this.state.zoneId);
+    this.channelLoading = false;
+    if (res.ok && res.channels.length > 0) {
+      this.channelListCache = res.channels;
+    } else {
+      const curCh = parseChannelNumber(this.state.channel);
+      this.channelListCache = Array.from({ length: MAX_CHANNELS }, (_, idx) => {
+        const id = idx + 1;
+        return { id, label: `Khu ${id}`, players: id === curCh ? 1 : 0, max: CHANNEL_CAPACITY };
+      });
+    }
+    if (this.state.activePanel === 'channels') this.renderPanel();
+  }
+
+  private buildChannelsPanel(): string {
+    const curCh = parseChannelNumber(this.state.channel);
+    const cdSec = this.world.getChannelSwitchCooldownSec();
+    const curWp = getWaypointById(this.state.zoneId);
+    const zoneLbl = curWp ? curWp.vietnameseName : this.state.zoneName;
+    const list: ChannelStatusInfo[] =
+      this.channelListCache.length === MAX_CHANNELS
+        ? this.channelListCache
+        : Array.from({ length: MAX_CHANNELS }, (_, idx) => {
+            const id = idx + 1;
+            return { id, label: `Khu ${id}`, players: id === curCh ? Math.max(1, this.state.onlineCount) : 0, max: CHANNEL_CAPACITY };
+          });
+    const totalPlayers = list.reduce((sum, c) => sum + c.players, 0);
+
+    const layersSvg = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg>`;
+    const refreshSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="${this.channelLoading ? 'ch-spin' : ''}" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`;
+    const usersSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+    const clockSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>`;
+    const arrowSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>`;
+    const infoSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
+
     return `
-      <div class="panel-box" style="width:min(520px,95vw)">
-        ${this.headerHtml('RA ĐA NGỌC RỒNG')}
-        <div class="panel-body radar-shell">
-          <button class="radar-knob" id="radar-knob">Tầm ${range} ô · Bấm núm đổi tầm</button>
-          <div class="radar-scope">
-            ${uncollected
-              .map((b) => {
-                const dx = ((b.x - px) / range) * 110;
-                const dy = ((b.z - pz) / range) * 110;
-                const clampedX = Math.max(-105, Math.min(105, dx));
-                const clampedY = Math.max(-105, Math.min(105, dy));
-                return `<div class="radar-blip" style="left:${120 + clampedX}px;top:${120 + clampedY}px" title="${b.star} sao · ${b.zone}"></div>`;
+      <div class="panel-box ch-modal-box" role="dialog" aria-label="Chọn kênh khu vực">
+        <div class="ch-head">
+          <div class="ch-head-left">
+            <div class="ch-head-ico" aria-hidden="true">${layersSvg}</div>
+            <div>
+              <div class="ch-title">CHỌN KÊNH (KHU)</div>
+              <div class="ch-modal-sub">
+                <span class="ch-zone-name">${zoneLbl}</span>
+                <span class="ch-sep">·</span>
+                <span class="ch-conn-pill ${this.mpOnline ? 'online' : 'offline'}">
+                  <i aria-hidden="true"></i>${this.mpOnline ? 'Trực tuyến' : 'Chế độ Offline'}
+                </span>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="mt-close-btn" data-close="1" aria-label="Đóng bảng chọn kênh">
+            <kbd>Esc</kbd>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="ch-modal-body">
+          <div class="ch-toolbar">
+            <div class="ch-tb-pills">
+              <span class="ch-tb-chip active">Đang ở <b>${this.state.channel}</b></span>
+              <span class="ch-tb-chip">${usersSvg}<b>${totalPlayers}</b> người trong bản đồ</span>
+              ${cdSec > 0 ? `<span class="ch-tb-chip cd">${clockSvg}Chờ <b>${cdSec}s</b></span>` : ''}
+            </div>
+            <button type="button" class="ch-refresh-btn" id="btn-ch-refresh" ${this.channelLoading ? 'disabled' : ''}>
+              ${refreshSvg}
+              <span>${this.channelLoading ? 'Đang tải...' : 'Làm mới'}</span>
+            </button>
+          </div>
+
+          <div class="ch-list">
+            ${list
+              .map((c) => {
+                const isCur = c.id === curCh;
+                const isFull = c.players >= c.max;
+                const onCd = !isCur && cdSec > 0;
+                const pct = Math.min(100, Math.round((c.players / Math.max(1, c.max)) * 100));
+                const loadClass = isFull ? 'full' : c.players >= 12 ? 'busy' : c.players >= 6 ? 'mid' : 'low';
+                const loadText = isFull ? 'Đầy' : c.players >= 12 ? 'Đông' : c.players >= 6 ? 'Vừa' : 'Vắng';
+                const actHtml = isCur
+                  ? `<span class="ch-act-pill cur">Hiện tại</span>`
+                  : isFull
+                    ? `<span class="ch-act-pill full">Đã đầy</span>`
+                    : onCd
+                      ? `<span class="ch-act-pill cd">${clockSvg}${cdSec}s</span>`
+                      : `<span class="ch-act-pill go">Chuyển ${arrowSvg}</span>`;
+                return `
+                  <button type="button" class="ch-row ${isCur ? 'active' : ''} ${isFull ? 'is-full' : ''}" data-switch-ch="${c.id}" ${isCur || isFull || onCd ? 'disabled' : ''}>
+                    <div class="ch-row-num">${String(c.id).padStart(2, '0')}</div>
+                    <div class="ch-row-main">
+                      <div class="ch-row-top">
+                        <span class="ch-card-name">${c.label}</span>
+                        ${
+                          isCur
+                            ? '<span class="ch-cur-badge">Đang đứng</span>'
+                            : `<span class="ch-status ${loadClass}"><i aria-hidden="true"></i>${loadText}</span>`
+                        }
+                      </div>
+                      <div class="ch-row-bar-wrap">
+                        <div class="ch-card-bar"><div class="ch-card-fill ${loadClass}" style="width:${pct}%"></div></div>
+                        <span class="ch-row-pop">${usersSvg}<b>${c.players}</b>/${c.max}</span>
+                      </div>
+                    </div>
+                    <div class="ch-row-act">${actHtml}</div>
+                  </button>`;
               })
               .join('')}
-            <div class="radar-player">▲</div>
           </div>
-          <div class="card" style="width:100%;font-size:12px">
-            ${
-              nearest
-                ? `<div style="color:#fde047;font-weight:800">Gần nhất: Ngọc Rồng ${nearest.star} sao (${nearest.name}) · ${Math.round(Math.hypot(nearest.x - px, nearest.z - pz))}m · ${nearest.zone}</div>`
-                : `<div style="color:#4ade80;font-weight:800">Bạn đã thu thập đủ cả 7 viên Ngọc Rồng Sao Đen!</div>`
-            }
-            <div style="margin-top:6px;color:#cbd5e1"><b>Ngọc Rồng Namek:</b> Rơi lúc 13:00 & 21:30 hằng ngày · Đủ 7 viên gọi Rồng Porunga.</div>
-            <div style="margin-top:6px;display:grid;grid-template-columns:repeat(2,1fr);gap:3px;font-size:11px;color:#94a3b8">
-              ${this.state.dragonBalls.map((b) => `<div>${b.collected ? '✅' : '🟠'} ${b.star} sao: ${b.zone} (${b.channel})</div>`).join('')}
-            </div>
+
+          <div class="ch-hint">
+            ${infoSvg}
+            <span>Độ trễ chuyển kênh là <b>15 giây</b>. Chuyển sang khu khác sẽ làm mới bãi quái và tách riêng người chơi theo kênh.</span>
           </div>
         </div>
       </div>
@@ -2838,30 +2938,201 @@ export class HUDController {
   }
 
   private buildMenuPanel(): string {
-    const groups: { title: string; items: [string, PanelId | null][] }[] = [
-      { title: 'NHÂN VẬT', items: [['Hành trang (I)', 'inventory'], ['Chiêu thức (T)', 'skills'], ['Chỉ số (C)', 'inventory']] },
-      { title: 'PHIÊU LƯU', items: [['Bản đồ thế giới (M)', 'worldmap'], ['Nhiệm vụ (L)', 'quests'], ['Ra đa ngọc rồng (X)', 'radar']] },
-      { title: 'CHIẾN ĐẤU', items: [['Võ đài (F5)', null], ['Bảng Huyền thoại', null]] },
-      { title: 'HẰNG NGÀY', items: [['Quà hằng ngày (B)', null], ['Lò rèn', null]] },
-      { title: 'CỘNG ĐỒNG', items: [['Bạn bè (F)', null], ['Tổ đội (P)', null], ['Bang hội (G)', null]] },
-      { title: 'HỆ THỐNG', items: [['Tuỳ chọn (O)', 'options'], ['Đóng menu', null]] },
+    const tierInfo = getPowerTierInfo(this.state.power);
+    const curWp = getWaypointById(this.state.zoneId);
+    const zoneLbl = curWp ? curWp.vietnameseName : this.state.zoneName;
+
+    type MenuTile = {
+      title: string;
+      sub: string;
+      key?: string;
+      panel?: PanelId;
+      action?: 'auth' | 'lb' | 'soon';
+      svg: string;
+    };
+
+    const sections: { title: string; accent: 'gold' | 'cyan' | 'emerald'; tiles: MenuTile[] }[] = [
+      {
+        title: 'NHÂN VẬT & SỨC MẠNH',
+        accent: 'gold',
+        tiles: [
+          {
+            title: 'Hành Trang & Đệ Tử',
+            sub: 'Trang bị, túi đồ, chỉ số & đệ tử',
+            key: 'I',
+            panel: 'inventory',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`,
+          },
+          {
+            title: 'Chiêu Thức & Biến Hình',
+            sub: 'Kỹ năng 4 tộc & sách tuyệt kỹ',
+            key: 'T',
+            panel: 'skills',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2c.5 4.5-3 6.5-3 10.5a4.5 4.5 0 0 0 9 0c0-3-2-5-3-7.5-.5 2-2 3-3 1.5z"/></svg>`,
+          },
+          {
+            title: 'Xưởng Rèn & Vòng Quay',
+            sub: 'Cường hóa, gacha & mở Capsule',
+            key: 'K',
+            panel: 'economy',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+          },
+          {
+            title: 'Cây Đậu Thần',
+            sub: 'Thu hoạch & nâng cấp cấp cây',
+            key: 'U',
+            panel: 'senzu_tree',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22V12m0 0C12 7 7 4 3 5c0 4 3 8 9 7zm0 0c0-5 5-8 9-7 0 4-3 8-9 7z"/></svg>`,
+          },
+        ],
+      },
+      {
+        title: 'PHIÊU LƯU & TỰ ĐỘNG',
+        accent: 'cyan',
+        tiles: [
+          {
+            title: 'Bản Đồ 4 Hành Tinh',
+            sub: 'Dịch chuyển nhanh toàn vũ trụ',
+            key: 'M',
+            panel: 'worldmap',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>`,
+          },
+          {
+            title: 'Nhật Ký Nhiệm Vụ',
+            sub: 'Cốt truyện 12 chương & hợp đồng',
+            key: 'L',
+            panel: 'quests',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`,
+          },
+          {
+            title: 'Ra Đa Ngọc Rồng',
+            sub: 'Dò tìm 7 viên Ngọc Rồng',
+            key: 'X',
+            panel: 'radar',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="3" x2="12" y2="9"/></svg>`,
+          },
+          {
+            title: 'Cài Đặt Auto Farm',
+            sub: 'Cấu hình chiêu thức & nhặt đồ',
+            panel: 'auto_settings',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01M9 16h6"/></svg>`,
+          },
+        ],
+      },
+      {
+        title: 'HỆ THỐNG & CỘNG ĐỒNG',
+        accent: 'emerald',
+        tiles: [
+          {
+            title: 'Tùy Chọn & Đồ Họa',
+            sub: 'Âm thanh, FPS, hiển thị & cứu kẹt',
+            key: 'O',
+            panel: 'options',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+          },
+          {
+            title: 'Bảng Xếp Hạng Server',
+            sub: 'Top Sức mạnh toàn máy chủ',
+            action: 'lb',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9H4a2 2 0 0 1-2-2V5h4m12 4h2a2 2 0 0 0 2-2V5h-4M6 4h12v6a6 6 0 0 1-12 0V4zM12 16v4m-4 0h8"/></svg>`,
+          },
+          {
+            title: multiplayer.user ? `Tài Khoản: ${multiplayer.user.playerName}` : 'Đăng Nhập / Lưu Cloud',
+            sub: multiplayer.user ? 'Đồng bộ dữ liệu & đổi mật khẩu' : 'Lưu tiến trình lên máy chủ',
+            action: 'auth',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>`,
+          },
+          {
+            title: 'Võ Đài & Bang Hội',
+            sub: 'Đại hội võ thuật · Bang chiến',
+            action: 'soon',
+            svg: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+          },
+        ],
+      },
     ];
+
+    const headerSub = `
+      <span class="mn-head-loc">
+        <button type="button" class="mn-ch-pill" data-open-panel="channels" title="Bấm để chuyển kênh">${this.state.channel} ▾</button>
+        <span>${zoneLbl}</span>
+      </span>`;
+
     return `
-      <div class="panel-box">
-        ${this.headerHtml('MENU CHÍNH')}
-        <div class="panel-body menu-cats">
-          ${groups
-            .map(
-              (g) => `<div class="card">
-                <div style="font-weight:900;color:#fde047;font-size:12px">${g.title}</div>
-                <div class="menu-cat-items">
-                  ${g.items
-                    .map(([lbl, p]) => `<button class="btn-ghost" style="text-align:left" ${p ? `data-open-panel="${p}"` : 'data-close="1"'}>${lbl}</button>`)
-                    .join('')}
+      <div class="panel-box mn-modal-box">
+        ${this.headerHtml('MENU CHÍNH', headerSub)}
+        <div class="panel-body mn-modal-body">
+          <div class="mn-profile-bar">
+            <div class="mn-prof-left">
+              <div class="mn-prof-avatar">
+                <img src="${getPortrait(this.state.race)}" alt="${this.state.playerName}" />
+                <span class="mn-prof-tier">Bậc ${tierInfo.current.tier}</span>
+              </div>
+              <div class="mn-prof-info">
+                <div class="mn-prof-name-row">
+                  <strong>${this.state.playerName}</strong>
+                  <span class="mn-race-tag">${raceDisplayName(this.state.race)}</span>
+                  <span class="mn-tier-name">${tierInfo.current.name}</span>
                 </div>
-              </div>`
-            )
-            .join('')}
+                <div class="mn-prof-stats">
+                  <span>${uiIcon('power', 13)} Sức mạnh: <b>${fmt(this.state.power)}</b></span>
+                  <span class="mn-dot">·</span>
+                  <span>Lực chiến: <b style="color:#fde047">${fmt(this.state.scouterPower)}</b></span>
+                </div>
+              </div>
+            </div>
+            <div class="mn-prof-right">
+              <button class="mn-quick-btn ${this.state.autoFarm ? 'on' : ''}" data-open-panel="auto_settings">
+                <span class="mn-qdot"></span>
+                Auto: ${this.state.autoFarm ? 'BẬT' : 'TẮT'}
+              </button>
+              <button class="mn-quick-btn" data-open-panel="options">Tùy chọn [O]</button>
+            </div>
+          </div>
+
+          <div class="mn-sections">
+            ${sections
+              .map(
+                (sec) => `
+                <section class="mn-sec accent-${sec.accent}">
+                  <div class="mn-sec-title">${sec.title}</div>
+                  <div class="mn-tile-grid">
+                    ${sec.tiles
+                      .map((t) => {
+                        const isSoon = t.action === 'soon';
+                        const attr = t.panel
+                          ? `data-open-panel="${t.panel}"`
+                          : t.action === 'auth'
+                          ? 'data-mn-action="auth"'
+                          : t.action === 'lb'
+                          ? 'data-mn-action="lb"'
+                          : 'disabled';
+                        return `
+                          <button class="mn-tile ${isSoon ? 'soon' : ''}" ${attr}>
+                            <span class="mn-tile-ico">${t.svg}</span>
+                            <span class="mn-tile-copy">
+                              <b>${t.title}</b>
+                              <small>${t.sub}</small>
+                            </span>
+                            ${
+                              isSoon
+                                ? `<span class="mn-soon-tag">SẮP MỞ</span>`
+                                : t.key
+                                ? `<kbd class="mn-tile-key">${t.key}</kbd>`
+                                : `<span class="mn-tile-arrow" aria-hidden="true">›</span>`
+                            }
+                          </button>`;
+                      })
+                      .join('')}
+                  </div>
+                </section>`
+              )
+              .join('')}
+          </div>
+        </div>
+        <div class="mn-foot">
+          <span class="mn-foot-hint">Nhấn <kbd class="mn-tile-key">Esc</kbd> bất kỳ lúc nào để đóng menu</span>
+          <button class="mn-resume-btn" data-close="1">▶ TIẾP TỤC CHƠI</button>
         </div>
       </div>
     `;
@@ -2869,67 +3140,230 @@ export class HUDController {
 
   private buildOptionsPanel(): string {
     const s = this.state.settings;
-    const tabs: [OptionTab, string][] = [
-      ['game', 'Trò chơi'],
-      ['ui', 'Giao diện'],
-      ['overhead', 'Trên đầu'],
-      ['graphics', 'Đồ hoạ'],
-      ['audio', 'Âm thanh'],
-      ['keys', 'Phím bấm'],
+    const tabs: { id: OptionTab; label: string; desc: string; svg: string }[] = [
+      {
+        id: 'game',
+        label: 'Trò chơi',
+        desc: 'Hỗ trợ chiến đấu, nhắm mục tiêu & nhịp hội thoại',
+        svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>`,
+      },
+      {
+        id: 'ui',
+        label: 'Giao diện',
+        desc: 'Tỉ lệ cửa sổ, chỉ số hiệu năng & cứu kẹt khẩn cấp',
+        svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>`,
+      },
+      {
+        id: 'overhead',
+        label: 'Trên đầu',
+        desc: 'Tùy biến bảng tên & thanh máu hiển thị trên bản đồ',
+        svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+      },
+      {
+        id: 'graphics',
+        label: 'Đồ hoạ',
+        desc: 'Chất lượng hình ảnh, ánh sáng, rung camera & độ phóng',
+        svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+      },
+      {
+        id: 'audio',
+        label: 'Âm thanh',
+        desc: 'Cân bằng nhạc nền và hiệu ứng chiến đấu',
+        svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+      },
+      {
+        id: 'keys',
+        label: 'Phím bấm',
+        desc: 'Danh sách phím tắt điều khiển & mở nhanh tính năng',
+        svg: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M8 16h8"/></svg>`,
+      },
     ];
+
+    const toggleRow = (opt: string, title: string, desc: string, checked: boolean) => `
+      <label class="opt-row">
+        <span class="opt-row-info">
+          <span class="opt-row-title">${title}</span>
+          <span class="opt-row-desc">${desc}</span>
+        </span>
+        <span class="opt-switch">
+          <input type="checkbox" data-opt="${opt}" ${checked ? 'checked' : ''}/>
+          <span class="opt-switch-track"><span class="opt-switch-thumb"></span></span>
+        </span>
+      </label>
+    `;
+
+    const activeMeta = tabs.find((t) => t.id === this.state.optionTab) ?? tabs[0];
     let body = '';
+
     if (this.state.optionTab === 'game') {
       body = `
-        <label class="stat-row"><span>Tự nhắm chưởng vào mục tiêu</span><input type="checkbox" data-opt="autoAim" ${s.autoAim ? 'checked' : ''}/></label>
-        <label class="stat-row"><span>Tự chọn mục tiêu gần nhất</span><input type="checkbox" data-opt="autoTarget" ${s.autoTarget ? 'checked' : ''}/></label>
-        <label class="stat-row"><span>Hiệu ứng gõ chữ hội thoại</span><input type="checkbox" data-opt="typewriterDialogue" ${s.typewriterDialogue ? 'checked' : ''}/></label>
+        <div class="opt-group">
+          ${toggleRow('autoAim', 'Tự nhắm chưởng vào mục tiêu', 'Tự xoay hướng tung chiêu Ki về phía quái hoặc boss đang khóa.', s.autoAim)}
+          ${toggleRow('autoTarget', 'Tự chọn mục tiêu gần nhất', 'Tự động khóa quái ở gần khi nhấn đánh mà chưa chọn mục tiêu.', s.autoTarget)}
+          ${toggleRow('typewriterDialogue', 'Hiệu ứng gõ chữ hội thoại', 'Hiển thị lời thoại NPC chạy từng chữ mềm mại theo phong cách RPG.', s.typewriterDialogue)}
+        </div>
       `;
     } else if (this.state.optionTab === 'ui') {
       body = `
-        <label class="stat-row"><span>Cửa sổ cỡ lớn (+phóng nhẹ)</span><input type="checkbox" data-opt="largePanels" ${s.largePanels ? 'checked' : ''}/></label>
-        <label class="stat-row"><span>Hiện số khung hình / giây (FPS)</span><input type="checkbox" data-opt="showFps" ${s.showFps ? 'checked' : ''}/></label>
-        <div class="stat-row">
-          <span>Cứu kẹt khẩn cấp (hồi sinh không mất đồ)</span>
-          <button class="btn-danger" id="btn-unstuck">CỨU KẸT (TỰ SÁT)</button>
+        <div class="opt-group">
+          ${toggleRow('largePanels', 'Cửa sổ cỡ lớn (+phóng nhẹ)', 'Tăng kích cỡ chữ và khung bảng cho màn hình độ phân giải cao.', s.largePanels)}
+          ${toggleRow('showFps', 'Hiện số khung hình / giây (FPS)', 'Hiển thị bộ đếm FPS thời gian thực ở góc thanh HUD.', s.showFps)}
+        </div>
+        <div class="opt-danger-card">
+          <div class="opt-row-info">
+            <span class="opt-row-title" style="color:#fca5a5">Cứu kẹt khẩn cấp</span>
+            <span class="opt-row-desc">Đưa nhân vật về ngay trước Nhà Quy Lão Kame nếu bị kẹt địa hình (không mất đồ hay SM/TN).</span>
+          </div>
+          <button type="button" class="opt-danger-btn" id="btn-unstuck">CỨU KẸT</button>
+        </div>
+        <div class="opt-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px">
+          <div class="opt-row-info">
+            <span class="opt-row-title">Khôi phục cài đặt mặc định</span>
+            <span class="opt-row-desc">Đặt lại toàn bộ tùy chọn hiển thị, đồ hoạ và âm thanh về trạng thái ban đầu.</span>
+          </div>
+          <button type="button" class="opt-preset-btn" id="btn-reset-opts" style="min-width:124px;padding:8px 12px"><strong>Mặc định</strong></button>
         </div>
       `;
     } else if (this.state.optionTab === 'overhead') {
       body = `
-        <label class="stat-row"><span>Hiện tên quái vật</span><input type="checkbox" data-opt="overheadMobName" ${s.overheadMobName ? 'checked' : ''}/></label>
-        <label class="stat-row"><span>Hiện thanh máu quái vật</span><input type="checkbox" data-opt="overheadMobHp" ${s.overheadMobHp ? 'checked' : ''}/></label>
-        <label class="stat-row"><span>Hiện tên NPC</span><input type="checkbox" data-opt="overheadNpcName" ${s.overheadNpcName ? 'checked' : ''}/></label>
+        <div class="opt-group">
+          ${toggleRow('overheadMobName', 'Hiện tên quái vật', 'Hiển thị tên quái, Tinh Anh và Boss ngay phía trên đầu.', s.overheadMobName)}
+          ${toggleRow('overheadMobHp', 'Hiện thanh máu quái vật', 'Hiển thị thanh HP trực quan trên đầu quái khi chiến đấu.', s.overheadMobHp)}
+          ${toggleRow('overheadNpcName', 'Hiện tên NPC', 'Hiển thị nhãn vàng và vai trò phía trên các NPC trên đảo.', s.overheadNpcName)}
+        </div>
       `;
     } else if (this.state.optionTab === 'graphics') {
+      const presets: { k: 'high' | 'light' | 'ultralight'; label: string; sub: string }[] = [
+        { k: 'high', label: 'Đẹp (Cao)', sub: 'Đủ bóng đổ & hiệu ứng' },
+        { k: 'light', label: 'Nhẹ', sub: 'Cân bằng 60 FPS' },
+        { k: 'ultralight', label: 'Siêu nhẹ', sub: 'Tối ưu máy yếu' },
+      ];
       body = `
-        <div class="stat-row">
-          <span>Mức đồ hoạ 3D</span>
-          <div class="pill-row">
-            ${([['high', 'Đẹp'], ['light', 'Đồ hoạ nhẹ'], ['ultralight', 'Siêu nhẹ']] as const)
-              .map(([k, l]) => `<button class="btn-ghost ${s.graphicsPreset === k ? 'active' : ''}" data-gfx="${k}">${l}</button>`)
+        <div class="opt-card">
+          <div class="opt-row-info" style="margin-bottom:10px">
+            <span class="opt-row-title">Mức đồ hoạ tổng thể</span>
+            <span class="opt-row-desc">Điều chỉnh mật độ hạt Ki, bóng đổ và hiệu ứng môi trường.</span>
+          </div>
+          <div class="opt-preset-grid">
+            ${presets
+              .map(
+                (p) => `
+                <button type="button" class="opt-preset-btn ${s.graphicsPreset === p.k ? 'active' : ''}" data-gfx="${p.k}">
+                  <strong>${p.label}</strong>
+                  <span>${p.sub}</span>
+                </button>`
+              )
               .join('')}
           </div>
         </div>
-        <label class="stat-row"><span>Ánh sáng đuốc & hang rồng</span><input type="checkbox" data-opt="lighting" ${s.lighting ? 'checked' : ''}/></label>
-        <label class="stat-row"><span>Rung camera khi đánh chí mạng</span><input type="checkbox" data-opt="cameraEffects" ${s.cameraEffects ? 'checked' : ''}/></label>
-        <div class="stat-row"><span>Zoom thế giới (${s.worldZoom.toFixed(1)}x)</span><input type="range" min="0.7" max="1.6" step="0.1" value="${s.worldZoom}" id="rng-zoom"/></div>
+        <div class="opt-group">
+          ${toggleRow('lighting', 'Ánh sáng đuốc & hang rồng', 'Bật nguồn sáng ấm và quầng hào quang môi trường.', s.lighting)}
+          ${toggleRow('cameraEffects', 'Rung camera khi đánh chí mạng', 'Tạo cảm giác lực đánh mạnh khi tung đòn chí mạng hoặc chưởng lớn.', s.cameraEffects)}
+        </div>
+        <div class="opt-slider-card">
+          <div class="opt-slider-head">
+            <span class="opt-row-title">Thu phóng góc nhìn (Zoom)</span>
+            <span class="opt-val-pill" id="val-zoom">${s.worldZoom.toFixed(1)}x</span>
+          </div>
+          <input type="range" class="opt-range" min="0.7" max="1.6" step="0.1" value="${s.worldZoom}" id="rng-zoom"/>
+          <div class="opt-slider-scale"><span>0.7x (Rộng)</span><span>1.0x (Chuẩn)</span><span>1.6x (Gần)</span></div>
+        </div>
       `;
     } else if (this.state.optionTab === 'audio') {
       body = `
-        <div class="stat-row"><span>Âm lượng nhạc (${s.musicVol}%)</span><input type="range" min="0" max="100" value="${s.musicVol}" id="rng-music"/></div>
-        <div class="stat-row"><span>Âm lượng hiệu ứng (${s.sfxVol}%)</span><input type="range" min="0" max="100" value="${s.sfxVol}" id="rng-sfx"/></div>
+        <div class="opt-slider-card">
+          <div class="opt-slider-head">
+            <span class="opt-row-title">Âm lượng nhạc nền</span>
+            <span class="opt-val-pill" id="val-music">${s.musicVol}%</span>
+          </div>
+          <input type="range" class="opt-range" min="0" max="100" value="${s.musicVol}" id="rng-music"/>
+          <div class="opt-slider-scale"><span>Tắt</span><span>50%</span><span>100%</span></div>
+        </div>
+        <div class="opt-slider-card">
+          <div class="opt-slider-head">
+            <span class="opt-row-title">Âm lượng hiệu ứng chiến đấu (SFX)</span>
+            <span class="opt-val-pill" id="val-sfx">${s.sfxVol}%</span>
+          </div>
+          <input type="range" class="opt-range" min="0" max="100" value="${s.sfxVol}" id="rng-sfx"/>
+          <div class="opt-slider-scale"><span>Tắt</span><span>50%</span><span>100%</span></div>
+        </div>
       `;
     } else {
-      body = Object.entries(s.keybinds)
-        .map(([k, v]) => `<div class="stat-row"><span>${k.toUpperCase()}</span><strong style="color:#fde047">${v}</strong></div>`)
-        .join('');
-    }
-    return `
-      <div class="panel-box" style="width:min(680px,95vw)">
-        ${this.headerHtml('TUỲ CHỌN (O)')}
-        <div class="tab-bar">
-          ${tabs.map(([id, l]) => `<button class="tab-btn ${this.state.optionTab === id ? 'active' : ''}" data-otab="${id}">${l}</button>`).join('')}
+      const keyLabels: Record<string, string> = {
+        attack: 'Đánh thường (+ Chuột trái)',
+        guard: 'Phòng thủ Ki (giữ)',
+        charge: 'Gồng Ki (giữ)',
+        dash: 'Lướt nhanh',
+        fly: 'Bay / Hạ cánh',
+        nimbus: 'Gọi Cân Đẩu Vân',
+        interact: 'Tương tác NPC / Hái đậu / Câu cá',
+        inventory: 'Hành trang & Trang bị',
+        skills: 'Bảng Kỹ Năng',
+        mentor: 'Truyền Thụ Võ Đạo',
+        quests: 'Sổ Nhiệm Vụ',
+        map: 'Bản Đồ Thế Giới',
+        radar: 'Rada Ngọc Rồng',
+        economy: 'Rèn / Vòng quay / Capsule',
+        senzu: 'Cây Đậu Thần',
+        options: 'Tùy Chọn Hệ Thống',
+      };
+      body = `
+        <div class="opt-keys-grid">
+          ${Object.keys(DEFAULT_KEYBINDS)
+            .map((k) => {
+              const listening = this.rebindingKey === k;
+              const code = s.keybinds[k] ?? DEFAULT_KEYBINDS[k];
+              return `
+              <div class="opt-key-row">
+                <span class="opt-key-lbl">${keyLabels[k] ?? k.toUpperCase()}</span>
+                <button type="button" class="opt-kbd-btn ${listening ? 'listening' : ''}" data-rebind="${k}" title="Bấm để đổi phím">
+                  ${listening ? 'Nhấn phím...' : formatKeyCode(code)}
+                </button>
+              </div>`;
+            })
+            .join('')}
         </div>
-        <div class="panel-body">${body}</div>
+        <div class="opt-keys-foot">
+          <span class="opt-keys-hint">Bấm vào phím để đổi (tự hoán đổi nếu trùng · <b>Esc</b> để hủy). Cố định: <b>WASD</b> di chuyển · <b>1–9, 0</b> chiêu thức · <b>Enter</b> chat.</span>
+          <button type="button" class="opt-preset-btn" id="btn-reset-keys" style="padding:6px 12px;white-space:nowrap"><strong>Phím mặc định</strong></button>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="panel-box opt-shell">
+        <div class="opt-header">
+          <div class="opt-header-left">
+            <div class="opt-header-ico">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </div>
+            <div>
+              <div class="opt-header-title">TUỲ CHỌN HỆ THỐNG <span class="opt-hk">O</span></div>
+              <div class="opt-header-sub">Tinh chỉnh trải nghiệm chiến đấu, hiển thị & âm thanh</div>
+            </div>
+          </div>
+          <button type="button" class="panel-close-btn" data-close="1" aria-label="Đóng">✕</button>
+        </div>
+        <div class="opt-layout">
+          <nav class="opt-nav" aria-label="Danh mục tùy chọn">
+            ${tabs
+              .map(
+                (t) => `
+                <button type="button" class="opt-nav-btn ${this.state.optionTab === t.id ? 'active' : ''}" data-otab="${t.id}">
+                  <span class="opt-nav-ico">${t.svg}</span>
+                  <span>${t.label}</span>
+                </button>`
+              )
+              .join('')}
+          </nav>
+          <div class="opt-stage">
+            <div class="opt-stage-head">
+              <h3>${activeMeta.label}</h3>
+              <p>${activeMeta.desc}</p>
+            </div>
+            <div class="opt-stage-body">${body}</div>
+          </div>
+        </div>
       </div>
     `;
   }
@@ -2938,410 +3372,453 @@ export class HUDController {
     const oreCount = this.state.bag.find((b) => b.id === 'copper_ore')?.count ?? 0;
     const woodCount = this.state.bag.find((b) => b.id === 'forest_wood')?.count ?? 0;
     const capCount = this.state.bag.find((b) => b.id === 'capsule')?.count ?? 0;
-    const fishIds = ['fish_paozu', 'fish_gold', 'fish_dragon', 'spirit_mushroom'];
-    const sellCount = this.state.bag.filter((b) => fishIds.includes(b.id)).reduce((a, b) => a + b.count, 0);
-
-    const tabs: ['forge' | 'wheel' | 'capsule', string][] = [
-      ['forge', '⚒️ RÈN CƯỜNG HÓA'],
-      ['wheel', '🎡 VÒNG QUAY MAY MẮN'],
-      ['capsule', `💊 CAPSULE (${capCount}) & CHỢ CÁ`],
+    const fishPrices: Array<{ id: string; label: string; iconKey: string; price: number }> = [
+      { id: 'fish_paozu', label: 'Cá Paozu', iconKey: 'fish_paozu', price: 250 },
+      { id: 'fish_gold', label: 'Cá Vàng', iconKey: 'fish_gold', price: 650 },
+      { id: 'fish_dragon', label: 'Cá Rồng', iconKey: 'fish_dragon', price: 1800 },
+      { id: 'spirit_mushroom', label: 'Nấm Linh Chi', iconKey: 'mushroom', price: 450 },
     ];
-    const tabBar = `<div class="tab-bar">${tabs
-      .map(([id, lbl]) => `<button class="tab-btn ${this.economyTab === id ? 'active' : ''}" data-etab="${id}">${lbl}</button>`)
+    let sellCount = 0;
+    let sellTotalZeni = 0;
+    const fishRows = fishPrices.map((f) => {
+      const cnt = this.state.bag.find((b) => b.id === f.id)?.count ?? 0;
+      sellCount += cnt;
+      sellTotalZeni += cnt * f.price;
+      return { ...f, count: cnt };
+    });
+
+    const equippedSlots = EQUIP_HEX_SLOTS.filter((s) => this.state.equipped?.[s]);
+    const forgeSvg = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-8.5 8.5c-.83.83-2.17.83-3 0 0 0 0 0 0 0a2.12 2.12 0 0 1 0-3L12 9"/><path d="M17.64 15 22 10.64"/><path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"/></svg>`;
+    const wheelSvg = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.5M12 14.5V21M3 12h6.5M14.5 12H21M5.6 5.6l4.6 4.6M13.8 13.8l4.6 4.6M18.4 5.6l-4.6 4.6M10.2 13.8l-4.6 4.6"/></svg>`;
+    const capSvg = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></svg>`;
+    const crownSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2 2-9 5 4 2-6 2 6 5-4 2 9H3z"/></svg>`;
+
+    const tabs: Array<{ id: 'forge' | 'wheel' | 'capsule'; label: string; icon: string; badge?: string }> = [
+      { id: 'forge', label: 'Rèn Cường Hóa', icon: forgeSvg, badge: `${equippedSlots.length}` },
+      { id: 'wheel', label: 'Vòng Quay May Mắn', icon: wheelSvg },
+      { id: 'capsule', label: 'Capsule & Chợ Cá', icon: capSvg, badge: capCount + sellCount > 0 ? `${capCount + sellCount}` : undefined },
+    ];
+    const tabBar = `<div class="eco-tabs" role="tablist" aria-label="Chức năng Xưởng Rèn">${tabs
+      .map(
+        (t) => `<button type="button" role="tab" aria-selected="${this.economyTab === t.id}" class="eco-tab ${this.economyTab === t.id ? 'active' : ''}" data-etab="${t.id}">
+          ${t.icon}
+          <span>${t.label}</span>
+          ${t.badge ? `<span class="eco-tab-badge">${t.badge}</span>` : ''}
+        </button>`
+      )
       .join('')}</div>`;
+
+    const msgTone = this.economyMsg.startsWith('❌') || this.economyMsg.startsWith('💨')
+      ? 'err'
+      : this.economyMsg.includes('JACKPOT') || this.economyMsg.includes('CAPSULE VÀNG')
+        ? 'jackpot'
+        : 'ok';
+    const cleanMsg = this.economyMsg.replace(/^[❌✅💨🎉💎🫘💊🪨⚡🧪👑✨🌟🟡]\s*/u, '');
+    const bannerHtml = this.economyMsg
+      ? `<div class="eco-banner ${msgTone}" role="status">
+          <span class="eco-banner-dot" aria-hidden="true"></span>
+          <span>${cleanMsg}</span>
+        </div>`
+      : '';
 
     let body = '';
     if (this.economyTab === 'forge') {
+      const cardsHtml = equippedSlots
+        .map((slot) => {
+          const eq = this.state.equipped[slot]!;
+          const lv = eq.enhance ?? 0;
+          const isMax = lv >= 10;
+          const zeniCost = 5000 + lv * 4500;
+          const oreCost = 1 + Math.floor(lv / 2);
+          const rate = Math.max(55, 100 - lv * 5);
+          const nextGain = Math.max(120, Math.round(eq.powerBonus * 0.18));
+          const hasZeni = this.state.zeni >= zeniCost;
+          const hasOre = oreCount >= oreCost;
+          const canForge = !isMax && hasZeni && hasOre;
+          const ico = gearIconHtml(getGearIconId(eq.gearId || '') ?? eq.gearId ?? null, eq.icon, 28);
+          const rateTone = rate >= 80 ? 'high' : rate >= 65 ? 'mid' : 'low';
+          return `<article class="eco-forge-card rarity-${eq.rarity} ${isMax ? 'is-max' : ''}">
+            <div class="eco-fc-head">
+              <div class="eco-fc-ico">${ico}</div>
+              <div class="eco-fc-meta">
+                <div class="eco-fc-name">${eq.name}</div>
+                <div class="eco-fc-slot">${eq.slotLabel || EQUIP_SLOT_META[slot].label}</div>
+              </div>
+              <span class="eco-fc-lv ${isMax ? 'max' : ''}">+${lv}</span>
+            </div>
+            <div class="eco-fc-stats">
+              <div class="eco-fc-stat">
+                <span>Lực chiến</span>
+                <b>+${fmt(eq.powerBonus)}${isMax ? '' : ` <small>→ +${fmt(eq.powerBonus + nextGain)}</small>`}</b>
+              </div>
+              <div class="eco-fc-rate-row">
+                <span>Tỉ lệ thành công</span>
+                <b class="${rateTone}">${isMax ? 'MAX' : `${rate}%`}</b>
+              </div>
+              <div class="eco-rate-bar"><div class="eco-rate-fill ${rateTone}" style="width:${isMax ? 100 : rate}%"></div></div>
+            </div>
+            ${
+              isMax
+                ? `<div class="eco-fc-costs done">Trang bị đã đạt cường hóa tối đa</div>`
+                : `<div class="eco-fc-costs">
+                    <span class="eco-cost-chip ${hasZeni ? 'ok' : 'short'}">${uiIcon('zeni', 13)} ${fmt(zeniCost)}</span>
+                    <span class="eco-cost-chip ${hasOre ? 'ok' : 'short'}">${uiIcon('copper_ore', 13)} ${oreCost} Quặng</span>
+                  </div>`
+            }
+            <button type="button" class="eco-btn-primary ${canForge ? 'ready' : ''}" data-forge-slot="${slot}" ${isMax ? 'disabled' : ''}>
+              ${isMax ? 'ĐÃ TỐI ĐA (+10)' : `${forgeSvg}<span>Rèn lên +${lv + 1}</span>`}
+            </button>
+          </article>`;
+        })
+        .join('');
+
       body = `
-        <div class="card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <div>
-            <b style="color:#fde047">LÒ RÈN CƯỜNG HÓA TRANG BỊ</b>
-            <div style="font-size:11.5px;color:#94a3b8">Dùng <b>Zeni + Quặng Đồng</b> (đào quanh Hang Rồng hoặc rớt từ quái) để nâng cấp +1 → +10.</div>
+        <div class="eco-forge-bar">
+          <div class="eco-forge-bar-copy">
+            <strong>Lò Rèn Cường Hóa Trang Bị</strong>
+            <small>Nâng cấp +1 → +10 bằng Zeni &amp; Quặng Đồng. Thất bại giữ nguyên cấp, không vỡ trang bị.</small>
           </div>
-          <div style="font-size:12px;font-weight:800;color:#cbd5e1;display:flex;align-items:center;gap:10px">
-            <span style="display:inline-flex;align-items:center;gap:4px">${uiIcon('copper_ore', 16)} Quặng Đồng: <span style="color:#fde047">${oreCount}</span></span>
-            <span style="display:inline-flex;align-items:center;gap:4px">${uiIcon('wood', 16)} Gỗ: <span style="color:#fcd34d">${woodCount}</span></span>
+          <div class="eco-mat-pills">
+            <span class="eco-mat-pill">${uiIcon('copper_ore', 16)}<span>Quặng Đồng</span><b>${fmt(oreCount)}</b></span>
+            <span class="eco-mat-pill">${uiIcon('wood', 16)}<span>Gỗ Rừng</span><b>${fmt(woodCount)}</b></span>
           </div>
         </div>
-        ${this.economyMsg ? `<div class="econ-banner">${this.economyMsg}</div>` : ''}
-        <div class="gear-grid">
-          ${EQUIP_HEX_SLOTS.filter((s) => this.state.equipped?.[s])
-            .map((slot) => {
-              const eq = this.state.equipped[slot]!;
-              const lv = eq.enhance ?? 0;
-              const zeniCost = 5000 + lv * 4500;
-              const oreCost = 1 + Math.floor(lv / 2);
-              const rate = Math.max(55, 100 - lv * 5);
-              const ico = gearIconHtml(getGearIconId(eq.gearId || '') ?? eq.gearId ?? null, eq.icon, 22);
-              return `<div class="card rarity-${eq.rarity}" style="padding:9px;display:flex;flex-direction:column;gap:4px">
-                <div style="display:flex;justify-content:space-between;align-items:center">
-                  <strong style="font-size:12px;display:inline-flex;align-items:center;gap:5px">${ico} ${eq.name}</strong>
-                  <span style="color:#fde047;font-weight:900;font-size:11px">+${lv}</span>
-                </div>
-                <div style="font-size:10.5px;color:#94a3b8">${eq.slotLabel || EQUIP_SLOT_META[slot].label} · +${fmt(eq.powerBonus)} LC · Tỉ lệ: <b>${rate}%</b></div>
-                <div style="font-size:10px;color:#cbd5e1;display:flex;align-items:center;gap:4px">Phí: ${fmt(zeniCost)} ${uiIcon('zeni', 13)} + ${oreCost} ${uiIcon('copper_ore', 13)}</div>
-                <button class="btn-gold" style="margin-top:4px;font-size:11px;padding:4px 8px" data-forge-slot="${slot}" ${lv >= 10 ? 'disabled' : ''}>${lv >= 10 ? 'TỐI ĐA (+10)' : '⚒️ Rèn +1'}</button>
-              </div>`;
-            })
-            .join('') || `<div style="grid-column:1/-1;font-size:12px;color:#94a3b8;padding:10px">Chưa mặc trang bị nào để rèn cường hóa.</div>`}
+        ${bannerHtml}
+        <div class="eco-forge-grid">
+          ${cardsHtml || `<div class="eco-empty">Chưa mặc trang bị nào để rèn cường hóa. Hãy mở Túi Đồ (B) để trang bị trước.</div>`}
         </div>
       `;
     } else if (this.economyTab === 'wheel') {
-      const prizes = [
-        '🟡 +25K Zeni',
-        '💎 +20 KC',
-        '🫘 3 Đậu Thần',
-        '💊 2 Capsule',
-        '🪨 4 Quặng',
-        '⚡ +15K SM',
-        '🧪 5 Thuốc HP',
-        '👑 JACKPOT',
+      const prizes: Array<{ short: string; full: string; icon: string; jackpot?: boolean }> = [
+        { short: '+25K Z', full: '+25.000 Zeni', icon: uiIcon('zeni', 15) },
+        { short: '+20 KC', full: '+20 Kim Cương', icon: uiIcon('diamond', 15) },
+        { short: '3 Đậu', full: '3 Đậu Thần', icon: uiIcon('senzu', 15) },
+        { short: '2 Cap', full: '2 Viên Capsule', icon: uiIcon('capsule', 15) },
+        { short: '4 Quặng', full: '4 Quặng Đồng', icon: uiIcon('copper_ore', 15) },
+        { short: '+15K SM', full: '+15.000 Sức Mạnh', icon: uiIcon('power', 15) },
+        { short: '5 HP', full: '5 Thuốc HP', icon: uiIcon('hp_pot', 15) },
+        { short: 'JACKPOT', full: '80K Z + 1 Cap', icon: crownSvg, jackpot: true },
       ];
+      const canSpin = !this.wheelSpinning && this.state.zeni >= 5000;
+      const rimDots = Array.from({ length: 16 }, (_, i) => `<span class="eco-wheel-dot" style="--dot-deg:${i * 22.5}deg"></span>`).join('');
       body = `
-        <div class="wheel-stage">
-          <div class="wheel-wrap">
-            <div class="wheel-pointer">▼</div>
-            <div class="wheel-disc" id="fortune-wheel-disc" style="transform:rotate(${this.wheelAngle}deg)">
+        <div class="eco-wheel-stage">
+          <div class="eco-wheel-arena">
+            <div class="eco-wheel-wrap">
+              <div class="eco-wheel-pointer" aria-hidden="true">
+                <svg viewBox="0 0 28 32" width="28" height="32"><polygon points="14,30 2,4 26,4" fill="#fde047" stroke="#78350f" stroke-width="2.2" stroke-linejoin="round"/></svg>
+              </div>
+              <div class="eco-wheel-rim" aria-hidden="true">${rimDots}</div>
+              <div class="wheel-disc eco-wheel-disc" id="fortune-wheel-disc" style="transform:rotate(${this.wheelAngle}deg)">
+                ${prizes
+                  .map(
+                    (p, i) => `<div class="eco-wheel-lbl ${p.jackpot ? 'jackpot' : ''}" style="transform:rotate(${i * 45 + 22.5}deg) translateY(-92px)">
+                      <span class="eco-wl-ico">${p.icon}</span>
+                      <span>${p.short}</span>
+                    </div>`
+                  )
+                  .join('')}
+              </div>
+              <div class="eco-wheel-hub" aria-hidden="true"><span>KAME</span></div>
+            </div>
+          </div>
+          <div class="eco-wheel-side">
+            <div class="eco-ws-head">
+              <div>
+                <div class="eco-ws-kicker">SỰ KIỆN ĐẢO KAME</div>
+                <div class="eco-ws-title">Vòng Quay May Mắn</div>
+              </div>
+              <span class="eco-ws-cost">${uiIcon('zeni', 14)} 5.000 Z / lượt</span>
+            </div>
+            <div class="eco-ws-desc">100% trúng quà ở mỗi lượt quay — cơ hội nhận <b>Jackpot 80.000 Zeni + 1 Viên Nang Capsule</b>.</div>
+            ${bannerHtml}
+            <div class="eco-prize-grid">
               ${prizes
                 .map(
-                  (lbl, i) => `<div class="wheel-lbl" style="transform:rotate(${i * 45 + 22.5}deg) translateY(-76px)">${lbl}</div>`
+                  (p) => `<div class="eco-prize-chip ${p.jackpot ? 'jackpot' : ''}">
+                    <span class="eco-pc-ico">${p.icon}</span>
+                    <span>${p.full}</span>
+                  </div>`
                 )
                 .join('')}
             </div>
-          </div>
-          <div class="card" style="max-width:340px;display:flex;flex-direction:column;gap:8px;align-items:flex-start">
-            <div style="font-weight:900;color:#fde047;font-size:14px">VÒNG QUAY MAY MẮN ĐẢO KAME</div>
-            <div style="font-size:12px;color:#cbd5e1">Phí quay: <b style="color:#fde047">5.000 Zeni / lượt</b> · 100% trúng quà (Viên Nang Capsule, Đậu Thần, Kim Cương, Jackpot 80.000 Zeni!).</div>
-            ${this.economyMsg ? `<div class="econ-banner" style="width:100%">${this.economyMsg}</div>` : ''}
-            <button class="btn-gold" id="btn-spin-wheel" style="width:100%;padding:8px 14px;font-size:13px" ${this.wheelSpinning ? 'disabled' : ''}>${this.wheelSpinning ? 'Đang quay...' : '🎡 QUAY NGAY (5.000 Z)'}</button>
+            <button type="button" class="eco-btn-primary lg ${canSpin ? 'ready' : ''}" id="btn-spin-wheel" ${this.wheelSpinning ? 'disabled' : ''}>
+              ${wheelSvg}
+              <span>${this.wheelSpinning ? 'Đang quay thưởng...' : 'Quay Ngay · 5.000 Zeni'}</span>
+            </button>
           </div>
         </div>
       `;
     } else {
+      const canBuyCap = this.state.zeni >= 8000;
       body = `
-        ${this.economyMsg ? `<div class="econ-banner">${this.economyMsg}</div>` : ''}
-        <div class="grid-2">
-          <div class="card" style="display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:18px">
-            ${uiIcon('capsule', 52)}
-            <div style="font-weight:900;color:#fde047;font-size:15px">VIÊN NANG CAPSULE HOI-POI</div>
-            <div style="font-size:12px;color:#94a3b8">Đang có: <b style="color:#38bdf8;font-size:14px">${capCount}</b> viên (nhặt từ Quái/Boss hoặc Vòng Quay)</div>
-            <div style="display:flex;gap:8px;margin-top:6px">
-              <button class="btn-gold" id="btn-open-capsule" ${capCount <= 0 ? 'disabled' : ''}>✨ MỞ 1 CAPSULE</button>
-              <button class="btn-ghost" id="btn-buy-capsule">Mua 1 viên (8.000 Z)</button>
+        ${bannerHtml}
+        <div class="eco-cap-grid">
+          <section class="eco-cap-card">
+            <div class="eco-cap-top">
+              <span class="eco-ws-kicker">CAPSULE CORP · HOI-POI</span>
+              <span class="eco-cap-own">Đang có <b>${fmt(capCount)}</b> viên</span>
             </div>
-          </div>
-          <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:16px">
-            <div style="font-weight:900;color:#fde047;display:flex;align-items:center;gap:6px">${uiIcon('fish_gold', 18)} CHỢ THU MUA CÁ & NẤM ĐẢO KAME</div>
-            <div style="font-size:12px;color:#cbd5e1">Câu cá ngoài bờ biển Đảo Kame (phím <b>G</b>) và hái Nấm Linh Chi để đổi Zeni rèn đồ & quay thưởng!</div>
-            <div style="font-size:12px;color:#94a3b8;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-              <span>${uiIcon('fish_paozu', 15)} Cá Paozu: <b>250 Z</b></span>
-              <span>${uiIcon('fish_gold', 15)} Cá Vàng: <b>650 Z</b></span>
-              <span>${uiIcon('fish_dragon', 15)} Cá Rồng: <b>1.800 Z</b></span>
-              <span>${uiIcon('mushroom', 15)} Nấm Linh Chi: <b>450 Z</b></span>
+            <div class="eco-cap-hero">
+              <div class="eco-cap-orb">
+                <img src="/assets/ui/drops/capsule.png" alt="Viên Nang Capsule" />
+              </div>
+              <div class="eco-cap-title">Viên Nang Capsule Hoi-Poi</div>
+              <div class="eco-cap-sub">Nhặt từ Quái / Boss, Vòng Quay hoặc mua trực tiếp để mở quà ngẫu nhiên.</div>
             </div>
-            <div style="margin-top:auto;display:flex;justify-content:space-between;align-items:center">
-              <span style="font-size:12px">Đang giữ: <b style="color:#4ade80">${sellCount}</b> vật phẩm bán được</span>
-              <button class="btn-gold" id="btn-sell-fish" ${sellCount <= 0 ? 'disabled' : ''}>${uiIcon('zeni', 14)} Bán tất cả</button>
+            <div class="eco-cap-pool">
+              <div class="eco-pool-chip">${uiIcon('diamond', 14)} +35 Kim Cương</div>
+              <div class="eco-pool-chip">${uiIcon('copper_ore', 14)} +6 Quặng Đồng</div>
+              <div class="eco-pool-chip">${uiIcon('senzu', 14)} +3 Đậu Thần</div>
+              <div class="eco-pool-chip gold">${uiIcon('zeni', 14)} Vàng: +35K Z &amp; +500 LC</div>
             </div>
-          </div>
+            <div class="eco-cap-actions">
+              <button type="button" class="eco-btn-primary lg ${capCount > 0 ? 'ready' : ''}" id="btn-open-capsule" ${capCount <= 0 ? 'disabled' : ''}>
+                ${capSvg}
+                <span>Mở 1 Capsule</span>
+              </button>
+              <button type="button" class="eco-btn-ghost ${canBuyCap ? 'can' : ''}" id="btn-buy-capsule">
+                <span>Mua 1 viên</span>
+                <small>${uiIcon('zeni', 13)} 8.000 Z</small>
+              </button>
+            </div>
+          </section>
+
+          <section class="eco-market-card">
+            <div class="eco-cap-top">
+              <span class="eco-ws-kicker">THƯƠNG NHÂN BỜ BIỂN</span>
+              <span class="eco-market-cnt">Có thể bán: <b>${fmt(sellCount)}</b></span>
+            </div>
+            <div class="eco-market-title">
+              ${uiIcon('fish_gold', 22)}
+              <div>
+                <strong>Chợ Thu Mua Cá &amp; Nấm Đảo Kame</strong>
+                <small>Câu cá ngoài bờ biển (phím <kbd>G</kbd>) và hái Nấm Linh Chi để đổi lấy Zeni.</small>
+              </div>
+            </div>
+            <div class="eco-fish-list">
+              ${fishRows
+                .map(
+                  (f) => `<div class="eco-fish-row ${f.count > 0 ? 'has' : ''}">
+                    <div class="eco-fish-left">
+                      ${uiIcon(f.iconKey, 20)}
+                      <span class="eco-fish-name">${f.label}</span>
+                    </div>
+                    <span class="eco-fish-price">${fmt(f.price)} Z / cái</span>
+                    <span class="eco-fish-qty">×${f.count}</span>
+                  </div>`
+                )
+                .join('')}
+            </div>
+            <div class="eco-market-foot">
+              <div class="eco-market-sum">
+                <span>Tổng thu về</span>
+                <b>${uiIcon('zeni', 15)} +${fmt(sellTotalZeni)} Zeni</b>
+              </div>
+              <button type="button" class="eco-btn-primary ${sellCount > 0 ? 'ready' : ''}" id="btn-sell-fish" ${sellCount <= 0 ? 'disabled' : ''}>
+                ${uiIcon('zeni', 14)}
+                <span>Bán Tất Cả</span>
+              </button>
+            </div>
+          </section>
         </div>
       `;
     }
 
-    return `<div class="panel-box ${this.state.settings.largePanels ? 'large' : ''}">
-      ${this.headerHtml('XƯỞNG RÈN · VÒNG QUAY · CAPSULE')}
+    return `<div class="panel-box eco-modal-box" role="dialog" aria-label="Xưởng Rèn, Vòng Quay và Capsule">
+      <div class="eco-head">
+        <div class="eco-head-left">
+          <div class="eco-head-ico" aria-hidden="true">${forgeSvg}</div>
+          <div>
+            <div class="eco-title">XƯỞNG RÈN · VÒNG QUAY · CAPSULE</div>
+            <div class="eco-sub">Cường hóa trang bị, thử vận may Đảo Kame &amp; giao dịch Viên Nang Hoi-Poi</div>
+          </div>
+        </div>
+        <div class="eco-head-right">
+          <div class="eco-wallet">
+            <span class="eco-w-chip gold">${uiIcon('zeni', 14)}<b>${fmtCompact(this.state.zeni)}</b></span>
+            <span class="eco-w-chip cyan">${uiIcon('diamond', 14)}<b>${fmt(this.state.diamonds)}</b></span>
+            <span class="eco-w-chip">${uiIcon('copper_ore', 14)}<b>${fmt(oreCount)}</b></span>
+          </div>
+          <button type="button" class="mt-close-btn" data-close="1" aria-label="Đóng bảng Xưởng Rèn">
+            <kbd>Esc</kbd>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
       ${tabBar}
-      <div class="panel-body">${body}</div>
+      <div class="eco-body">${body}</div>
     </div>`;
   }
 
   private buildSenzuTreePanel(): string {
     const info = this.world.getSenzuTreeInfo();
     const senzuInBag = this.state.bag.find((b) => b.id === 'senzu')?.count ?? 0;
-    return `<div class="panel-box" style="max-width:620px">
-      ${this.headerHtml(`CÂY ĐẬU THẦN · CẤP ${info.level}/${info.maxLevel}`, `<div style="font-size:11.5px;color:#86efac">Trồng tại sân Nhà Quy Lão · Phím tắt mở nhanh: U</div>`)}
-      <div class="panel-body">
-        ${this.economyMsg ? `<div class="econ-banner">${this.economyMsg}</div>` : ''}
-        <div class="grid-2" style="grid-template-columns:210px 1fr">
-          <div class="card" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center">
-            ${uiIcon('senzu', 56)}
-            <div style="font-weight:900;color:#4ade80;font-size:15px">Cây Đậu Cấp ${info.level}</div>
-            <div style="font-size:13px;font-weight:800;color:#fde047;display:flex;align-items:center;gap:5px">${uiIcon('senzu', 16)} ${info.beans} / ${info.maxBeans} hạt chín</div>
-            <div style="font-size:11px;color:#94a3b8">${info.remSec > 0 ? `Kết thêm 1 hạt sau ${info.remSec}s` : 'Đã đầy hạt chín trên cành!'}</div>
+    const stage =
+      info.beans === 0 ? 0 : info.beans >= Math.ceil(info.maxBeans * 0.75) || info.level >= 3 ? 2 : 1;
+    const fillPct = Math.min(100, Math.round((info.beans / Math.max(1, info.maxBeans)) * 100));
+    const isMax = info.level >= info.maxLevel;
+    const canAffordWater = this.state.zeni >= 1500 && info.waterCd <= 0 && info.beans < info.maxBeans;
+    const canAffordUpgrade = !isMax && this.state.zeni >= info.upgradeCost;
+
+    const dropSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`;
+    const upSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/><path d="m18 9-6-6-6 6"/></svg>`;
+    const leafSvg = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22V12m0 0C12 7 7 4 3 5c0 4 3 8 9 7zm0 0c0-5 5-8 9-7 0 4-3 8-9 7z"/></svg>`;
+
+    const levelDots = Array.from({ length: info.maxLevel }, (_, i) => {
+      const lv = i + 1;
+      const cls = lv <= info.level ? 'on' : '';
+      return `<span class="sz-lv-dot ${cls}" title="Cấp ${lv}"></span>`;
+    }).join('');
+
+    return `
+      <div class="panel-box sz-shell">
+        <div class="sz-header">
+          <div class="sz-header-left">
+            <div class="sz-header-ico">${leafSvg}</div>
+            <div>
+              <div class="sz-header-title">
+                CÂY ĐẬU THẦN
+                <span class="sz-lv-pill">CẤP ${info.level}/${info.maxLevel}</span>
+                <span class="opt-hk">U</span>
+              </div>
+              <div class="sz-header-sub">Trồng tại sân Nhà Quy Lão · Đậu Thần hồi đầy 100% HP &amp; KI</div>
+            </div>
           </div>
-          <div class="card" style="display:flex;flex-direction:column;gap:8px">
-            <div class="stat-row"><span>Đậu Thần trong túi (Phím 0)</span><strong style="color:#4ade80">${senzuInBag} hạt</strong></div>
-            <div class="stat-row"><span>Tốc độ mọc hạt</span><strong>${info.growSec}s / hạt</strong></div>
-            <div class="stat-row"><span>Sức chứa tối đa</span><strong>${info.maxBeans} hạt</strong></div>
-            <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
-              <button class="btn-gold" id="btn-senzu-harvest" ${info.beans <= 0 ? 'disabled' : ''}>🫘 Hái ngay ${info.beans} Đậu Thần</button>
-              <button class="btn-ghost" id="btn-senzu-water" ${info.waterCd > 0 ? 'disabled' : ''}>💧 Tưới Nước Thần (+2 hạt ngay · 1.500 Z)${info.waterCd > 0 ? ` [${info.waterCd}s]` : ''}</button>
-              <button class="btn-gold" id="btn-senzu-upgrade" ${info.level >= info.maxLevel ? 'disabled' : ''} style="background:linear-gradient(90deg,#16a34a,#22c55e)">${info.level >= info.maxLevel ? '🌟 ĐÃ ĐẠT CẤP TỐI ĐA' : `⬆️ Nâng cấp lên Cấp ${info.level + 1} (${fmt(info.upgradeCost)} Z)`}</button>
+          <div class="sz-header-right">
+            <span class="sz-zeni-pill">${uiIcon('zeni', 14)} ${fmt(this.state.zeni)}</span>
+            <button type="button" class="panel-close-btn" data-close="1" aria-label="Đóng">✕</button>
+          </div>
+        </div>
+
+        <div class="sz-body">
+          ${this.economyMsg ? `<div class="sz-banner">${this.economyMsg}</div>` : ''}
+          <div class="sz-grid">
+            <div class="sz-sanctuary">
+              <div class="sz-tree-stage">
+                <div class="sz-tree-glow"></div>
+                <img class="sz-tree-img" src="/assets/map/economy/senzu_tree_${stage}.png" alt="Cây Đậu Thần Cấp ${info.level}"/>
+              </div>
+              <div class="sz-lv-track">${levelDots}</div>
+              <div class="sz-bean-readout">
+                ${uiIcon('senzu', 18)}
+                <strong>${info.beans} / ${info.maxBeans}</strong>
+                <span>hạt chín</span>
+              </div>
+              <div class="sz-bar">
+                <div class="sz-bar-fill ${info.beans >= info.maxBeans ? 'full' : ''}" style="width:${fillPct}%"></div>
+              </div>
+              <div class="sz-timer ${info.remSec === 0 ? 'ready' : ''}">
+                ${info.remSec > 0 ? `Kết thêm 1 hạt sau <b>${info.remSec}s</b>` : 'Đã đầy hạt chín trên cành'}
+              </div>
+            </div>
+
+            <div class="sz-controls">
+              <div class="sz-metrics">
+                <div class="sz-metric">
+                  <span class="sz-metric-lbl">Trong túi</span>
+                  <strong class="sz-metric-val green">${senzuInBag} hạt</strong>
+                </div>
+                <div class="sz-metric">
+                  <span class="sz-metric-lbl">Tốc độ mọc</span>
+                  <strong class="sz-metric-val cyan">${info.growSec}s / hạt</strong>
+                </div>
+                <div class="sz-metric">
+                  <span class="sz-metric-lbl">Sức chứa</span>
+                  <strong class="sz-metric-val gold">${info.maxBeans} hạt</strong>
+                </div>
+              </div>
+
+              <div class="sz-actions">
+                <button type="button" class="sz-btn harvest" id="btn-senzu-harvest" ${info.beans <= 0 ? 'disabled' : ''}>
+                  <span class="sz-btn-main">
+                    ${uiIcon('senzu', 18)}
+                    <span>
+                      <strong>${info.beans > 0 ? `Hái ngay ${info.beans} Đậu Thần` : 'Chưa có hạt chín'}</strong>
+                      <small>Thu hoạch vào hành trang (dùng nhanh ở thanh chiêu)</small>
+                    </span>
+                  </span>
+                  <span class="sz-btn-tag">${info.beans > 0 ? `+${info.beans}` : '0'}</span>
+                </button>
+
+                <button type="button" class="sz-btn water" id="btn-senzu-water" ${info.waterCd > 0 ? 'disabled' : ''}>
+                  <span class="sz-btn-main">
+                    <span class="sz-btn-ico cyan">${dropSvg}</span>
+                    <span>
+                      <strong>Tưới Nước Thần ${info.waterCd > 0 ? `(${info.waterCd}s)` : ''}</strong>
+                      <small>Kích thích kết ngay +2 hạt Đậu Thần trên cành</small>
+                    </span>
+                  </span>
+                  <span class="sz-cost ${canAffordWater ? '' : 'dim'}">${uiIcon('zeni', 12)} 1.500</span>
+                </button>
+
+                <button type="button" class="sz-btn upgrade" id="btn-senzu-upgrade" ${isMax ? 'disabled' : ''}>
+                  <span class="sz-btn-main">
+                    <span class="sz-btn-ico green">${upSvg}</span>
+                    <span>
+                      <strong>${isMax ? 'Đã đạt Cấp Tối Đa' : `Nâng cấp lên Cấp ${info.level + 1}`}</strong>
+                      <small>${isMax ? 'Cây Đậu Thần đã đạt sức mạnh tối thượng' : `Tăng sức chứa lên ${info.maxBeans + 2} hạt · mọc nhanh hơn & đầy cành ngay`}</small>
+                    </span>
+                  </span>
+                  <span class="sz-cost ${canAffordUpgrade ? '' : 'dim'}">${isMax ? 'MAX' : `${uiIcon('zeni', 12)} ${fmt(info.upgradeCost)}`}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </div>`;
+      </div>`;
+  }
+
+  /** Bảng 4 cột Truyền Thụ Võ Đạo giống ảnh mẫu (4 phái lục giác + panel chi tiết bên phải) */
+  private buildMentorTreePanel(): string {
+    return buildMentorTreePanel.call(this);
+  }
+
+  private buildAutoSettingsPanel(): string {
+    return buildAutoSettingsPanel.call(this);
   }
 
   private wirePanelEvents(mount: HTMLElement) {
-    // 2D 8-direction Preview canvases inside I / Đệ tử
-    const charCv = mount.querySelector('#char-preview-canvas') as HTMLCanvasElement | null;
-    if (charCv) this.preview3d = new CharacterPreview2D(charCv, this.state.race, false);
-    const discCv = mount.querySelector('#disciple-preview-canvas') as HTMLCanvasElement | null;
-    if (discCv) {
-      const ad = this.world.getActiveDisciple();
-      this.preview3d = new CharacterPreview2D(discCv, 'earth', true, ad?.sprite || (ad?.faction && ad.faction !== 'majin' ? ad.faction : 'earth'));
-    }
-    mount.querySelector('#inv-rot-left')?.addEventListener('click', () => this.preview3d?.rotate(-1));
-    mount.querySelector('#inv-rot-right')?.addEventListener('click', () => this.preview3d?.rotate(1));
+    wireInventoryPanelEvents.call(this, mount);
 
-    mount.querySelectorAll('[data-inv-tab]').forEach((el) =>
+    wireAutoPanelEvents.call(this, mount);
+    mount.querySelectorAll<HTMLElement>('[data-upgrade-skill]').forEach((el) =>
       el.addEventListener('click', () => {
-        this.state.inventoryTab = (el as HTMLElement).dataset.invTab as InventoryTab;
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll('[data-bag-filter]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.invBagFilter = (el as HTMLElement).dataset.bagFilter as typeof this.invBagFilter;
-        this.invSelectedItemIdx = -1;
-        this.renderPanel();
-      })
-    );
-    // Click ô túi: trang bị/cải trang/bông tai → mặc ngay; skh_chest → mở rương; còn lại → chọn xem
-    mount.querySelectorAll('[data-bag-idx]').forEach((el) =>
-      el.addEventListener('click', () => {
-        const idx = Number((el as HTMLElement).dataset.bagIdx);
-        const b = this.state.bag[idx];
-        if (!b) return;
-        this.hideItemTooltip();
-        if (b.id === 'skh_chest') {
-          this.world.openSkhChest(idx);
+        const sid = el.dataset.upgradeSkill || '';
+        if (this.world.upgradeSkillLevel(sid)) {
           this.renderPanel();
-          return;
+          this.refreshBars();
         }
-        if (b.id === 'egg_normal' || b.id === 'egg_mythic') {
-          this.world.hatchEgg(b.id);
-          this.renderPanel();
-          return;
-        }
-        if (b.category === 'gear' || getGearIdFromBagItem(b)) {
-          this.world.equipBagItem(idx);
-          this.renderPanel();
-          return;
-        }
-        this.invSelectedItemIdx = this.invSelectedItemIdx === idx ? -1 : idx;
-        this.sound.click();
-        this.renderPanel();
       })
     );
-    // Click ô lục giác đang có đồ → tháo về túi đồ
-    mount.querySelectorAll<HTMLElement>('[data-equip-slot]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const slot = el.dataset.equipSlot as EquipSlot;
-        if (!this.state.equipped || !this.state.equipped[slot]) return;
-        this.hideItemTooltip();
-        if (this.world.unequipSlot(slot)) {
-          this.renderPanel();
-        }
-      });
-    });
-    // Hover bất kỳ ô đồ nào (11 ô lục giác đang mặc + ô trong túi) → hiện Item Tooltip ngay cạnh con trỏ
-    mount.querySelectorAll<HTMLElement>('[data-tip-kind]').forEach((el) => {
-      el.addEventListener('mouseenter', (e) => {
-        const kind = (el.dataset.tipKind || 'bag') as 'bag' | 'equipped';
-        const key = kind === 'equipped' ? el.dataset.tipSlot || '' : Number(el.dataset.bagTip ?? el.dataset.bagIdx ?? -1);
-        this.showItemTooltip(kind, key, e.clientX, e.clientY);
-      });
-      el.addEventListener('mousemove', (e) => this.positionItemTooltip(e.clientX, e.clientY));
-      el.addEventListener('mouseleave', () => this.hideItemTooltip());
-    });
-    mount.querySelector('#inv-btn-search')?.addEventListener('click', () => {
-      this.invSearchOpen = !this.invSearchOpen;
-      if (!this.invSearchOpen) this.invSearchQuery = '';
-      this.renderPanel();
-      if (this.invSearchOpen) (mount.querySelector('#inv-search-inp') as HTMLInputElement | null)?.focus();
-    });
-    mount.querySelector('#inv-search-inp')?.addEventListener('input', (e) => {
-      this.invSearchQuery = (e.target as HTMLInputElement).value;
-      this.renderPanel();
-      const inp = document.getElementById('inv-search-inp') as HTMLInputElement | null;
-      if (inp) {
-        inp.focus();
-        inp.setSelectionRange(inp.value.length, inp.value.length);
-      }
-    });
-    mount.querySelector('#inv-btn-sell-junk')?.addEventListener('click', () => {
-      this.hideBagContextMenu();
-      this.hideItemTooltip();
-      const res = this.world.sellJunkGear();
-      if (res.count > 0) this.sound.pickup();
-      this.renderPanel();
-    });
-    // Chuột phải ô đồ trong túi → menu ngữ cảnh Mặc / Dùng / Bán / Vứt
-    mount.querySelectorAll('[data-bag-idx]').forEach((el) =>
-      el.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const me = e as MouseEvent;
-        const idx = Number((el as HTMLElement).dataset.bagIdx);
-        if (!this.state.bag[idx]) return;
-        this.showBagContextMenu(idx, me.clientX, me.clientY);
-      })
-    );
-    mount.querySelector('#inv-btn-sort')?.addEventListener('click', () => {
-      const order: Record<string, number> = { legend: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
-      this.state.bag.sort((a, b) => (order[b.rarity] || 0) - (order[a.rarity] || 0) || b.count - a.count);
-      this.sound.click();
-      this.renderPanel();
-    });
-    mount.querySelectorAll('[data-stat-step]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.invStatStep = (el as HTMLElement).dataset.statStep as '1' | '10' | 'max';
-        this.sound.click();
-        this.renderPanel();
-      })
-    );
-    mount.querySelector('#st-btn-reset')?.addEventListener('click', () => {
-      if (this.state.zeni < 14600) {
-        this.state.chat.push({ id: Date.now(), channel: 'Hệ thống', text: 'Không đủ 14.600 Zeni để đặt lại chỉ số!', time: '' });
-        this.refreshChat();
-        return;
-      }
-      const refund =
-        Math.max(0, this.state.stats.str - 15) +
-        Math.max(0, this.state.stats.kiPow - 15) +
-        Math.max(0, this.state.stats.vit - 15);
-      if (refund <= 0) return;
-      this.state.zeni -= 14600;
-      this.state.stats.str = 15;
-      this.state.stats.kiPow = 15;
-      this.state.stats.vit = 15;
-      this.state.statPoints += refund;
-      this.sound.pickup();
-      this.refreshBars();
-      this.renderPanel();
-    });
-    mount.querySelectorAll('[data-dtab]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.state.discipleTab = (el as HTMLElement).dataset.dtab as DiscipleSubTab;
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll('[data-race]').forEach((el) =>
-      el.addEventListener('click', () => {
-        const nextRace = (el as HTMLElement).dataset.race as RaceId;
-        this.state.skills = getSkillsForRace(nextRace);
-        this.world.rebuildPlayerRace(nextRace);
-        this.refreshBars();
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll('[data-add-stat]').forEach((el) =>
-      el.addEventListener('click', () => {
-        const key = (el as HTMLElement).dataset.addStat as keyof GameState['stats'];
-        const amt = Number((el as HTMLElement).dataset.amt || 1);
-        if (this.state.statPoints < amt) return;
-        this.state.statPoints -= amt;
-        this.state.stats[key] += amt;
-        if (key === 'hpMaxStat') { this.state.maxHp += amt * 8; this.state.hp += amt * 8; }
-        if (key === 'kiMaxStat') { this.state.maxKi += amt * 5; this.state.ki += amt * 5; }
-        this.state.scouterPower += amt * 12;
-        this.sound.click();
+    mount.querySelectorAll<HTMLSelectElement>('[data-assign-skill]').forEach((el) =>
+      el.addEventListener('change', () => {
+        const sid = el.dataset.assignSkill || '';
+        const val = el.value;
+        this.world.assignSkillToHotbar(sid, val === '' ? null : Number(val));
         this.renderPanel();
         this.refreshBars();
       })
     );
-    mount.querySelectorAll('[data-title]').forEach((el) =>
-      el.addEventListener('click', () => { this.state.activeTitle = (el as HTMLElement).dataset.title || ''; this.renderPanel(); })
-    );
-    mount.querySelectorAll('[data-frame]').forEach((el) =>
-      el.addEventListener('click', () => { this.state.activeFrame = (el as HTMLElement).dataset.frame || ''; this.renderPanel(); })
-    );
-    mount.querySelector('#btn-toggle-fashion')?.addEventListener('click', () => {
-      this.state.showFashion = !this.state.showFashion;
-      this.world.applyTransformVisuals();
-      this.sound.click();
-      this.renderPanel();
-    });
-    mount.querySelectorAll<HTMLElement>('[data-fashion-pick]').forEach((el) => {
+    mount.querySelectorAll<HTMLElement>('[data-buy-book]').forEach((el) =>
       el.addEventListener('click', () => {
-        this.fashionLookGearId = el.dataset.fashionPick || null;
-        this.sound.click();
-        this.renderPanel();
-      });
-    });
-    mount.querySelector('#btn-reset-disc-train')?.addEventListener('click', () => {
-      this.world.resetDiscipleTraining();
-      this.renderPanel();
-    });
-    mount.querySelectorAll<HTMLElement>('[data-disc-train]').forEach((el) =>
-      el.addEventListener('click', () => {
-        const stat = el.dataset.discTrain as 'hp' | 'ki' | 'atk';
-        const amt = Number(el.dataset.amt || 1);
-        this.world.trainDiscipleStat(stat, amt);
-        this.renderPanel();
+        const sid = el.dataset.buyBook || '';
+        const pay = (el.dataset.pay === 'zeni' ? 'zeni' : 'diamond') as 'zeni' | 'diamond';
+        if (this.world.buySkillBook(sid, pay)) {
+          this.renderPanel();
+          this.refreshBars();
+        }
       })
     );
-    mount.querySelectorAll<HTMLElement>('[data-disc-reroll]').forEach((el) =>
+    mount.querySelectorAll<HTMLElement>('[data-goto-books]').forEach((el) =>
       el.addEventListener('click', () => {
-        const slot = Number(el.dataset.discReroll);
-        this.world.rerollDiscipleSkill(slot);
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll<HTMLElement>('[data-disc-hatch]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.world.hatchEgg(el.dataset.discHatch || '');
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll<HTMLElement>('[data-disc-buy]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.world.buyDiscipleShopItem(el.dataset.discBuy as 'egg_normal' | 'egg_mythic' | 'disciple_skill_scroll');
-        this.renderPanel();
-      })
-    );
-    mount.querySelector('#btn-craft-mythic-egg')?.addEventListener('click', () => {
-      this.world.craftMythicEgg();
-      this.renderPanel();
-    });
-    mount.querySelectorAll<HTMLElement>('[data-disc-craft-mythic]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.world.craftMythicEgg();
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll<HTMLElement>('[data-disc-switch]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.world.switchDisciple(el.dataset.discSwitch || '');
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll<HTMLElement>('[data-disc-equip]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.world.equipDiscipleItem(Number(el.dataset.discEquip));
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll<HTMLElement>('[data-disc-unequip]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.world.unequipDiscipleItem(el.dataset.discUnequip as EquipSlot);
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll('[data-dmode]').forEach((el) =>
-      el.addEventListener('click', () => {
-        this.state.discipleMode = (el as HTMLElement).dataset.dmode as DiscipleMode;
+        this.state.skillTab = 'books';
         this.sound.click();
         this.renderPanel();
       })
     );
-    mount.querySelector('#btn-fuse')?.addEventListener('click', () => {
-      this.world.setFused(!this.state.fused);
-      this.renderPanel();
-    });
+
+    wireMentorPanelEvents.call(this, mount);
     mount.querySelectorAll('[data-stab]').forEach((el) =>
       el.addEventListener('click', () => {
         this.state.skillTab = (el as HTMLElement).dataset.stab as SkillCategory;
@@ -3350,20 +3827,26 @@ export class HUDController {
     );
     mount.querySelectorAll('[data-cast]').forEach((el) =>
       el.addEventListener('click', () => {
-        const id = (el as HTMLElement).dataset.cast;
+        const id = (el as HTMLElement).dataset.cast || '';
         this.togglePanel(null);
-        if (id === 'galick_punch' || id === 'demon_punch') this.world.triggerSkill(0);
-        else if (id === 'atomic' || id === 'masenko') this.world.triggerSkill(1);
-        else if (id === 'regen_energy' || id === 'heal_namek') this.world.triggerSkill(2);
-        else if (id === 'giant_ape' || id === 'demon_egg') this.world.triggerSkill(3);
-        else if (id === 'self_destruct' || id === 'giant_namek') this.world.triggerSkill(4);
-        else if (id === 'energy_shield' || id === 'multi_form') this.world.triggerSkill(5);
-        else if (id === 'energy_bind' || id === 'combo_flurry') this.world.triggerSkill(6);
-        else if (id === 'whistle_buff' || id === 'chocolate_beam') this.world.triggerSkill(7);
-        else if (id === 'cadic_barrage' || id === 'dragon_egg') this.world.triggerSkill(8);
-        else if (id === 'mafuba') this.world.triggerSkill(10);
-        else if (id === 'fly') this.world.toggleFly();
-        else if (id === 'ssj_gold') this.world.activateTransformForm('ssj');
+        if (id === 'fly') {
+          this.world.toggleFly();
+          return;
+        }
+        if (id === 'ssj_gold') {
+          this.world.activateTransformForm('ssj');
+          return;
+        }
+        const sk = this.state.skills.find((x) => x.id === id);
+        if (sk?.hotkey) {
+          const hk = sk.hotkey.toUpperCase();
+          if (hk === 'F') { this.world.toggleFly(); return; }
+          if (hk === 'C') { this.world.activateTransformForm('ssj'); return; }
+          if (hk === 'Y') { this.world.triggerSkill(10); return; }
+          const num = Number(hk);
+          if (num >= 1 && num <= 9) { this.world.triggerSkill(num - 1); return; }
+        }
+        if (id === 'mafuba') this.world.triggerSkill(10);
       })
     );
     mount.querySelectorAll('[data-buy-skill]').forEach((el) =>
@@ -3377,56 +3860,20 @@ export class HUDController {
         }
       })
     );
-    mount.querySelectorAll('[data-wp]').forEach((el) =>
-      el.addEventListener('click', () => {
-        const id = (el as HTMLElement).dataset.wp || '';
-        const wp = getWaypointById(id);
-        if (wp) {
-          this.worldMapPlanet = wp.planet;
-          this.selectedWaypointId = id;
-        } else {
-          this.selectedWaypointId = id || 'kame_island';
-        }
-        this.sound.click();
-        this.renderPanel();
-      })
-    );
-    mount.querySelectorAll<HTMLElement>('[data-planet]').forEach((el) =>
-      el.addEventListener('click', () => {
-        const pid = el.dataset.planet as PlanetId;
-        if (!PLANET_TABS[pid]) return;
-        this.worldMapPlanet = pid;
-        const list = getWaypointsForPlanet(pid);
-        if (!list.some((w) => w.id === this.selectedWaypointId)) {
-          this.selectedWaypointId = (list.find((w) => w.id === this.state.zoneId) || list[0])?.id || '';
-        }
-        this.sound.click();
-        this.renderPanel();
-      })
-    );
-    mount.querySelector('#map-zoom-in')?.addEventListener('click', () => { this.mapZoom = Math.min(2.0, this.mapZoom + 0.25); this.renderPanel(); });
-    mount.querySelector('#map-zoom-out')?.addEventListener('click', () => { this.mapZoom = Math.max(0.85, this.mapZoom - 0.25); this.renderPanel(); });
-    mount.querySelectorAll('[data-mfilter]').forEach((el) =>
-      el.addEventListener('change', () => {
-        const k = (el as HTMLInputElement).dataset.mfilter as keyof typeof this.mapFilters;
-        this.mapFilters[k] = (el as HTMLInputElement).checked;
-        this.renderPanel();
-      })
-    );
-    mount.querySelector('#btn-teleport')?.addEventListener('click', () => {
-      const ok = this.world.warpToWaypoint(this.selectedWaypointId);
-      if (ok) {
-        this.togglePanel(null);
-        this.refreshBars();
-      } else {
-        this.renderPanel();
-      }
-    });
+    wireWorldMapPanelEvents.call(this, mount);
     mount.querySelector('#radar-knob')?.addEventListener('click', () => {
       this.state.radarRange = this.state.radarRange === 160 ? 320 : this.state.radarRange === 320 ? 640 : 160;
       this.sound.click();
       this.renderPanel();
     });
+    mount.querySelectorAll<HTMLElement>('[data-radar-range]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const r = Number(btn.dataset.radarRange || 160) as 160 | 320 | 640;
+        this.state.radarRange = r;
+        this.sound.click();
+        this.renderPanel();
+      })
+    );
     mount.querySelectorAll('[data-open-panel]').forEach((el) =>
       el.addEventListener('click', () => {
         const target = (el as HTMLElement).dataset.openPanel as PanelId;
@@ -3440,16 +3887,49 @@ export class HUDController {
         this.updateNavHighlight();
       })
     );
+    mount.querySelectorAll('[data-mn-action]').forEach((el) =>
+      el.addEventListener('click', () => {
+        const act = (el as HTMLElement).dataset.mnAction;
+        this.togglePanel(null);
+        if (act === 'auth') this.openAuthModal();
+        else if (act === 'lb') this.openLeaderboardModal();
+      })
+    );
     mount.querySelectorAll('[data-otab]').forEach((el) =>
       el.addEventListener('click', () => {
+        this.rebindingKey = null;
+        (window as unknown as { __nroRebindingKey?: boolean }).__nroRebindingKey = false;
         this.state.optionTab = (el as HTMLElement).dataset.otab as OptionTab;
         this.renderPanel();
       })
     );
+    mount.querySelectorAll('[data-rebind]').forEach((el) =>
+      el.addEventListener('click', () => {
+        const k = (el as HTMLElement).dataset.rebind!;
+        if (this.rebindingKey === k) {
+          this.rebindingKey = null;
+          (window as unknown as { __nroRebindingKey?: boolean }).__nroRebindingKey = false;
+        } else {
+          this.rebindingKey = k;
+          (window as unknown as { __nroRebindingKey?: boolean }).__nroRebindingKey = true;
+        }
+        this.sound.click();
+        this.renderPanel();
+      })
+    );
+    mount.querySelector('#btn-reset-keys')?.addEventListener('click', () => {
+      this.rebindingKey = null;
+      (window as unknown as { __nroRebindingKey?: boolean }).__nroRebindingKey = false;
+      this.state.settings.keybinds = { ...DEFAULT_KEYBINDS };
+      saveGameSettings(this.state.settings);
+      this.sound.pickup();
+      this.renderPanel();
+    });
     mount.querySelectorAll('[data-opt]').forEach((el) =>
       el.addEventListener('change', () => {
         const k = (el as HTMLInputElement).dataset.opt as keyof GameState['settings'];
         (this.state.settings as unknown as Record<string, boolean>)[k] = (el as HTMLInputElement).checked;
+        saveGameSettings(this.state.settings);
         this.world.applyGraphicsSettings();
         if (k === 'largePanels') this.renderPanel();
       })
@@ -3457,25 +3937,47 @@ export class HUDController {
     mount.querySelectorAll('[data-gfx]').forEach((el) =>
       el.addEventListener('click', () => {
         this.state.settings.graphicsPreset = (el as HTMLElement).dataset.gfx as 'high' | 'light' | 'ultralight';
+        saveGameSettings(this.state.settings);
         this.world.applyGraphicsSettings();
         this.renderPanel();
       })
     );
     mount.querySelector('#rng-zoom')?.addEventListener('input', (e) => {
-      this.state.settings.worldZoom = Number((e.target as HTMLInputElement).value);
+      const v = Number((e.target as HTMLInputElement).value);
+      this.state.settings.worldZoom = v;
+      saveGameSettings(this.state.settings);
+      const lbl = mount.querySelector('#val-zoom');
+      if (lbl) lbl.textContent = `${v.toFixed(1)}x`;
       this.world.applyGraphicsSettings();
     });
     mount.querySelector('#rng-sfx')?.addEventListener('input', (e) => {
       const v = Number((e.target as HTMLInputElement).value);
       this.state.settings.sfxVol = v;
       this.sound.sfxVol = v / 100;
+      saveGameSettings(this.state.settings);
+      const lbl = mount.querySelector('#val-sfx');
+      if (lbl) lbl.textContent = `${v}%`;
     });
     mount.querySelector('#rng-music')?.addEventListener('input', (e) => {
-      this.state.settings.musicVol = Number((e.target as HTMLInputElement).value);
+      const v = Number((e.target as HTMLInputElement).value);
+      this.state.settings.musicVol = v;
+      this.sound.setMusicVol(v / 100);
+      if (v > 0) this.sound.unlockAndStartMusic();
+      saveGameSettings(this.state.settings);
+      const lbl = mount.querySelector('#val-music');
+      if (lbl) lbl.textContent = `${v}%`;
     });
     mount.querySelector('#btn-unstuck')?.addEventListener('click', () => {
       this.world.rescueUnstuck();
       this.togglePanel(null);
+    });
+    mount.querySelector('#btn-reset-opts')?.addEventListener('click', () => {
+      Object.assign(this.state.settings, structuredClone(DEFAULT_SETTINGS));
+      saveGameSettings(this.state.settings);
+      this.sound.sfxVol = this.state.settings.sfxVol / 100;
+      this.sound.setMusicVol(this.state.settings.musicVol / 100);
+      this.world.applyGraphicsSettings();
+      this.renderPanel();
     });
 
     // Nhóm 4: Economy Panel (Forge / Fortune Wheel / Capsule & Fish Market)
@@ -3625,6 +4127,13 @@ export class HUDController {
     });
 
     // Claim quest reward buttons inside Quest Journal
+    mount.querySelectorAll('[data-qtab]').forEach((el) =>
+      el.addEventListener('click', () => {
+        this.questLogTab = (el as HTMLElement).dataset.qtab as 'main' | 'side' | 'all';
+        this.sound.click();
+        this.renderPanel();
+      })
+    );
     mount.querySelectorAll('[data-claim-quest]').forEach((btn) =>
       btn.addEventListener('click', () => {
         const qid = (btn as HTMLElement).dataset.claimQuest;
@@ -3649,5 +4158,30 @@ export class HUDController {
       this.refreshBars();
       this.renderPanel();
     });
+
+    // Hệ thống chuyển kênh (Khu 1 .. Khu 5)
+    if (this.channelCdTimer) {
+      clearTimeout(this.channelCdTimer);
+      this.channelCdTimer = null;
+    }
+    if (this.state.activePanel === 'channels' && this.world.getChannelSwitchCooldownSec() > 0) {
+      this.channelCdTimer = setTimeout(() => {
+        this.channelCdTimer = null;
+        if (this.state.activePanel === 'channels') this.renderPanel();
+      }, 1000);
+    }
+    mount.querySelector('#btn-ch-refresh')?.addEventListener('click', () => {
+      this.sound.click();
+      void this.refreshChannelList();
+    });
+    mount.querySelectorAll<HTMLElement>('[data-switch-ch]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const ch = Number(btn.dataset.switchCh || 1);
+        if (this.world.switchChannel(ch)) {
+          this.refreshBars();
+          this.togglePanel(null);
+        }
+      })
+    );
   }
 }

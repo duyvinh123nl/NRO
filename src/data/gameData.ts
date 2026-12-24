@@ -87,6 +87,102 @@ export {
   type CombatPowerGainResult,
 } from './powerTiers';
 
+export {
+  POWER_GAIN_CONFIG,
+  HARDCORE_POWER_GAIN_CONFIG,
+  ACTIVE_POWER_GAIN_CONFIG,
+  applyPowerGainSoftCap,
+  computeTierGapEfficiency,
+  computeHitAndKillPowerGain,
+  formatPowerGainCompact,
+  getTotalUpgradedStatPoints,
+  getStatPointTnCost,
+  computeProgressiveStatTnCost,
+  computeBuyableStatPointsFromTn,
+  type PowerGainConfig,
+  type CombatAttackerKind,
+  type CombatHitGainInput,
+  type CombatHitGainResult,
+} from './powerGainSystem';
+
+export {
+  DROP_RATE_BY_TIER,
+  getDropPenaltyMultiplier,
+  rollMobGroundDrops,
+  type MobDropCategory,
+  type GearTierNumber,
+  type DropItemId,
+  type GearCatalogEntry as DropGearCatalogEntry,
+  type TierCategoryDropRate,
+  type GroundDropItem,
+  type BossPityState,
+  type RollMobGroundDropsInput,
+  type RollMobGroundDropsResult,
+} from './dropBalance';
+
+import { getSkillProgressionMeta } from './skillProgression';
+
+export {
+  SKILL_MAX_LEVEL,
+  SKILL_LEVEL_REQUIREMENTS,
+  SKILL_MASTERY_TIERS,
+  SKILL_PROGRESSION_META,
+  SKILL_UNLOCK_POWER_HARDCORE,
+  getSkillProgressionMeta,
+  isSkillUnlockedByPower,
+  getSkillMasteryInfo,
+  getSkillEffectiveStats,
+  canUpgradeSkillLevel,
+  buildCompactSkillTooltip,
+  getSkillBookOffer,
+  type SkillLevel,
+  type SkillLevelRequirement,
+  type SkillMasteryTier,
+  type SkillPlanetId,
+  type SkillProgressionDef,
+  type SkillMasteryInfo,
+  type SkillEffectiveStats,
+  type UpgradeCheckResult,
+  type CompactSkillTooltip,
+  type SkillBookOffer,
+} from './skillProgression';
+
+export {
+  MENTOR_TREE_CONFIG,
+  MENTOR_BRANCHES,
+  MENTOR_BRANCH_BY_ID,
+  MENTOR_NODE_BY_ID,
+  createEmptyMentorState,
+  getNodeRank,
+  getBranchSpentPoints,
+  getTotalSpentPoints,
+  canInvestMentorNode,
+  canRemoveMentorNode,
+  computeMentorBonuses,
+  type MentorBranchId,
+  type MentorTierReq,
+  type MentorNodeCol,
+  type MentorKeystoneId,
+  type MentorNodeEffectPerRank,
+  type MentorNode,
+  type MentorBranch,
+  type MentorTreeState,
+  type MentorTotalBonuses,
+} from './mentorTreeData';
+
+export {
+  NPC_PROFILES,
+  pickNpcTalkLine,
+  type PlayableRace,
+  type NpcQuestState,
+  type NpcActionId,
+  type NpcAction,
+  type NpcQuestLines,
+  type NpcDialogueProfile,
+  type NpcTalkContext,
+  type NpcTalkResult,
+} from './npcDialogues';
+
 export const RACES: Record<RaceId, RaceInfo> = {
   saiyan: {
     id: 'saiyan',
@@ -243,19 +339,7 @@ export const INITIAL_SKILLS: SkillDef[] = [
     id: 'ssj_gold', name: 'Super Saiyan (C)', category: 'transform', icon: '🔥', kiCost: 48, cooldown: 2.5, mastery: 4, maxMastery: 5,
     level: 7, maxLevel: 7, castType: 'Biến hình / Cường hóa', rangeLabel: 'Bản thân', damageLabel: '+58% Sát thương · +18% Tốc độ', hotkey: 'C',
     desc: 'Biến hình Super Saiyan cân bằng tốc độ và sát thương; chuyển đổi linh hoạt giữa farm và PvP.',
-    color: '#fbbf24', unlocked: true, transformTier: 2,
-  },
-  {
-    id: 'book_supernova', name: 'Supernova', category: 'books', icon: '☄️', kiCost: 72, cooldown: 11, mastery: 0, maxMastery: 5,
-    level: 1, maxLevel: 7, castType: 'Chọn vùng AoE (Giữ)', rangeLabel: 'AoE · Điểm chọn', damageLabel: '590% Sức đánh · Hố dung nham',
-    desc: 'Bí kíp nén cầu lửa hủy diệt diện rộng kèm vùng nhiệt tồn lưu.',
-    color: '#fb7185', unlocked: false, bookPriceZeni: 350000, bookPriceDiamond: 20,
-  },
-  {
-    id: 'book_deathball', name: 'Death Ball', category: 'books', icon: '🟣', kiCost: 68, cooldown: 10, mastery: 0, maxMastery: 5,
-    level: 1, maxLevel: 7, castType: 'Chọn vùng AoE (Giữ)', rangeLabel: 'AoE · Điểm chọn', damageLabel: '550% Sức đánh diện rộng',
-    desc: 'Bí kíp cầu năng lượng đen-tím quét sạch mục tiêu trong vùng nổ.',
-    color: '#c084fc', unlocked: false, bookPriceZeni: 350000, bookPriceDiamond: 20,
+    color: '#fbbf24', unlocked: false, transformTier: 2,
   },
 ];
 
@@ -444,7 +528,15 @@ export const FRIEZA_SKILLS: SkillDef[] = [
 
 export function getSkillsForRace(race: RaceId): SkillDef[] {
   const list = race === 'namek' ? NAMEK_SKILLS : race === 'earth' ? EARTH_SKILLS : race === 'frieza' ? FRIEZA_SKILLS : INITIAL_SKILLS;
-  return list.map((s) => ({ ...s }));
+  return list.map((s) => {
+    const meta = getSkillProgressionMeta(s.id);
+    return {
+      ...s,
+      level: 1,
+      masteryExp: 0,
+      unlocked: meta.unlockPower <= 0,
+    };
+  });
 }
 
 export const INITIAL_DISCIPLES: DiscipleDef[] = [
@@ -1438,6 +1530,78 @@ export const FRAMES = [
   'Máy đo sức mạnh',
 ];
 
+export const GAME_SETTINGS_STORAGE_KEY = 'nro_game_settings_v1';
+
+export const DEFAULT_KEYBINDS: Record<string, string> = {
+  attack: 'KeyE',
+  guard: 'KeyQ',
+  charge: 'KeyR',
+  dash: 'ShiftLeft',
+  fly: 'KeyF',
+  nimbus: 'KeyN',
+  interact: 'KeyG',
+  inventory: 'KeyI',
+  skills: 'KeyT',
+  mentor: 'KeyP',
+  quests: 'KeyL',
+  map: 'KeyM',
+  radar: 'KeyX',
+  economy: 'KeyK',
+  senzu: 'KeyU',
+  options: 'KeyO',
+};
+
+/** Chuyển KeyboardEvent.code thành nhãn hiển thị gọn trên UI */
+export function formatKeyCode(code: string): string {
+  if (!code) return '—';
+  if (code.startsWith('Key') && code.length === 4) return code.slice(3);
+  if (code.startsWith('Digit') && code.length === 6) return code.slice(5);
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
+  if (code === 'ControlLeft' || code === 'ControlRight') return 'Ctrl';
+  if (code === 'AltLeft' || code === 'AltRight') return 'Alt';
+  if (code === 'Space') return 'Space';
+  if (code === 'Backquote') return '`';
+  if (code === 'Minus') return '-';
+  if (code === 'Equal') return '=';
+  if (code === 'BracketLeft') return '[';
+  if (code === 'BracketRight') return ']';
+  if (code === 'Semicolon') return ';';
+  if (code === 'Quote') return "'";
+  if (code === 'Comma') return ',';
+  if (code === 'Period') return '.';
+  if (code === 'Slash') return '/';
+  return code;
+}
+
+/** Chuẩn hóa mã phím về KeyboardEvent.code chuẩn (tự sửa save cũ kiểu 'I', 'F', 'Shift' -> 'KeyI', 'KeyF', 'ShiftLeft') */
+function normalizeKeyCode(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (!s) return null;
+  // Save cũ lưu 1 chữ cái 'A'..'Z' -> 'KeyA'..'KeyZ'
+  if (/^[A-Za-z]$/.test(s)) return `Key${s.toUpperCase()}`;
+  if (/^[0-9]$/.test(s)) return `Digit${s}`;
+  if (s === 'Shift') return 'ShiftLeft';
+  if (s === 'Ctrl') return 'ControlLeft';
+  if (s === 'Alt') return 'AltLeft';
+  // KeyboardEvent.code hợp lệ chuẩn trình duyệt
+  if (/^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2])|Numpad[0-9A-Za-z]+|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|Space|Backquote|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Comma|Period|Slash|Backslash)$/.test(s)) {
+    return s;
+  }
+  return null;
+}
+
+/** So khớp KeyboardEvent.code với phím đã cài (hỗ trợ cả Shift/Ctrl/Alt trái-phải) */
+export function matchesKeybind(code: string, bound?: string): boolean {
+  const norm = normalizeKeyCode(bound);
+  if (!norm) return false;
+  if (code === norm) return true;
+  if ((norm === 'ShiftLeft' || norm === 'ShiftRight') && (code === 'ShiftLeft' || code === 'ShiftRight')) return true;
+  if ((norm === 'ControlLeft' || norm === 'ControlRight') && (code === 'ControlLeft' || code === 'ControlRight')) return true;
+  if ((norm === 'AltLeft' || norm === 'AltRight') && (code === 'AltLeft' || code === 'AltRight')) return true;
+  return false;
+}
+
 export const DEFAULT_SETTINGS: GameSettings = {
   rightClickMove: false,
   autoAim: true,
@@ -1461,23 +1625,52 @@ export const DEFAULT_SETTINGS: GameSettings = {
   worldZoom: 1.0,
   musicVol: 20,
   sfxVol: 65,
-  keybinds: {
-    move: 'WASD / Mũi tên',
-    attack: 'E / Chuột trái',
-    guard: 'Q / Chuột phải',
-    charge: 'R',
-    dash: 'Shift',
-    fly: 'F / Phím 6',
-    inventory: 'I',
-    skills: 'T',
-    quests: 'L',
-    map: 'M',
-    radar: 'X',
-    menu: 'Esc',
-    options: 'O',
-    chat: 'Enter',
-  },
+  keybinds: { ...DEFAULT_KEYBINDS },
 };
+
+export function loadGameSettings(): GameSettings {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(GAME_SETTINGS_STORAGE_KEY) : null;
+    if (!raw) return structuredClone(DEFAULT_SETTINGS);
+    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    const mergedKeys: Record<string, string> = { ...DEFAULT_KEYBINDS };
+    let migrated = false;
+    if (parsed.keybinds && typeof parsed.keybinds === 'object') {
+      for (const k of Object.keys(DEFAULT_KEYBINDS)) {
+        const rawVal = parsed.keybinds[k];
+        const norm = normalizeKeyCode(rawVal);
+        if (norm) {
+          mergedKeys[k] = norm;
+          if (norm !== rawVal) migrated = true;
+        } else if (rawVal !== undefined) {
+          migrated = true;
+        }
+      }
+    }
+    const result: GameSettings = {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      worldZoom: Math.max(0.7, Math.min(1.6, Number(parsed.worldZoom ?? DEFAULT_SETTINGS.worldZoom))),
+      musicVol: Math.max(0, Math.min(100, Number(parsed.musicVol ?? DEFAULT_SETTINGS.musicVol))),
+      sfxVol: Math.max(0, Math.min(100, Number(parsed.sfxVol ?? DEFAULT_SETTINGS.sfxVol))),
+      keybinds: mergedKeys,
+    };
+    if (migrated) saveGameSettings(result);
+    return result;
+  } catch {
+    return structuredClone(DEFAULT_SETTINGS);
+  }
+}
+
+export function saveGameSettings(settings: GameSettings): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(GAME_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export function createInitialState(): GameState {
   return {
@@ -1521,7 +1714,7 @@ export function createInitialState(): GameState {
     showFashion: true,
     activeTitle: TITLES[0],
     activeFrame: FRAMES[2],
-    skills: INITIAL_SKILLS,
+    skills: getSkillsForRace('saiyan'),
     activeDiscipleId: 'krillin',
     discipleMode: 'attack',
     disciplePower: 230_041,
@@ -1549,7 +1742,7 @@ export function createInitialState(): GameState {
     discipleTab: 'stats',
     skillTab: 'ki',
     optionTab: 'game',
-    settings: DEFAULT_SETTINGS,
+    settings: loadGameSettings(),
   };
 }
 
@@ -1734,18 +1927,24 @@ export function applyGearTextToBonus(bonus: GearBonusStats, text: string): void 
   // ---- Chỉ số cộng thẳng ----
   // '+2.400 HP' (không nhầm với '+12% HP tối đa')
   scan(/\+([\d.]+)\s*HP\b(?!\s*tối đa)/gi, (m) => { bonus.hp += parseViNumber(m[1]); });
-  // '+360 Ki' (không nhầm với '+10% Hồi Ki')
-  scan(/\+([\d.]+)\s*Ki\b/g, (m) => { bonus.ki += parseViNumber(m[1]); });
-  // '+520 Sức đánh', '+18 Sức đánh cơ bản', '+4.200 Sức đánh' (không nhầm với '+15% Sức đánh')
+  // '+360 Ki', '+14.800 Ki' (không nhầm với '+10% Hồi Ki' hay '+12% Ki tối đa')
+  scan(/\+([\d.]+)\s*Ki\b(?!\s*tối đa)/g, (m) => { bonus.ki += parseViNumber(m[1]); });
+  // '+520 Sức đánh', '+18 Sức đánh cơ bản', '+4.500 Sức đánh' (không nhầm với '+15% Sức đánh')
   scan(/\+([\d.]+)\s*Sức đánh/gi, (m) => { bonus.str += parseViNumber(m[1]); });
+  // '+28 Khí công', '+1.450 Khí công', '+5.200 Khí công' (không nhầm với '+16% Khí công')
+  scan(/\+([\d.]+)\s*Khí công/gi, (m) => { bonus.kiPow += parseViNumber(m[1]); });
 
   // ---- Chỉ số phần trăm ----
   scan(/\+(\d+)%\s*HP\s+tối đa/gi, (m) => { bonus.hpMaxPct += Number(m[1]); });
   // '+14% HP & Bền bỉ' (SKH Kakarot) — % HP không kèm 'tối đa'
   scan(/\+(\d+)%\s*HP\b(?!\s*tối đa)/gi, (m) => { bonus.hpMaxPct += Number(m[1]); });
-  // '+18% Ki & Tái tạo' (SKH Pikkoro) — % Ki tối đa
+  // '+6% Ki tối đa', '+26% Ki tối đa'
+  scan(/\+(\d+)%\s*Ki\s+tối đa/gi, (m) => { bonus.kiMaxPct += Number(m[1]); });
+  // '+18% Ki & Tái tạo' (SKH Pikkoro) — % Ki không kèm 'tối đa'
   scan(/\+(\d+)%\s*Ki\b(?!\s*tối đa)/g, (m) => { bonus.kiMaxPct += Number(m[1]); });
   scan(/\+(\d+)%\s*Khí công/gi, (m) => { bonus.kiDmgPct += Number(m[1]); });
+  // '+3% Sát thương Ki', '+28% Sát thương Ki'
+  scan(/\+(\d+)%\s*(?:Sát thương|ST)\s+Ki\b/gi, (m) => { bonus.kiDmgPct += Number(m[1]); });
   scan(/\+(\d+)%\s*Sức đánh/gi, (m) => { bonus.dmgPct += Number(m[1]); });
   scan(/\+(\d+)%\s*ST\s+chí mạng/gi, (m) => { bonus.critDmgPct += Number(m[1]); });
   scan(/\+(\d+)%\s*Chí mạng/gi, (m) => { bonus.critPct += Number(m[1]); });
@@ -1753,12 +1952,12 @@ export function applyGearTextToBonus(bonus: GearBonusStats, text: string): void 
   scan(/Giảm\s+(\d+)%\s*sát thương nhận/gi, (m) => { bonus.drPct += Number(m[1]); });
   scan(/\+(\d+)%\s*Hồi HP/gi, (m) => { bonus.hpRegenPct += Number(m[1]); });
   scan(/\+(\d+)%\s*Hồi Ki/gi, (m) => { bonus.kiRegenPct += Number(m[1]); });
-  // '+4% Tốc độ di chuyển', '+18% Tốc độ', '+25% Tốc độ · +12% ST chí mạng', '+15% Tốc độ bay/chạy'
-  scan(/\+(\d+)%\s*(?:Tốc độ|Tốc bay)/gi, (m) => { bonus.speedPct += Number(m[1]); });
+  // '+4% Tốc chạy', '+18% Tốc độ', '+15% Tốc độ bay/chạy'
+  scan(/\+(\d+)%\s*(?:Tốc độ|Tốc bay|Tốc chạy)/gi, (m) => { bonus.speedPct += Number(m[1]); });
   scan(/\+(\d+)%\s*Xuyên giáp/gi, (m) => { bonus.piercePct += Number(m[1]); });
   scan(/\+(\d+)%\s*Né(?:\s|$|·)/gi, (m) => { bonus.dodgePct += Number(m[1]); });
   // Sát thương chung: '+28% Sát thương Kamejoko & Chưởng Ki', '+30% ST Đấm Galick', '+32% ST Death Beam', '+25% ST lên mục tiêu <40% HP'
-  scan(/\+(\d+)%\s*(?:Sát thương|ST)(?!\s*chí mạng)/gi, (m) => { bonus.dmgPct += Number(m[1]); });
+  scan(/\+(\d+)%\s*(?:Sát thương|ST)(?!\s*(?:chí mạng|Ki\b))/gi, (m) => { bonus.dmgPct += Number(m[1]); });
 
   // ---- Hiệu ứng đặc biệt của set 2/4/5 món ----
   if (/X2\s+sát thương chiêu cuối/i.test(text)) bonus.ultDmgMult = Math.max(bonus.ultDmgMult, 2);

@@ -3,7 +3,7 @@ import { createInitialState, EQUIP_SLOTS, getSkillsForRace, INITIAL_DRAGON_BALLS
 import { SoundEngine } from './engine/sound';
 import { World2D } from './engine/world2d';
 import { HUDController } from './ui/hud';
-import { multiplayer } from './net/multiplayer';
+import { multiplayer, formatZoneChannelRoom } from './net/multiplayer';
 import type { EquipSlot, RaceId } from './types';
 
 const canvas = document.getElementById('world-canvas') as HTMLCanvasElement;
@@ -13,6 +13,10 @@ const labelsRoot = document.getElementById('world-labels') as HTMLElement;
 const state = createInitialState();
 const sound = new SoundEngine();
 sound.sfxVol = state.settings.sfxVol / 100;
+sound.setMusicVol(state.settings.musicVol / 100);
+const unlockBgm = () => sound.unlockAndStartMusic();
+window.addEventListener('pointerdown', unlockBgm, { once: true });
+window.addEventListener('keydown', unlockBgm, { once: true });
 
 let hud: HUDController;
 
@@ -71,6 +75,7 @@ function resetToFreshStarter(playerName: string, race: RaceId) {
   state.tier = 0;
   state.tierLabel = 'Tân Thủ · Bậc 0';
   state.power = 0;
+  state.potential = 0;
   state.scouterPower = 5;
   state.karma = 0;
   state.zeni = 0;
@@ -116,6 +121,14 @@ function applySavedAccountState(saved: unknown, user?: { playerName?: string; ra
     if (typeof s.ki === 'number') state.ki = s.ki;
     if (typeof s.maxKi === 'number') state.maxKi = s.maxKi;
     if (typeof s.power === 'number') state.power = s.power;
+    if (typeof s.potential === 'number') state.potential = s.potential;
+    if (typeof s.disciplePotential === 'number') state.disciplePotential = s.disciplePotential;
+    if (s.mentorTree && typeof s.mentorTree === 'object') {
+      state.mentorTree = s.mentorTree as typeof state.mentorTree;
+    }
+    if (typeof s.mentorBoughtPoints === 'number') {
+      state.mentorBoughtPoints = s.mentorBoughtPoints;
+    }
     if (typeof s.scouterPower === 'number') state.scouterPower = s.scouterPower;
     if (typeof s.karma === 'number') state.karma = s.karma;
     if (typeof s.zeni === 'number') state.zeni = s.zeni;
@@ -148,6 +161,19 @@ function applySavedAccountState(saved: unknown, user?: { playerName?: string; ra
     if (Array.isArray(s.quests)) state.quests = s.quests as typeof state.quests;
     if (Array.isArray(s.dragonBalls)) state.dragonBalls = s.dragonBalls as typeof state.dragonBalls;
     state.skills = getSkillsForRace(state.race);
+    // Giữ tương thích save cũ & khôi phục unlocked / level / masteryExp từng chiêu nếu save đã lưu
+    if (Array.isArray(s.skills)) {
+      const savedMap = new Map<string, { unlocked?: boolean; level?: number; masteryExp?: number }>();
+      for (const rs of s.skills as { id?: string; unlocked?: boolean; level?: number; masteryExp?: number }[]) {
+        if (rs && typeof rs.id === 'string') savedMap.set(rs.id, rs);
+      }
+      for (const sk of state.skills) {
+        const sv = savedMap.get(sk.id);
+        if (typeof sv?.unlocked === 'boolean') sk.unlocked = sv.unlocked || sk.unlocked;
+        sk.level = Math.max(1, Math.min(7, Math.round(sv?.level ?? sk.level ?? 1)));
+        sk.masteryExp = Math.max(0, Math.round(sv?.masteryExp ?? sk.masteryExp ?? 0));
+      }
+    }
     // Ghi nhận lại mốc chỉ số trang bị theo save vừa nạp, rồi tặng bộ Tân Thủ nếu tài khoản chưa có đồ
     world.onStateReplaced();
     world.grantStarterGearIfNeeded();
@@ -158,8 +184,11 @@ function applySavedAccountState(saved: unknown, user?: { playerName?: string; ra
   }
   if (user?.playerName) state.playerName = user.playerName;
   if (user?.race) {
+    const prevRace = state.race;
     state.race = user.race as RaceId;
-    state.skills = getSkillsForRace(state.race);
+    if (prevRace !== state.race) {
+      state.skills = getSkillsForRace(state.race);
+    }
   }
   hud?.refreshBars();
 }
@@ -180,20 +209,21 @@ async function initMultiplayer() {
     }
   }
   multiplayer.connectSocket({
-    zoneId: state.zoneId,
+    zoneId: formatZoneChannelRoom(state.zoneId, state.channel),
     playerName: state.playerName,
     race: state.race,
     snapshot: world.getLocalSyncSnapshot(),
   });
 }
 
-let lastZone = state.zoneId;
+let lastZone = formatZoneChannelRoom(state.zoneId, state.channel);
 window.setInterval(() => {
   if (!multiplayer.connected) return;
   const snap = world.getLocalSyncSnapshot();
-  if (state.zoneId !== lastZone) {
-    lastZone = state.zoneId;
-    multiplayer.switchZone(state.zoneId, snap);
+  const roomKey = formatZoneChannelRoom(state.zoneId, state.channel);
+  if (roomKey !== lastZone) {
+    lastZone = roomKey;
+    multiplayer.switchZone(roomKey, snap);
   } else {
     multiplayer.sendMove(snap);
   }
@@ -216,7 +246,7 @@ hud = new HUDController(hudRoot, labelsRoot, state, world, sound, {
   onAccountLoaded: (saved, user) => {
     applySavedAccountState(saved, user);
     multiplayer.connectSocket({
-      zoneId: state.zoneId,
+      zoneId: formatZoneChannelRoom(state.zoneId, state.channel),
       playerName: state.playerName,
       race: state.race,
       snapshot: world.getLocalSyncSnapshot(),

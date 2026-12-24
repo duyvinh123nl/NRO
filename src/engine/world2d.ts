@@ -1,21 +1,60 @@
 import {
+  AUTO_REVIVE_DIAMOND_COST,
+  type AutoSettings,
   BagItem,
   DiscipleDef,
   EquipmentItem,
   EquipSlot,
   FloatingDamage,
   GameState,
+  loadAutoSettings,
   LootBagView,
   LootEntry,
   MinimapSnapshot,
   MobHudProjection,
+  NpcDialogueView,
+  PanelId,
+  QuestDef,
   RaceId,
   Rarity,
+  saveAutoSettings,
+  SkillDef,
 } from '../types';
 import {
   computeGearBonuses,
   ensureStarterGear,
+  EQUIPMENT_CATALOG,
   EQUIP_SLOTS,
+  rollMobGroundDrops,
+  canUpgradeSkillLevel,
+  getSkillBookOffer,
+  getSkillEffectiveStats,
+  getSkillMasteryInfo,
+  getSkillProgressionMeta,
+  isSkillUnlockedByPower,
+  SKILL_MAX_LEVEL,
+  MENTOR_BRANCH_BY_ID,
+  MENTOR_BRANCHES,
+  MENTOR_NODE_BY_ID,
+  MENTOR_TREE_CONFIG,
+  NPC_PROFILES,
+  pickNpcTalkLine,
+  type NpcQuestState,
+  canInvestMentorNode,
+  canRemoveMentorNode,
+  computeMentorBonuses,
+  createEmptyMentorState,
+  getBranchSpentPoints,
+  getNodeRank,
+  getTotalSpentPoints,
+  type MentorBranchId,
+  type MentorTotalBonuses,
+  type MentorTreeState,
+  type BossPityState,
+  type DropGearCatalogEntry,
+  type GearTierNumber,
+  type GroundDropItem,
+  type MobDropCategory,
   getActiveSetBonusSummary,
   getActiveSetBonuses,
   getGearCatalogById,
@@ -23,6 +62,7 @@ import {
   gearRarityTag,
   makeEquippedItemFromCatalog,
   makeGearBagItem,
+  matchesKeybind,
   pickNpcDialogue,
   raceDisplayName,
   RACES,
@@ -31,7 +71,9 @@ import {
   rollGearDrop,
   rollSkhPiece,
   buildDiscipleSkills,
-  computeCombatTnAndPowerGain,
+  ACTIVE_POWER_GAIN_CONFIG,
+  computeHitAndKillPowerGain,
+  formatPowerGainCompact,
   createDiscipleFromTemplate,
   BONUS_DROP_META,
   calcBalancedDiscipleStats,
@@ -73,1311 +115,76 @@ import type { RemotePlayerState } from '../net/multiplayer';
 import { SoundEngine } from './sound';
 import { KI_RAMPS, PixelFXLayer } from './pixelfx';
 
-const DIR8_NAMES = [
-  'front',
-  'front_left',
-  'left',
-  'back_left',
-  'back',
-  'back_right',
-  'right',
-  'front_right',
-] as const;
+import {
+  DIR8_NAMES, EARTH_SUPER_KAME_RAMP, getEarthSprites, NAMEK_SPRITE_SHEETS, NAMEK_SHEET_FRAMES,
+  getNamekSprite, preloadNamekAssets, EARTH_SPRITE_SHEETS, getEarthSprite, preloadEarthAssets,
+  FRIEZA_SPRITE_SHEETS, RACE_FLY_SHEETS, getRaceFlyImg, getFriezaSprite, preloadFriezaAssets,
+  getFriezaSheetOrIdle, DISCIPLE_SPRITE_KEYS, DISCIPLE_SPRITE_SHEET_DEFS, getDiscipleSprite,
+  preloadDiscipleSprites, getDisciplePortraitSrc, getSummonSprite, GOKU_WALK_SHEETS, GOKU_WALK_ROWS,
+  getGokuWalkV2, GOKU_FLY_SHEETS, getGokuFlySheet, getGokuKameSprites, GOKU_HURT_W, GOKU_HURT_H,
+  getGokuHurtAtlas, GOKU_MELEE_SHEETS, getGokuMeleeV2, TRANSFORM_DEFS, FORM_WALK_SHEETS,
+  FORM_HURT_SHEETS, FORM_MELEE_SHEETS, FORM_KAME_SHEETS, AURA_VFX_SHEETS, LEVITATE_ROCK_CELL,
+  getLevitateRocksAtlas, KAME_CHARGE_CELL, getKameChargeVfx, KAME_BEAM_W, KAME_BEAM_H, getKameBeamVfx,
+  AURA_CYAN_W, AURA_CYAN_H, getAuraCyanVfx, getBeamTrenchVfx, GOKU_POWERUP_W, GOKU_POWERUP_H,
+  getGokuPowerupAtlas, getFormWalkImg, SKILL_VFX_SRCS, getSkillVfxImg, SKILL_VFX_ANIM_SRCS,
+  SKILL_VFX_ANIM_SIZE, getSkillVfxAnimImg, GOKU_SKILL_CAST_SHEETS, getGokuSkillCastImg,
+  APE_SKILL_SHEETS, getApeSkillImg, getBlackSilhouette, APE_SPRITE_SRCS, APE_WALK_FW, APE_WALK_FH,
+  APE_WALK_FRAMES, APE_ACTION_FW, APE_ACTION_FH, APE_TRANSFORM_FW, APE_TRANSFORM_FH, APE_FRAMES,
+  getApeSpriteImg, preloadSaiyanAssets, drawSmoothStripFrame, getTransformedGokuSprite,
+  MOB_SPRITE_DEFS, getMobSprites, getPortraitImg, MAP_ASSET_SRCS, getMapAssets, getDir8FromVector,
+  type NamekSheetKey, type EarthSheetKey, type FriezaSheetKey, type RaceFlyGroup, type RaceFlyDir,
+  type DiscipleSheetName, type SummonSpriteKey, type GokuWalkSheetKey, type GokuFlySheetKey,
+  type GokuMeleeKey, type TransformForm, type FormDirKey, type FormWalkSheetDef, type SkillVfxKey,
+  type SkillVfxAnimKey, type GokuSkillCastKey, type ApeSkillKey, type MobSpriteKind, type MapAssetKey,
+} from './worldAssets';
+export {
+  DISCIPLE_SPRITE_KEYS, DISCIPLE_SPRITE_SHEET_DEFS, getDiscipleSprite,
+  preloadDiscipleSprites, getDisciplePortraitSrc, type DiscipleSheetName, type TransformForm,
+} from './worldAssets';
+export { CharacterPreview2D } from './characterPreview';
+import {
+  THEMES, type EnemyProjectile, type MobEntity, type RemotePlayerView, type Projectile, type TreeProp,
+  type MushroomProp, type TuskProp, type DebrisParticle, type ScorchMark, type ThemePalette,
+} from './worldTypes';
+import {
+  buildBestiaryZoneMobs,
+  computeMobIncomingDamage,
+  drawMobEliteBossAura,
+  drawMobGroundWarning,
+  respawnBestiaryMob,
+  stepMobBestiaryAi,
+} from './systems/mobBestiarySystem';
+import {
+  EARTH_ZONE_LAYOUTS,
+  normalizeEarthZoneId,
+  type CustomZoneLayout,
+  type CustomZoneNpc,
+} from '../data/earthZoneLayouts';
+import {
+  buildZoneMobs,
+  clampEarthWalkPosition,
+  drawNpcQuestMarker,
+  drawZoneNpc,
+  drawZoneProp,
+  getEarthZoneAt,
+  isPointOnEarthLand,
+  renderEarthSeaHint,
+  renderEarthWorldGround,
+  resolveEarthWorldCollisions,
+  type ZoneCamera,
+  type ZonePropDrawOpts,
+} from './systems/zoneSystem';
 
-const EARTH_SUPER_KAME_RAMP: readonly string[] = ['#1e3a8a', '#2563eb', '#60a5fa', '#bfdbfe', '#eff6ff', '#ffffff'];
-
-let earthSpritesCache: Record<string, HTMLImageElement> | null = null;
-function getEarthSprites(): Record<string, HTMLImageElement> {
-  if (earthSpritesCache) return earthSpritesCache;
-  earthSpritesCache = {};
-  for (const name of DIR8_NAMES) {
-    const img = new Image();
-    img.src = `/assets/sprites/earth/${name}.png`;
-    earthSpritesCache[name] = img;
-  }
-  return earthSpritesCache;
-}
-
-// Bộ 10 dải sprite 16-bit chiến binh Namek (4 frame ngang / file)
-type NamekSheetKey = 'down' | 'up' | 'right' | 'action' | 'giant_transform' | 'flurry' | 'cast_masenko' | 'cast_heal' | 'cast_chocolate' | 'cast_mafuba';
-const NAMEK_SPRITE_SHEETS: Record<NamekSheetKey, { src: string; cw: number; ch: number }> = {
-  down: { src: '/assets/sprites/namek/walk_down.png', cw: 162, ch: 219 },
-  up: { src: '/assets/sprites/namek/walk_up.png', cw: 151, ch: 220 },
-  right: { src: '/assets/sprites/namek/walk_right.png', cw: 180, ch: 215 },
-  action: { src: '/assets/sprites/namek/action.png', cw: 230, ch: 216 },
-  giant_transform: { src: '/assets/sprites/namek/giant_transform.png', cw: 231, ch: 246 },
-  flurry: { src: '/assets/sprites/namek/flurry.png', cw: 216, ch: 219 },
-  cast_masenko: { src: '/assets/sprites/namek/cast_masenko.png', cw: 238, ch: 221 },
-  cast_heal: { src: '/assets/sprites/namek/cast_heal.png', cw: 184, ch: 236 },
-  cast_chocolate: { src: '/assets/sprites/namek/cast_chocolate.png', cw: 240, ch: 228 },
-  cast_mafuba: { src: '/assets/sprites/namek/cast_mafuba.png', cw: 232, ch: 226 },
-};
-const NAMEK_SHEET_FRAMES = 4;
-const namekSpriteCache: Partial<Record<NamekSheetKey, HTMLImageElement>> = {};
-function getNamekSprite(key: NamekSheetKey): HTMLImageElement {
-  if (!namekSpriteCache[key]) {
-    const im = new Image();
-    im.src = NAMEK_SPRITE_SHEETS[key].src;
-    namekSpriteCache[key] = im;
-  }
-  return namekSpriteCache[key]!;
-}
-function preloadNamekAssets() {
-  (Object.keys(NAMEK_SPRITE_SHEETS) as NamekSheetKey[]).forEach((k) => getNamekSprite(k));
-  (Object.keys(SUMMON_SPRITE_SRCS) as SummonSpriteKey[]).forEach((k) => getSummonSprite(k));
-}
-
-// Bộ 10 sprite sheet 16-bit chiến binh Trái Đất (4 dải đi/đánh + 6 dải tung chiêu)
-type EarthSheetKey =
-  | 'walk_down'
-  | 'walk_up'
-  | 'walk_right'
-  | 'action'
-  | 'cast_kame'
-  | 'cast_solar'
-  | 'cast_teleport'
-  | 'cast_spirit_bomb'
-  | 'cast_kaioken'
-  | 'cast_hypnosis'
-  | 'hurt';
-const EARTH_SPRITE_SHEETS: Record<EarthSheetKey, { src: string; cw: number; ch: number; frames: number }> = {
-  walk_down: { src: '/assets/sprites/earth/walk_down.png', cw: 132, ch: 232, frames: 4 },
-  walk_up: { src: '/assets/sprites/earth/walk_up.png', cw: 122, ch: 233, frames: 4 },
-  walk_right: { src: '/assets/sprites/earth/walk_right.png', cw: 164, ch: 222, frames: 4 },
-  action: { src: '/assets/sprites/earth/action.png', cw: 233, ch: 228, frames: 4 },
-  cast_kame: { src: '/assets/sprites/earth/cast_kame.png', cw: 240, ch: 228, frames: 4 },
-  cast_solar: { src: '/assets/sprites/earth/cast_solar.png', cw: 152, ch: 229, frames: 2 },
-  cast_teleport: { src: '/assets/sprites/earth/cast_teleport.png', cw: 177, ch: 233, frames: 2 },
-  cast_spirit_bomb: { src: '/assets/sprites/earth/cast_spirit_bomb.png', cw: 184, ch: 227, frames: 4 },
-  cast_kaioken: { src: '/assets/sprites/earth/cast_kaioken.png', cw: 172, ch: 229, frames: 2 },
-  cast_hypnosis: { src: '/assets/sprites/earth/cast_hypnosis.png', cw: 175, ch: 230, frames: 2 },
-  hurt: { src: '/assets/sprites/earth/hurt.png', cw: 208, ch: 230, frames: 4 },
-};
-const earthSpriteCache: Partial<Record<EarthSheetKey, HTMLImageElement>> = {};
-function getEarthSprite(key: EarthSheetKey): HTMLImageElement {
-  if (!earthSpriteCache[key]) {
-    const im = new Image();
-    im.src = EARTH_SPRITE_SHEETS[key].src;
-    earthSpriteCache[key] = im;
-  }
-  return earthSpriteCache[key]!;
-}
-function preloadEarthAssets() {
-  (Object.keys(EARTH_SPRITE_SHEETS) as EarthSheetKey[]).forEach((k) => getEarthSprite(k));
-}
-
-// Bộ sprite sheet 16-bit tộc Frieza (Băng Giá): đi 8 frame + idle + action/hurt/các dáng tung chiêu (fallback về idle nếu chưa tải xong)
-type FriezaSheetKey =
-  | 'walk_down'
-  | 'walk_up'
-  | 'walk_right'
-  | 'idle'
-  | 'action'
-  | 'hurt'
-  | 'cast_beam'
-  | 'cast_saucer'
-  | 'cast_sky'
-  | 'cast_telekinesis';
-const FRIEZA_SPRITE_SHEETS: Record<FriezaSheetKey, { src: string; cw: number; ch: number; frames: number }> = {
-  walk_down: { src: '/assets/sprites/frieza/walk_down.png', cw: 149, ch: 238, frames: 8 },
-  walk_up: { src: '/assets/sprites/frieza/walk_up.png', cw: 138, ch: 238, frames: 8 },
-  walk_right: { src: '/assets/sprites/frieza/walk_right.png', cw: 157, ch: 238, frames: 8 },
-  idle: { src: '/assets/sprites/frieza/idle.png', cw: 193, ch: 238, frames: 1 },
-  action: { src: '/assets/sprites/frieza/action.png', cw: 288, ch: 238, frames: 4 },
-  hurt: { src: '/assets/sprites/frieza/hurt.png', cw: 266, ch: 238, frames: 4 },
-  cast_beam: { src: '/assets/sprites/frieza/cast_beam.png', cw: 256, ch: 238, frames: 2 },
-  cast_saucer: { src: '/assets/sprites/frieza/cast_saucer.png', cw: 314, ch: 238, frames: 2 },
-  cast_sky: { src: '/assets/sprites/frieza/cast_sky.png', cw: 198, ch: 238, frames: 3 },
-  cast_telekinesis: { src: '/assets/sprites/frieza/cast_telekinesis.png', cw: 204, ch: 238, frames: 1 },
-};
-const friezaSpriteCache: Partial<Record<FriezaSheetKey, HTMLImageElement>> = {};
-const friezaGoldenSpriteCache: Partial<Record<FriezaSheetKey, HTMLImageElement>> = {};
-
-// ---- Bộ Bay 4 hướng (phím F) cho Namek, Trái Đất, Frieza & Golden Frieza ----
-type RaceFlyGroup = 'namek' | 'earth' | 'frieza' | 'frieza_golden';
-type RaceFlyDir = 'hover' | 'right' | 'front' | 'back';
-const RACE_FLY_SHEETS: Record<RaceFlyGroup, Record<RaceFlyDir, { src: string; cw: number; ch: number; scale: number }>> = {
-  earth: {
-    hover: { src: '/assets/sprites/earth/fly_hover.png', cw: 131, ch: 232, scale: 0.96 },
-    right: { src: '/assets/sprites/earth/fly_right.png', cw: 231, ch: 188, scale: 0.72 },
-    front: { src: '/assets/sprites/earth/fly_front.png', cw: 184, ch: 193, scale: 0.80 },
-    back:  { src: '/assets/sprites/earth/fly_back.png',  cw: 155, ch: 225, scale: 0.92 },
-  },
-  namek: {
-    hover: { src: '/assets/sprites/namek/fly_hover.png', cw: 188, ch: 254, scale: 1.00 },
-    right: { src: '/assets/sprites/namek/fly_right.png', cw: 248, ch: 155, scale: 0.58 },
-    front: { src: '/assets/sprites/namek/fly_front.png', cw: 233, ch: 195, scale: 0.78 },
-    back:  { src: '/assets/sprites/namek/fly_back.png',  cw: 213, ch: 245, scale: 0.94 },
-  },
-  frieza: {
-    hover: { src: '/assets/sprites/frieza/fly_hover.png', cw: 128, ch: 224, scale: 0.96 },
-    right: { src: '/assets/sprites/frieza/fly_right.png', cw: 232, ch: 105, scale: 0.43 },
-    front: { src: '/assets/sprites/frieza/fly_front.png', cw: 193, ch: 197, scale: 0.80 },
-    back:  { src: '/assets/sprites/frieza/fly_back.png',  cw: 148, ch: 227, scale: 0.94 },
-  },
-  frieza_golden: {
-    hover: { src: '/assets/sprites/frieza_golden/fly_hover.png', cw: 138, ch: 241, scale: 0.96 },
-    right: { src: '/assets/sprites/frieza_golden/fly_right.png', cw: 238, ch: 122, scale: 0.47 },
-    front: { src: '/assets/sprites/frieza_golden/fly_front.png', cw: 212, ch: 216, scale: 0.82 },
-    back:  { src: '/assets/sprites/frieza_golden/fly_back.png',  cw: 138, ch: 234, scale: 0.94 },
-  },
-};
-const raceFlyImgCache = new Map<string, HTMLImageElement>();
-function getRaceFlyImg(group: RaceFlyGroup, dir: RaceFlyDir): HTMLImageElement {
-  const k = `${group}_${dir}`;
-  let im = raceFlyImgCache.get(k);
-  if (!im) {
-    im = new Image();
-    im.src = RACE_FLY_SHEETS[group][dir].src;
-    raceFlyImgCache.set(k, im);
-  }
-  return im;
-}
-function getFriezaSprite(key: FriezaSheetKey, golden = false): HTMLImageElement {
-  const cache = golden ? friezaGoldenSpriteCache : friezaSpriteCache;
-  if (!cache[key]) {
-    const im = new Image();
-    im.src = golden
-      ? FRIEZA_SPRITE_SHEETS[key].src.replace('/sprites/frieza/', '/sprites/frieza_golden/')
-      : FRIEZA_SPRITE_SHEETS[key].src;
-    cache[key] = im;
-  }
-  return cache[key]!;
-}
-function preloadFriezaAssets() {
-  (Object.keys(FRIEZA_SPRITE_SHEETS) as FriezaSheetKey[]).forEach((k) => {
-    getFriezaSprite(k, false);
-    getFriezaSprite(k, true);
-  });
-}
-/** Lấy ảnh sheet Frieza (hoặc bản Hoàng Kim vàng-tím thật) kèm fallback về idle nếu chưa tải xong */
-function getFriezaSheetOrIdle(key: FriezaSheetKey, golden = false): { key: FriezaSheetKey; img: HTMLImageElement } {
-  const img = getFriezaSprite(key, golden);
-  if (img.complete && img.naturalWidth > 0) return { key, img };
-  if (golden) {
-    const baseImg = getFriezaSprite(key, false);
-    if (baseImg.complete && baseImg.naturalWidth > 0) return { key, img: baseImg };
-  }
-  return { key: 'idle', img: getFriezaSprite('idle', golden) };
-}
-
-// ---- Bộ sprite 7 loại đệ tử: /assets/sprites/disciples/{super_buu,mabuu_jin,broly,saiyan,namek,earth,frieza}/ ----
-export type DiscipleSheetName = 'walk_down' | 'walk_up' | 'walk_right' | 'combat';
-export const DISCIPLE_SPRITE_KEYS = ['saiyan', 'namek', 'earth', 'frieza', 'mabuu_jin', 'broly', 'super_buu'] as const;
-export const DISCIPLE_SPRITE_SHEET_DEFS: Record<DiscipleSheetName, { src: (key: string) => string; cw: number; ch: number; frames: number }> = {
-  walk_down: { src: (k) => `/assets/sprites/disciples/${k}/walk_down.png`, cw: 128, ch: 128, frames: 4 },
-  walk_up: { src: (k) => `/assets/sprites/disciples/${k}/walk_up.png`, cw: 128, ch: 128, frames: 4 },
-  walk_right: { src: (k) => `/assets/sprites/disciples/${k}/walk_right.png`, cw: 128, ch: 128, frames: 4 },
-  combat: { src: (k) => `/assets/sprites/disciples/${k}/combat.png`, cw: 128, ch: 128, frames: 4 },
-};
-const discipleSpriteCache = new Map<string, HTMLImageElement>();
-export function getDiscipleSprite(spriteKey: string, sheet: DiscipleSheetName): HTMLImageElement {
-  const key = `${spriteKey}/${sheet}`;
-  let im = discipleSpriteCache.get(key);
-  if (!im) {
-    im = new Image();
-    im.src = `/assets/sprites/disciples/${spriteKey}/${sheet}.png`;
-    discipleSpriteCache.set(key, im);
-  }
-  return im;
-}
-export function preloadDiscipleSprites(): void {
-  for (const k of DISCIPLE_SPRITE_KEYS) {
-    for (const sh of Object.keys(DISCIPLE_SPRITE_SHEET_DEFS) as DiscipleSheetName[]) getDiscipleSprite(k, sh);
-  }
-}
-export function getDisciplePortraitSrc(spriteKey: string): string {
-  return `/assets/sprites/disciples/${spriteKey}/portrait.png`;
-}
-
-// Bộ 9 sprite sheet RGBA triệu hồi Tambourine (Demon Egg) & Cymbal (Dragon Egg)
-const SUMMON_SPRITE_SRCS = {
-  tambourine_idle: '/assets/sprites/summons/tambourine_idle.png',
-  tambourine_walk: '/assets/sprites/summons/tambourine_walk.png',
-  tambourine_attack: '/assets/sprites/summons/tambourine_attack.png',
-  tambourine_hatch: '/assets/sprites/summons/tambourine_hatch.png',
-  cymbal_idle: '/assets/sprites/summons/cymbal_idle.png',
-  cymbal_walk: '/assets/sprites/summons/cymbal_walk.png',
-  cymbal_attack: '/assets/sprites/summons/cymbal_attack.png',
-  cymbal_roar: '/assets/sprites/summons/cymbal_roar.png',
-  cymbal_hatch: '/assets/sprites/summons/cymbal_hatch.png',
-} as const;
-type SummonSpriteKey = keyof typeof SUMMON_SPRITE_SRCS;
-const summonSpriteCache = new Map<SummonSpriteKey, HTMLImageElement>();
-function getSummonSprite(key: SummonSpriteKey): HTMLImageElement {
-  let im = summonSpriteCache.get(key);
-  if (!im) {
-    im = new Image();
-    im.src = SUMMON_SPRITE_SRCS[key];
-    summonSpriteCache.set(key, im);
-  }
-  return im;
-}
-
-// 8-direction dedicated Goku walk strips v2 (exact 2.8-head proportions)
-type GokuWalkSheetKey = 'front' | 'back' | 'right' | 'front_right' | 'back_right';
-const GOKU_WALK_SHEETS: Record<GokuWalkSheetKey, { src: string; cw: number; ch: number }> = {
-  front: { src: '/assets/sprites/goku_walk_v2/front/atlas.png', cw: 269, ch: 457 },
-  back: { src: '/assets/sprites/goku_walk_v2/back/atlas.png', cw: 253, ch: 432 },
-  right: { src: '/assets/sprites/goku_walk_right_v2/atlas.png', cw: 261, ch: 425 },
-  front_right: { src: '/assets/sprites/goku_walk_v2/front_right/atlas.png', cw: 262, ch: 485 },
-  back_right: { src: '/assets/sprites/goku_walk_v2/back_right/atlas.png', cw: 258, ch: 460 },
-};
-const GOKU_WALK_ROWS: Record<
-  (typeof DIR8_NAMES)[number],
-  { sheet: GokuWalkSheetKey; scale: number; scaleX?: number; flipX?: boolean }
-> = {
-  front: { sheet: 'front', scale: 0.905 },
-  back: { sheet: 'back', scale: 0.917 },
-  right: { sheet: 'right', scale: 0.910 },
-  left: { sheet: 'right', scale: 0.910, flipX: true },
-  front_right: { sheet: 'front_right', scale: 0.885, scaleX: 1.07 },
-  front_left: { sheet: 'front_right', scale: 0.885, scaleX: 1.07, flipX: true },
-  back_right: { sheet: 'back_right', scale: 0.895, scaleX: 1.04 },
-  back_left: { sheet: 'back_right', scale: 0.895, scaleX: 1.04, flipX: true },
-};
-const gokuWalkV2Cache: Partial<Record<GokuWalkSheetKey, HTMLImageElement>> = {};
-function getGokuWalkV2(key: GokuWalkSheetKey): HTMLImageElement {
-  if (!gokuWalkV2Cache[key]) {
-    const im = new Image();
-    im.src = GOKU_WALK_SHEETS[key].src;
-    gokuWalkV2Cache[key] = im;
-  }
-  return gokuWalkV2Cache[key]!;
-}
-
-type GokuFlySheetKey = 'right' | 'front_right' | 'front' | 'back' | 'back_right' | 'hover';
-const GOKU_FLY_SHEETS: Record<GokuFlySheetKey, { src: string; cw: number; ch: number; scale: number }> = {
-  right: { src: '/assets/sprites/goku_fly/fly_right.png', cw: 233, ch: 164, scale: 0.64 },
-  front_right: { src: '/assets/sprites/goku_fly/fly_front_right.png', cw: 212, ch: 162, scale: 0.65 },
-  front: { src: '/assets/sprites/goku_fly/fly_front.png', cw: 190, ch: 231, scale: 0.68 },
-  back: { src: '/assets/sprites/goku_fly/fly_back.png', cw: 166, ch: 264, scale: 0.82 },
-  back_right: { src: '/assets/sprites/goku_fly/fly_back_right.png', cw: 200, ch: 246, scale: 0.78 },
-  hover: { src: '/assets/sprites/goku_fly/fly_hover.png', cw: 160, ch: 267, scale: 0.91 },
-};
-const gokuFlyCache: Partial<Record<GokuFlySheetKey, HTMLImageElement>> = {};
-function getGokuFlySheet(key: GokuFlySheetKey): HTMLImageElement {
-  if (!gokuFlyCache[key]) {
-    const im = new Image();
-    im.src = GOKU_FLY_SHEETS[key].src;
-    gokuFlyCache[key] = im;
-  }
-  return gokuFlyCache[key]!;
-}
-
-let gokuKameCache: Record<string, HTMLImageElement> | null = null;
-function getGokuKameSprites(): Record<'side0' | 'side1' | 'side2' | 'side3' | 'frontC' | 'frontF' | 'backC' | 'backF', HTMLImageElement> {
-  if (!gokuKameCache) {
-    const mk = (src: string) => { const im = new Image(); im.src = src; return im; };
-    gokuKameCache = {
-      side0: mk('/assets/sprites/goku_kame_v3_side/frames/kame_0.png'),
-      side1: mk('/assets/sprites/goku_kame_v3_side/frames/kame_1.png'),
-      side2: mk('/assets/sprites/goku_kame_v3_side/frames/kame_2.png'),
-      side3: mk('/assets/sprites/goku_kame_v3_side/frames/kame_3.png'),
-      frontC: mk('/assets/sprites/goku_kame_v2_ud/frames/front_0.png'),
-      frontF: mk('/assets/sprites/goku_kame_v2_ud/frames/front_1.png'),
-      backC: mk('/assets/sprites/goku_kame_v2_ud/frames/back_0.png'),
-      backF: mk('/assets/sprites/goku_kame_v2_ud/frames/back_1.png'),
-    };
-  }
-  return gokuKameCache as Record<'side0' | 'side1' | 'side2' | 'side3' | 'frontC' | 'frontF' | 'backC' | 'backF', HTMLImageElement>;
-}
-
-const GOKU_HURT_W = 281;
-const GOKU_HURT_H = 290;
-let gokuHurtAtlasCache: HTMLImageElement | null = null;
-function getGokuHurtAtlas(): HTMLImageElement {
-  if (!gokuHurtAtlasCache) {
-    gokuHurtAtlasCache = new Image();
-    gokuHurtAtlasCache.src = '/assets/sprites/goku_hurt_v2/atlas.png';
-  }
-  return gokuHurtAtlasCache;
-}
-
-type GokuMeleeKey = 'right' | 'front' | 'back';
-const GOKU_MELEE_SHEETS: Record<GokuMeleeKey, { src: string; cw: number; ch: number; scale: number }> = {
-  right: { src: '/assets/sprites/goku_melee_v2/right/atlas.png', cw: 282, ch: 389, scale: 0.927 },
-  front: { src: '/assets/sprites/goku_melee_v2/front/atlas.png', cw: 269, ch: 489, scale: 0.902 },
-  back: { src: '/assets/sprites/goku_melee_v2/back/atlas.png', cw: 278, ch: 460, scale: 0.931 },
-};
-const gokuMeleeV2Cache: Partial<Record<GokuMeleeKey, HTMLImageElement>> = {};
-function getGokuMeleeV2(key: GokuMeleeKey): HTMLImageElement {
-  if (!gokuMeleeV2Cache[key]) {
-    const im = new Image();
-    im.src = GOKU_MELEE_SHEETS[key].src;
-    gokuMeleeV2Cache[key] = im;
-  }
-  return gokuMeleeV2Cache[key]!;
-}
-
-export type TransformForm = 'none' | 'kaioken' | 'ssj' | 'ssg' | 'ui';
-const TRANSFORM_DEFS: Record<
-  Exclude<TransformForm, 'none'>,
-  {
-    label: string;
-    viDesc: string;
-    dmgMult: number;
-    speedMult: number;
-    color: string;
-    glow: string;
-    flashRgb: string;
-    hairPal: [[number, number, number], [number, number, number], [number, number, number]];
-  }
-> = {
-  kaioken: {
-    label: 'KAIOKEN',
-    viDesc: 'Giới Vương Quyền (+35% ST · +12% Tốc)',
-    dmgMult: 1.35,
-    speedMult: 1.12,
-    color: '#ef4444',
-    glow: '#fca5a5',
-    flashRgb: '239, 68, 68',
-    hairPal: [[52, 14, 18], [116, 24, 34], [218, 56, 64]],
-  },
-  ssj: {
-    label: 'SUPER SAIYAN',
-    viDesc: 'Siêu Xayda (+65% ST · +18% Tốc)',
-    dmgMult: 1.65,
-    speedMult: 1.18,
-    color: '#facc15',
-    glow: '#fef08a',
-    flashRgb: '254, 240, 138',
-    hairPal: [[182, 122, 10], [248, 202, 28], [254, 246, 154]],
-  },
-  ssg: {
-    label: 'SUPER SAIYAN GOD',
-    viDesc: 'Siêu Xayda Thần (+110% ST · +24% Tốc)',
-    dmgMult: 2.1,
-    speedMult: 1.24,
-    color: '#f43f5e',
-    glow: '#fda4af',
-    flashRgb: '244, 63, 94',
-    hairPal: [[134, 18, 48], [224, 28, 72], [253, 132, 156]],
-  },
-  ui: {
-    label: 'ULTRA INSTINCT',
-    viDesc: 'Bản Năng Vô Cực (+160% ST · +30% Tốc)',
-    dmgMult: 2.6,
-    speedMult: 1.3,
-    color: '#e0f2fe',
-    glow: '#7dd3fc',
-    flashRgb: '224, 231, 255',
-    hairPal: [[126, 146, 178], [214, 228, 246], [248, 252, 255]],
-  },
-};
-
-const gokuTransformedSpriteCache = new Map<string, HTMLCanvasElement>();
-
-type FormDirKey = 'right' | 'front' | 'back' | 'front_right' | 'back_right';
-interface FormWalkSheetDef {
-  src: string;
-  cw: number;
-  ch: number;
-  idleCol: number;
-  scale: number;
-}
-const FORM_WALK_SHEETS: Partial<Record<Exclude<TransformForm, 'none'>, Partial<Record<FormDirKey, FormWalkSheetDef>>>> = {
-  ssj: {
-    right: {
-      src: '/assets/sprites/goku_ssj/right/atlas.png',
-      cw: 236,
-      ch: 414,
-      idleCol: 0,
-      scale: 0.93,
-    },
-    front: {
-      src: '/assets/sprites/goku_ssj/front/atlas.png',
-      cw: 210,
-      ch: 418,
-      idleCol: 0,
-      scale: 0.93,
-    },
-    back: {
-      src: '/assets/sprites/goku_ssj/back/atlas.png',
-      cw: 208,
-      ch: 414,
-      idleCol: 0,
-      scale: 0.93,
-    },
-    front_right: {
-      src: '/assets/sprites/goku_ssj/front_right/atlas.png',
-      cw: 236,
-      ch: 414,
-      idleCol: 0,
-      scale: 0.93,
-    },
-    back_right: {
-      src: '/assets/sprites/goku_ssj/back_right/atlas.png',
-      cw: 220,
-      ch: 416,
-      idleCol: 0,
-      scale: 0.93,
-    },
-  },
-};
-
-const FORM_HURT_SHEETS: Partial<Record<Exclude<TransformForm, 'none'>, { src: string; cw: number; ch: number; scale: number }>> = {
-  ssj: {
-    src: '/assets/sprites/goku_ssj/hurt/atlas.png',
-    cw: 310,
-    ch: 412,
-    scale: 0.93,
-  },
-};
-
-const FORM_MELEE_SHEETS: Partial<
-  Record<Exclude<TransformForm, 'none'>, Record<GokuMeleeKey, { src: string; cw: number; ch: number; scale: number }>>
-> = {
-  ssj: {
-    right: { src: '/assets/sprites/goku_ssj/melee_right/atlas.png', cw: 266, ch: 412, scale: 0.93 },
-    front: { src: '/assets/sprites/goku_ssj/melee_front/atlas.png', cw: 212, ch: 412, scale: 0.93 },
-    back: { src: '/assets/sprites/goku_ssj/melee_back/atlas.png', cw: 260, ch: 406, scale: 0.93 },
-  },
-};
-
-const FORM_KAME_SHEETS: Partial<
-  Record<
-    Exclude<TransformForm, 'none'>,
-    {
-      side: { src: string; cw: number; ch: number; scale: number };
-      ud: { src: string; cw: number; ch: number; scale: number };
-    }
-  >
-> = {
-  ssj: {
-    side: { src: '/assets/sprites/goku_ssj/kame_side/atlas.png', cw: 242, ch: 408, scale: 0.93 },
-    ud: { src: '/assets/sprites/goku_ssj/kame_ud/atlas.png', cw: 224, ch: 410, scale: 0.93 },
-  },
-};
-
-const AURA_VFX_SHEETS: Partial<Record<Exclude<TransformForm, 'none'>, { src: string; cw: number; ch: number; height: number }>> = {
-  ssj: {
-    src: '/assets/vfx/aura_ssj/atlas.png',
-    cw: 272,
-    ch: 412,
-    height: 186,
-  },
-};
-
-const LEVITATE_ROCK_CELL = 174;
-let levitateRocksCache: HTMLImageElement | null = null;
-function getLevitateRocksAtlas(): HTMLImageElement {
-  if (!levitateRocksCache) {
-    levitateRocksCache = new Image();
-    levitateRocksCache.src = '/assets/vfx/levitate_rocks/atlas.png';
-  }
-  return levitateRocksCache;
-}
-
-const KAME_CHARGE_CELL = 262;
-let kameChargeVfxCache: HTMLImageElement | null = null;
-function getKameChargeVfx(): HTMLImageElement {
-  if (!kameChargeVfxCache) {
-    kameChargeVfxCache = new Image();
-    kameChargeVfxCache.src = '/assets/vfx/kame_charge/atlas.png';
-  }
-  return kameChargeVfxCache;
-}
-
-const KAME_BEAM_W = 926;
-const KAME_BEAM_H = 146;
-let kameBeamVfxCache: HTMLImageElement | null = null;
-function getKameBeamVfx(): HTMLImageElement {
-  if (!kameBeamVfxCache) {
-    kameBeamVfxCache = new Image();
-    kameBeamVfxCache.src = '/assets/vfx/kame_beam/atlas.png';
-  }
-  return kameBeamVfxCache;
-}
-
-const AURA_CYAN_W = 262;
-const AURA_CYAN_H = 394;
-let auraCyanVfxCache: HTMLImageElement | null = null;
-function getAuraCyanVfx(): HTMLImageElement {
-  if (!auraCyanVfxCache) {
-    auraCyanVfxCache = new Image();
-    auraCyanVfxCache.src = '/assets/vfx/aura_cyan/atlas.png';
-  }
-  return auraCyanVfxCache;
-}
-
-let beamTrenchVfxCache: HTMLImageElement | null = null;
-function getBeamTrenchVfx(): HTMLImageElement {
-  if (!beamTrenchVfxCache) {
-    beamTrenchVfxCache = new Image();
-    beamTrenchVfxCache.src = '/assets/vfx/beam_trench/trench.png';
-  }
-  return beamTrenchVfxCache;
-}
-
-const GOKU_POWERUP_W = 258;
-const GOKU_POWERUP_H = 462;
-let gokuPowerupCache: HTMLImageElement | null = null;
-function getGokuPowerupAtlas(): HTMLImageElement {
-  if (!gokuPowerupCache) {
-    gokuPowerupCache = new Image();
-    gokuPowerupCache.src = '/assets/sprites/goku_powerup/atlas.png';
-  }
-  return gokuPowerupCache;
-}
-const formWalkImgCache = new Map<string, HTMLImageElement>();
-function getFormWalkImg(src: string): HTMLImageElement {
-  let im = formWalkImgCache.get(src);
-  if (!im) {
-    im = new Image();
-    im.src = src;
-    formWalkImgCache.set(src, im);
-  }
-  return im;
-}
-// ---- Bộ VFX 16-bit cho 9 chiêu Xayda + sprite Biến Khỉ Khổng Lồ ----
-const SKILL_VFX_SRCS = {
-  atomic: '/assets/vfx/skills/atomic.png',
-  self_destruct: '/assets/vfx/skills/self_destruct.png',
-  energy_shield: '/assets/vfx/skills/energy_shield.png',
-  cadic_barrage: '/assets/vfx/skills/cadic_barrage.png',
-} as const;
-type SkillVfxKey = keyof typeof SKILL_VFX_SRCS;
-const skillVfxImgCache = new Map<SkillVfxKey, HTMLImageElement>();
-function getSkillVfxImg(key: SkillVfxKey): HTMLImageElement {
-  let im = skillVfxImgCache.get(key);
-  if (!im) {
-    im = new Image();
-    im.src = SKILL_VFX_SRCS[key];
-    skillVfxImgCache.set(key, im);
-  }
-  return im;
-}
-const SKILL_VFX_ANIM_SRCS = {
-  atomic: '/assets/vfx/skills/atomic_anim.png',
-  atomic_trail: '/assets/vfx/skills/atomic_trail_anim.png',
-  atomic_impact: '/assets/vfx/skills/atomic_impact_anim.png',
-  regen: '/assets/vfx/skills/regen_anim.png',
-  self_destruct: '/assets/vfx/skills/self_destruct_anim.png',
-  sd_ground: '/assets/vfx/skills/sd_ground_anim.png',
-  sd_crater: '/assets/vfx/skills/sd_crater.png',
-  shield: '/assets/vfx/skills/shield_anim.png',
-  bind: '/assets/vfx/skills/bind_anim.png',
-  bind_beam: '/assets/vfx/skills/bind_beam_anim.png',
-  whistle: '/assets/vfx/skills/whistle_anim.png',
-  whistle_buff: '/assets/vfx/skills/whistle_buff_anim.png',
-  cadic: '/assets/vfx/skills/cadic_anim.png',
-  cadic_trail: '/assets/vfx/skills/cadic_trail_anim.png',
-  cadic_impact: '/assets/vfx/skills/cadic_impact_anim.png',
-  ape_stomp: '/assets/vfx/skills/ape_stomp_anim.png',
-  masenko: '/assets/vfx/skills/masenko_anim.png',
-  masenko_trail: '/assets/vfx/skills/masenko_trail_anim.png',
-  masenko_impact: '/assets/vfx/skills/masenko_impact_anim.png',
-  namek_heal: '/assets/vfx/skills/namek_heal_anim.png',
-  mafuba: '/assets/vfx/skills/mafuba_anim.png',
-  flurry_vfx: '/assets/vfx/skills/flurry_vfx_anim.png',
-  chocolate: '/assets/vfx/skills/chocolate_anim.png',
-  chocolate_beam: '/assets/vfx/skills/chocolate_beam_anim.png',
-  spirit_bomb: '/assets/vfx/skills/spirit_bomb_anim.png',
-  solar_flare: '/assets/vfx/skills/solar_flare_anim.png',
-  solar_stun: '/assets/vfx/skills/solar_stun_anim.png',
-  hypnosis: '/assets/vfx/skills/hypnosis_anim.png',
-  hypnosis_wave: '/assets/vfx/skills/hypnosis_wave_anim.png',
-  hypnosis_sleep: '/assets/vfx/skills/hypnosis_sleep_anim.png',
-  kaioken_aura: '/assets/vfx/skills/kaioken_aura_anim.png',
-  teleport: '/assets/vfx/skills/teleport_anim.png',
-  super_kame: '/assets/vfx/skills/super_kame_anim.png',
-  frieza_death_beam: '/assets/vfx/skills/frieza_death_beam_anim.png',
-  frieza_saucer: '/assets/vfx/skills/frieza_saucer_anim.png',
-  frieza_death_ball: '/assets/vfx/skills/frieza_death_ball_anim.png',
-  frieza_golden_aura: '/assets/vfx/skills/frieza_golden_aura_anim.png',
-  frieza_telekinesis: '/assets/vfx/skills/frieza_telekinesis_anim.png',
-  frieza_nova_strike: '/assets/vfx/skills/frieza_nova_strike_anim.png',
-  frieza_supernova: '/assets/vfx/skills/frieza_supernova_anim.png',
-  kame_orb: '/assets/vfx/skills/kame_orb_anim.png',
-  kame_trail: '/assets/vfx/skills/kame_trail_anim.png',
-  kame_impact: '/assets/vfx/skills/kame_impact_anim.png',
-  spirit_gather: '/assets/vfx/skills/spirit_gather_anim.png',
-  spirit_updraft: '/assets/vfx/skills/spirit_updraft_anim.png',
-  spirit_fall_trail: '/assets/vfx/skills/spirit_fall_trail_anim.png',
-  spirit_crater: '/assets/vfx/skills/spirit_crater.png',
-} as const;
-type SkillVfxAnimKey = keyof typeof SKILL_VFX_ANIM_SRCS;
-const SKILL_VFX_ANIM_SIZE = 256;
-const skillVfxAnimCache = new Map<SkillVfxAnimKey, HTMLImageElement>();
-function getSkillVfxAnimImg(key: SkillVfxAnimKey): HTMLImageElement {
-  let im = skillVfxAnimCache.get(key);
-  if (!im) {
-    im = new Image();
-    im.src = SKILL_VFX_ANIM_SRCS[key];
-    skillVfxAnimCache.set(key, im);
-  }
-  return im;
-}
-const GOKU_SKILL_CAST_SHEETS = {
-  atomic: { src: '/assets/sprites/goku_skills/cast_atomic.png', cw: 187, ch: 226, dur: 0.56 },
-  regen: { src: '/assets/sprites/goku_skills/cast_regen.png', cw: 195, ch: 362, dur: 3.0 },
-  self_destruct: { src: '/assets/sprites/goku_skills/cast_self_destruct.png', cw: 192, ch: 239, dur: 0.86 },
-  shield: { src: '/assets/sprites/goku_skills/cast_shield.png', cw: 195, ch: 227, dur: 0.54 },
-  bind: { src: '/assets/sprites/goku_skills/cast_bind.png', cw: 192, ch: 226, dur: 0.58 },
-  whistle: { src: '/assets/sprites/goku_skills/cast_whistle.png', cw: 132, ch: 239, dur: 0.68 },
-  cadic: { src: '/assets/sprites/goku_skills/cast_cadic.png', cw: 193, ch: 221, dur: 0.44 },
-} as const;
-type GokuSkillCastKey = keyof typeof GOKU_SKILL_CAST_SHEETS;
-const gokuSkillCastCache = new Map<GokuSkillCastKey, HTMLImageElement>();
-function getGokuSkillCastImg(key: GokuSkillCastKey): HTMLImageElement {
-  let im = gokuSkillCastCache.get(key);
-  if (!im) {
-    im = new Image();
-    im.src = GOKU_SKILL_CAST_SHEETS[key].src;
-    gokuSkillCastCache.set(key, im);
-  }
-  return im;
-}
-const APE_SKILL_SHEETS = {
-  galick: { src: '/assets/sprites/goku_ape/ape_galick.png', cw: 265, ch: 235, dur: 0.42 },
-  atomic: { src: '/assets/sprites/goku_ape/ape_atomic.png', cw: 261, ch: 236, dur: 0.56 },
-  regen: { src: '/assets/sprites/goku_ape/ape_regen.png', cw: 245, ch: 237, dur: 0.78 },
-  self_destruct: { src: '/assets/sprites/goku_ape/ape_self_destruct.png', cw: 259, ch: 235, dur: 0.86 },
-  shield: { src: '/assets/sprites/goku_ape/ape_shield.png', cw: 268, ch: 235, dur: 0.54 },
-  bind: { src: '/assets/sprites/goku_ape/ape_bind.png', cw: 260, ch: 231, dur: 0.58 },
-  whistle: { src: '/assets/sprites/goku_ape/ape_whistle.png', cw: 249, ch: 244, dur: 0.68 },
-  cadic: { src: '/assets/sprites/goku_ape/ape_cadic.png', cw: 272, ch: 231, dur: 0.44 },
-} as const;
-type ApeSkillKey = keyof typeof APE_SKILL_SHEETS;
-const apeSkillCache = new Map<ApeSkillKey, HTMLImageElement>();
-function getApeSkillImg(key: ApeSkillKey): HTMLImageElement {
-  let im = apeSkillCache.get(key);
-  if (!im) {
-    im = new Image();
-    im.src = APE_SKILL_SHEETS[key].src;
-    apeSkillCache.set(key, im);
-  }
-  return im;
-}
-const silhouetteCache = new WeakMap<object, HTMLCanvasElement>();
-function getBlackSilhouette(img: CanvasImageSource): HTMLCanvasElement | null {
-  const cached = silhouetteCache.get(img as object);
-  if (cached) return cached;
-  let w = 0;
-  let h = 0;
-  if (img instanceof HTMLImageElement) {
-    if (!img.complete || img.naturalWidth <= 0) return null;
-    w = img.naturalWidth;
-    h = img.naturalHeight;
-  } else if (img instanceof HTMLCanvasElement) {
-    if (img.width <= 0 || img.height <= 0) return null;
-    w = img.width;
-    h = img.height;
-  } else {
-    return null;
-  }
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const cctx = c.getContext('2d');
-  if (!cctx) return null;
-  cctx.drawImage(img, 0, 0);
-  cctx.globalCompositeOperation = 'source-in';
-  cctx.fillStyle = '#000000';
-  cctx.fillRect(0, 0, w, h);
-  silhouetteCache.set(img as object, c);
-  return c;
-}
-
-const APE_SPRITE_SRCS = {
-  walk: '/assets/sprites/goku_ape/ape_walk.png',
-  action: '/assets/sprites/goku_ape/ape_action.png',
-  transform: '/assets/sprites/goku_ape/ape_transform.png',
-} as const;
-const APE_WALK_FW = 261;
-const APE_WALK_FH = 298;
-const APE_WALK_FRAMES = 8;
-const APE_ACTION_FW = 262;
-const APE_ACTION_FH = 250;
-const APE_TRANSFORM_FW = 312;
-const APE_TRANSFORM_FH = 339;
-const APE_FRAMES = 4;
-const apeSpriteImgCache = new Map<'walk' | 'action' | 'transform', HTMLImageElement>();
-function getApeSpriteImg(kind: 'walk' | 'action' | 'transform'): HTMLImageElement {
-  let im = apeSpriteImgCache.get(kind);
-  if (!im) {
-    im = new Image();
-    im.src = APE_SPRITE_SRCS[kind];
-    apeSpriteImgCache.set(kind, im);
-  }
-  return im;
-}
-/** Preload toàn bộ 23 dải animation & VFX Xayda ngay lúc khởi tạo để không bao giờ giật/nháy frame đầu! */
-function preloadSaiyanAssets() {
-  (Object.keys(SKILL_VFX_ANIM_SRCS) as SkillVfxAnimKey[]).forEach((k) => getSkillVfxAnimImg(k));
-  (Object.keys(GOKU_SKILL_CAST_SHEETS) as GokuSkillCastKey[]).forEach((k) => getGokuSkillCastImg(k));
-  (Object.keys(APE_SKILL_SHEETS) as ApeSkillKey[]).forEach((k) => getApeSkillImg(k));
-  (['walk', 'action', 'transform'] as const).forEach((k) => getApeSpriteImg(k));
-}
-/** Vẽ dải 4-frame chuyển tiếp siêu mượt (giữ thân nhân vật đặc 100%, không nháy mờ giữa các frame) */
-function drawSmoothStripFrame(
-  ctx: CanvasRenderingContext2D,
-  img: CanvasImageSource,
-  cw: number,
-  ch: number,
-  frameCount: number,
-  floatFrame: number,
-  dx: number,
-  dy: number,
-  dw: number,
-  dh: number,
-  loop = false,
-  baseAlpha = 1
-) {
-  const f0 = loop
-    ? ((Math.floor(floatFrame) % frameCount) + frameCount) % frameCount
-    : Math.max(0, Math.min(frameCount - 1, Math.floor(floatFrame)));
-  const f1 = loop ? (f0 + 1) % frameCount : Math.min(frameCount - 1, f0 + 1);
-  const frac = floatFrame - Math.floor(floatFrame);
-  // Smoothstep blend mềm mại 55% cuối mỗi frame; giữ f0 đủ đậm để không bị trong suốt/nháy khi chuyển dáng
-  const rawB = f0 === f1 ? 0 : Math.max(0, Math.min(1, (frac - 0.45) / 0.55));
-  const blend = rawB * rawB * (3 - 2 * rawB);
-  if (blend <= 0.01) {
-    ctx.globalAlpha = baseAlpha;
-    ctx.drawImage(img, f0 * cw, 0, cw, ch, dx, dy, dw, dh);
-  } else {
-    ctx.globalAlpha = baseAlpha * (1 - blend * 0.35);
-    ctx.drawImage(img, f0 * cw, 0, cw, ch, dx, dy, dw, dh);
-    ctx.globalAlpha = baseAlpha * blend;
-    ctx.drawImage(img, f1 * cw, 0, cw, ch, dx, dy, dw, dh);
-    ctx.globalAlpha = baseAlpha;
-  }
-}
-/** Recolors ONLY Goku's dark spiky hair interior in the head region into the active transformation palette,
- *  preserving his crisp 1px outer black outline, eyebrows, eyes, gi, and boots! Cached once per sheet+form. */
-function getTransformedGokuSprite(
-  img: HTMLImageElement,
-  cellW: number,
-  cellH: number,
-  form: TransformForm
-): CanvasImageSource {
-  if (form === 'none' || !img.complete || img.naturalWidth === 0) return img;
-  const key = `${img.src}|${form}|${cellW}x${cellH}`;
-  const cached = gokuTransformedSpriteCache.get(key);
-  if (cached) return cached;
-
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  const c = cv.getContext('2d');
-  if (!c) return img;
-  c.drawImage(img, 0, 0);
-  const id = c.getImageData(0, 0, w, h);
-  const d = id.data;
-  const pal = TRANSFORM_DEFS[form].hairPal;
-
-  const isSkin = (idx: number) => {
-    const a = d[idx + 3];
-    if (a < 128) return false;
-    const r = d[idx], g = d[idx + 1], b = d[idx + 2];
-    return r > 155 && g > 95 && r - b > 26;
-  };
-  const isTransparent = (x: number, y: number) => {
-    if (x < 0 || y < 0 || x >= w || y >= h) return true;
-    return d[(y * w + x) * 4 + 3] < 128;
-  };
-
-  // Copy original pixel buffer so neighbor checks read unmodified data
-  const orig = new Uint8ClampedArray(d);
-  const origIsSkin = (x: number, y: number) => {
-    if (x < 0 || y < 0 || x >= w || y >= h) return false;
-    const idx = (y * w + x) * 4;
-    if (orig[idx + 3] < 128) return false;
-    const r = orig[idx], g = orig[idx + 1], b = orig[idx + 2];
-    return r > 155 && g > 95 && r - b > 26;
-  };
-  void isSkin;
-
-  const maxHairY = Math.round(cellH * 0.47);
-  for (let y = 0; y < h; y++) {
-    const localY = y % cellH;
-    if (localY > maxHairY) continue;
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      if (orig[idx + 3] < 128) continue;
-      const r = orig[idx], g = orig[idx + 1], b = orig[idx + 2];
-      const maxC = Math.max(r, g, b);
-      const minC = Math.min(r, g, b);
-      const sat = maxC - minC;
-      // Dark charcoal/slate hair pixels (ignore orange gi, blue undershirt, white eye scleras)
-      if (maxC > 92 || sat > 32) continue;
-      // Keep 1px crisp outer outline touching transparent background
-      if (
-        isTransparent(x - 1, y) ||
-        isTransparent(x + 1, y) ||
-        isTransparent(x, y - 1) ||
-        isTransparent(x, y + 1)
-      ) {
-        continue;
-      }
-      // Keep eyes & eyebrows touching skin pixels
-      if (
-        origIsSkin(x - 1, y) ||
-        origIsSkin(x + 1, y) ||
-        origIsSkin(x, y - 1) ||
-        origIsSkin(x, y + 1) ||
-        origIsSkin(x - 1, y - 1) ||
-        origIsSkin(x + 1, y - 1) ||
-        origIsSkin(x - 1, y + 1) ||
-        origIsSkin(x + 1, y + 1)
-      ) {
-        continue;
-      }
-
-      // Map 3 cel-shaded luminance tiers cleanly to the transformed hair palette
-      const lum = (r + g + b) / 3;
-      const tier = lum > 54 ? pal[2] : lum > 26 ? pal[1] : pal[0];
-      d[idx] = tier[0];
-      d[idx + 1] = tier[1];
-      d[idx + 2] = tier[2];
-    }
-  }
-
-  c.putImageData(id, 0, 0);
-  gokuTransformedSpriteCache.set(key, cv);
-  return cv;
-}
-
-type MobSpriteKind =
-  | 'saibaman'
-  | 'dino'
-  | 'pirate'
-  | 'bear'
-  | 'boss_dragon'
-  | 'kame_crab'
-  | 'kame_pirate';
-const MOB_SPRITE_DEFS: Record<
-  MobSpriteKind,
-  { walkSrc: string; actSrc: string; wcw: number; wch: number; acw: number; ach: number; height: number }
-> = {
-  saibaman: {
-    walkSrc: '/assets/sprites/mobs/saibaman_walk/atlas.png',
-    actSrc: '/assets/sprites/mobs/saibaman_action/atlas.png',
-    wcw: 248,
-    wch: 277,
-    acw: 280,
-    ach: 279,
-    height: 74,
-  },
-  dino: {
-    walkSrc: '/assets/sprites/mobs/dino_walk/atlas.png',
-    actSrc: '/assets/sprites/mobs/dino_action/atlas.png',
-    wcw: 268,
-    wch: 226,
-    acw: 291,
-    ach: 221,
-    height: 76,
-  },
-  pirate: {
-    walkSrc: '/assets/sprites/mobs/pirate_walk/atlas.png',
-    actSrc: '/assets/sprites/mobs/pirate_action/atlas.png',
-    wcw: 240,
-    wch: 328,
-    acw: 276,
-    ach: 324,
-    height: 92,
-  },
-  bear: {
-    walkSrc: '/assets/sprites/mobs/bear_walk/atlas.png',
-    actSrc: '/assets/sprites/mobs/bear_action/atlas.png',
-    wcw: 230,
-    wch: 342,
-    acw: 270,
-    ach: 366,
-    height: 96,
-  },
-  boss_dragon: {
-    walkSrc: '/assets/sprites/mobs/boss_dragon_walk.png',
-    actSrc: '/assets/sprites/mobs/boss_dragon_attack.png',
-    wcw: 264,
-    wch: 243,
-    acw: 270,
-    ach: 244,
-    height: 158,
-  },
-  kame_crab: {
-    walkSrc: '/assets/sprites/mobs/kame_crab_walk.png',
-    actSrc: '/assets/sprites/mobs/kame_crab_action.png',
-    wcw: 241,
-    wch: 173,
-    acw: 242,
-    ach: 223,
-    height: 64,
-  },
-  kame_pirate: {
-    walkSrc: '/assets/sprites/mobs/kame_pirate_walk.png',
-    actSrc: '/assets/sprites/mobs/kame_pirate_action.png',
-    wcw: 198,
-    wch: 215,
-    acw: 236,
-    ach: 232,
-    height: 82,
-  },
-};
-const mobSpritesCache: Partial<Record<MobSpriteKind, { walk: HTMLImageElement; act: HTMLImageElement }>> = {};
-function getMobSprites(kind: MobSpriteKind) {
-  if (!mobSpritesCache[kind]) {
-    const def = MOB_SPRITE_DEFS[kind];
-    const walk = new Image();
-    walk.src = def.walkSrc;
-    const act = new Image();
-    act.src = def.actSrc;
-    mobSpritesCache[kind] = { walk, act };
-  }
-  return mobSpritesCache[kind]!;
-}
-
-const PORTRAIT_CACHE: Record<string, HTMLImageElement> = {};
-function getPortraitImg(src: string): HTMLImageElement {
-  if (!PORTRAIT_CACHE[src]) {
-    const img = new Image();
-    img.src = src;
-    PORTRAIT_CACHE[src] = img;
-  }
-  return PORTRAIT_CACHE[src];
-}
-
-// Forged 16-bit 2D pixel-art map assets (agent-sprite-forge: binary alpha, 1px dark outline, seamless tiles)
-type MapAssetKey =
-  | 'grass'
-  | 'dirt'
-  | 'cliff'
-  | 'cobble'
-  | 'cave'
-  | 'treeRound'
-  | 'treePine'
-  | 'treeRoundSway'
-  | 'treePineSway'
-  | 'tusk'
-  | 'tuskBroken'
-  | 'treeRoundStump'
-  | 'treePineStump'
-  | 'treeRoundBurnt'
-  | 'treePineBurnt'
-  | 'scorch'
-  | 'mushroom'
-  | 'mushroomSway'
-  | 'sand'
-  | 'ocean'
-  | 'kameHouse'
-  | 'palm1Sway'
-  | 'palm2Sway'
-  | 'beachProp'
-  | 'cloud0'
-  | 'cloud1'
-  | 'cloud2'
-  | 'birdFly'
-  | 'crab'
-  | 'masterRoshi'
-  | 'nimbus'
-  | 'oreCopper'
-  | 'fishingPost'
-  | 'chestMob'
-  | 'chestBoss'
-  | 'gokuFish'
-  | 'senzuTree0'
-  | 'senzuTree1'
-  | 'senzuTree2';
-const MAP_ASSET_SRCS: Record<MapAssetKey, string> = {
-  grass: '/assets/map/tiles/grass.png',
-  dirt: '/assets/map/tiles/dirt.png',
-  cliff: '/assets/map/tiles/cliff.png',
-  cobble: '/assets/map/tiles/cobble.png',
-  cave: '/assets/map/dragon_cave/frames/cave_0.png',
-  treeRound: '/assets/map/props/frames/prop_0.png',
-  treePine: '/assets/map/props/frames/prop_1.png',
-  treeRoundSway: '/assets/map/props_anim/tree_round_sway.png',
-  treePineSway: '/assets/map/props_anim/tree_pine_sway.png',
-  tusk: '/assets/map/props/frames/prop_2.png',
-  tuskBroken: '/assets/map/props_destroyed/tusk_broken.png',
-  treeRoundStump: '/assets/map/props_destroyed/tree_round_stump.png',
-  treePineStump: '/assets/map/props_destroyed/tree_pine_stump.png',
-  treeRoundBurnt: '/assets/map/props_destroyed/tree_round_burnt.png',
-  treePineBurnt: '/assets/map/props_destroyed/tree_pine_burnt.png',
-  scorch: '/assets/map/props_destroyed/scorch_mark.png',
-  mushroom: '/assets/map/props/frames/prop_3.png',
-  mushroomSway: '/assets/map/props_anim/mushroom_sway.png',
-  sand: '/assets/map/tiles/sand.png',
-  ocean: '/assets/map/tiles/ocean.png',
-  kameHouse: '/assets/map/kame/kame_house.png',
-  palm1Sway: '/assets/map/kame/palm1_sway.png',
-  palm2Sway: '/assets/map/kame/palm2_sway.png',
-  beachProp: '/assets/map/kame/beach_prop.png',
-  cloud0: '/assets/map/ambient/cloud_0.png',
-  cloud1: '/assets/map/ambient/cloud_1.png',
-  cloud2: '/assets/map/ambient/cloud_2.png',
-  birdFly: '/assets/map/ambient/bird_fly.png',
-  crab: '/assets/map/ambient/crab.png',
-  masterRoshi: '/assets/sprites/npcs/master_roshi.png',
-  nimbus: '/assets/vfx/nimbus/nimbus.png',
-  oreCopper: '/assets/map/economy/ore_copper.png',
-  fishingPost: '/assets/map/economy/fishing_post.png',
-  chestMob: '/assets/map/economy/chest_mob.png',
-  chestBoss: '/assets/map/economy/chest_boss.png',
-  gokuFish: '/assets/sprites/goku_fish/atlas.png',
-  senzuTree0: '/assets/map/economy/senzu_tree_0.png',
-  senzuTree1: '/assets/map/economy/senzu_tree_1.png',
-  senzuTree2: '/assets/map/economy/senzu_tree_2.png',
-};
-let mapAssetsCache: Record<MapAssetKey, HTMLImageElement> | null = null;
-function getMapAssets(): Record<MapAssetKey, HTMLImageElement> {
-  if (!mapAssetsCache) {
-    const out = {} as Record<MapAssetKey, HTMLImageElement>;
-    for (const k of Object.keys(MAP_ASSET_SRCS) as MapAssetKey[]) {
-      const im = new Image();
-      im.src = MAP_ASSET_SRCS[k];
-      out[k] = im;
-    }
-    mapAssetsCache = out;
-  }
-  return mapAssetsCache;
-}
-
-function getDir8FromVector(dx: number, dz: number): (typeof DIR8_NAMES)[number] {
-  // In top-down 2D: +dz = down (toward viewer = front), -dz = up (away = back), -dx = left, +dx = right
-  let angle = Math.atan2(-dx, dz); // 0 = front (down), PI/2 = left, PI = back (up), -PI/2 = right
-  if (angle < 0) angle += Math.PI * 2;
-  const idx = Math.round(angle / (Math.PI / 4)) % 8;
-  return DIR8_NAMES[idx];
-}
-
-interface MobEntity {
-  id: string;
-  name: string;
-  hp: number;
-  maxHp: number;
-  x: number;
-  z: number;
-  homeX: number;
-  homeZ: number;
-  speed: number;
-  isBoss: boolean;
-  color: string;
-  respawnTimer: number;
-  hitFlash: number;
-  attackCd: number;
-  spriteKind?: MobSpriteKind;
-  facingX: number;
-  moving: boolean;
-  vx: number;
-  vz: number;
-  kbVx: number;
-  kbVz: number;
-  walkPhase: number;
-  animSpeed: number;
-  patrolPhase: number;
-  attackAnimTimer: number;
-  attackAnimDur: number;
-  deathAnimTimer: number;
-  deathAnimDur: number;
-  /** Bị Trói (skill 7): đứng im hoàn toàn, không di chuyển, không tấn công */
-  stunTimer: number;
-  /** Bị Thói Miên (Earth skill 8): ngủ sâu bất động hoàn toàn */
-  hypnosisTimer?: number;
-  /** Bị Thái Dương Hạ San (Earth skill 3): choáng/mù */
-  solarBlindTimer?: number;
-  /** Bị Niệm Lực Bóp Nghẹt (Frieza): độ cao pixel được nhấc bổng */
-  liftY?: number;
-  /** Bị niệm lực khóa cứng (id phiên) */
-  friezaGripId?: number;
-  /** Bị biến thành kẹo Sô cô la (Namek skill 8) */
-  chocolateTimer?: number;
-}
-
-interface RemotePlayerView {
-  id: string;
-  playerName: string;
-  race: string;
-  /** Vị trí nội suy hiện tại (mượt) */
-  x: number;
-  z: number;
-  /** Vị trí đích mới nhất từ mạng */
-  tx: number;
-  tz: number;
-  facingDir: string;
-  moving: boolean;
-  hp: number;
-  maxHp: number;
-  power: number;
-  flying: boolean;
-  transformForm: string;
-  giantNamek: boolean;
-  apeActive: boolean;
-  /** Pha đi bộ / hoạt cảnh */
-  walkPhase: number;
-  /** Hoạt cảnh tung chiêu gần nhất */
-  castSlot: number;
-  castTimer: number;
-  castDur: number;
-  lastSeen: number;
-}
-
-interface Projectile {
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  life: number;
-  dmg: number;
-  fromDisciple?: boolean;
-  radius: number;
-  color: string;
-  kind: 'orb' | 'beam' | 'disk';
-  /** Chắc chắn Chí Mạng (Atomic khi Biến Khỉ / còn critCharges, Cadic Liên Hoàn Chưởng) */
-  forceCrit?: boolean;
-  /** VFX 16-bit gắn kèm viên đạn */
-  vfx?: 'atomic' | 'cadic' | 'masenko' | 'kame' | 'hypnosis';
-  /** Góc xoay ban đầu cho VFX */
-  spin?: number;
-  /** Độ cao pixel so với mặt đất để đạn bay đúng từ tầm bàn tay Goku (46) / Khỉ Đột (74) */
-  yOff?: number;
-  /** Số mục tiêu còn có thể xuyên qua (Đĩa Tử Thần) */
-  pierceLeft?: number;
-  /** Các mob đã bị đạn này trúng (tránh trúng lặp 1 mob nhiều lần) */
-  piercedIds?: string[];
-  /** Đĩa Tử Thần Frieza (vẽ VFX frieza_saucer) */
-  friezaSaucer?: boolean;
-}
-
-interface TreeProp {
-  x: number;
-  z: number;
-  scale: number;
-  variant: number;
-  hp: number;
-  maxHp: number;
-  burnTimer: number;
-  hitShake: number;
-  state: 'intact' | 'falling' | 'stump';
-  fallProgress: number;
-  fallDir: number;
-  respawnTimer: number;
-}
-
-interface MushroomProp {
-  x: number;
-  z: number;
-  hp: number;
-  destroyed: boolean;
-  respawnTimer: number;
-}
-
-interface TuskProp {
-  x: number;
-  z: number;
-  side: number;
-  hp: number;
-  maxHp: number;
-  hitShake: number;
-  burnTimer: number;
-  broken: boolean;
-  respawnTimer: number;
-}
-
-interface DebrisParticle {
-  x: number;
-  z: number;
-  y: number;
-  vx: number;
-  vz: number;
-  vy: number;
-  size: number;
-  color: string;
-  life: number;
-  maxLife: number;
-  kind: 'shard' | 'leaf' | 'smoke' | 'ember';
-  rockVariant?: number;
-  rot?: number;
-  rotSpd?: number;
-}
-
-interface ScorchMark {
-  x: number;
-  z: number;
-  r: number;
-  life: number;
-  maxLife: number;
-}
-
-interface ThemePalette {
-  grass1: string;
-  grass2: string;
-  road: string;
-  roadEdge: string;
-  cliff: string;
-  cliffTop: string;
-  leaf1: string;
-  leaf2: string;
-  trunk: string;
-}
-
-const THEMES: Record<string, ThemePalette> = {
-  'hang-rong': {
-    grass1: '#2e6f31',
-    grass2: '#37823a',
-    road: '#8b6240',
-    roadEdge: '#6d4b2f',
-    cliff: '#6b4730',
-    cliffTop: '#8c6142',
-    leaf1: '#15803d',
-    leaf2: '#22c55e',
-    trunk: '#5c3a21',
-  },
-  kame: {
-    grass1: '#e6c88a',
-    grass2: '#f0d8a3',
-    road: '#f7e6bd',
-    roadEdge: '#d4b472',
-    cliff: '#0284c7',
-    cliffTop: '#38bdf8',
-    leaf1: '#15803d',
-    leaf2: '#4ade80',
-    trunk: '#78350f',
-  },
-  namek: {
-    grass1: '#218c64',
-    grass2: '#2ca376',
-    road: '#1b6f55',
-    roadEdge: '#155440',
-    cliff: '#326d7c',
-    cliffTop: '#4c94a6',
-    leaf1: '#1d4ed8',
-    leaf2: '#38bdf8',
-    trunk: '#57534e',
-  },
-  desert: {
-    grass1: '#b87d43',
-    grass2: '#c98e52',
-    road: '#945d2a',
-    roadEdge: '#73461e',
-    cliff: '#8c3718',
-    cliffTop: '#b84a22',
-    leaf1: '#4d7c0f',
-    leaf2: '#84cc16',
-    trunk: '#6b4226',
-  },
-  mountain: {
-    grass1: '#3f6e49',
-    grass2: '#4c8056',
-    road: '#6b7280',
-    roadEdge: '#4b5563',
-    cliff: '#475569',
-    cliffTop: '#64748b',
-    leaf1: '#166534',
-    leaf2: '#16a34a',
-    trunk: '#5c3a21',
-  },
-};
+import { dispatchRaceSkillImpl, triggerNamekSkillImpl, setEarthCastAnimImpl, triggerEarthSkillImpl, setFriezaCastAnimImpl, triggerFriezaSkillImpl, activateGiantNamekImpl, eatSenzuBeanImpl, refillDiscipleAfterSenzuImpl, startSkillCastAnimImpl, activateGiantApeImpl, selfDestructImpl, pickBindTargetImpl, activateWhistleImpl, resetAllCooldownsImpl, clearTemporaryBuffsImpl, updateSkillStatusImpl, fireCadicOrbImpl, startKameBeamImpl } from './systems/combatSkillsSystem';
+import { drawAimIndicatorImpl, drawDragonCaveImpl, getOccludedAlphaImpl, drawPixelFlameImpl, drawSilhouetteShadowImpl, drawDragonTuskImpl, drawPixelLeafImpl, drawTreeImpl, drawDragonBallImpl, drawMobImpl, drawNamekSummonImpl, drawNamekCloneImpl, drawRemotePlayerImpl, drawDiscipleImpl } from './systems/entityRenderSystem';
+import { drawPlayerImpl, drawRaceFlightImpl, drawPlayerBuffFxImpl } from './systems/playerRenderSystem';
 
 export class World2D {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
 
-  private playerX = 0.8;
-  private playerZ = 56.2;
+  private playerX = 0;
+  private playerZ = 3;
   private playerYaw = 0; // facing front on Kame House Beach
   private facingDir: (typeof DIR8_NAMES)[number] = 'front';
   private moveDirX = 0;
@@ -1401,6 +208,14 @@ export class World2D {
   private screenShake = 0;
 
   private keys = new Set<string>();
+  private virtualMoveX = 0;
+  private virtualMoveZ = 0;
+
+  /** Nhận vector di chuyển từ Virtual Joystick cảm ứng (-1..1) */
+  public setVirtualMove(dx: number, dz: number): void {
+    this.virtualMoveX = Number.isFinite(dx) ? Math.max(-1, Math.min(1, dx)) : 0;
+    this.virtualMoveZ = Number.isFinite(dz) ? Math.max(-1, Math.min(1, dz)) : 0;
+  }
   private attackCd = 0;
   // ---- Bộ 9 chiêu tộc Xayda (slot 0..8) + Đậu Thần (slot 9); riêng Namek có thêm slot 10 (Ma Phong Ba · phím Y) ----
   private skillCds: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -1520,6 +335,10 @@ export class World2D {
   private apeSkillAnim: { key: ApeSkillKey; timer: number; dur: number; flipX: boolean } | null = null;
   private comboStep = 0;
   private dashTimer = 0;
+  private playerMoving = false;
+  private dashCharges = 3;
+  private readonly dashMaxCharges = 3;
+  private readonly dashRechargeSec = 1.8;
   private dashDx = 0;
   private dashDz = 0;
   private animTime = 0;
@@ -1565,7 +384,7 @@ export class World2D {
   }[] = [];
   private flyAfterimageTimer = 0;
   private roshiBubble: { text: string; timer: number } | null = null;
-  private readonly roshiPos = { x: 3.1, z: 54.6 };
+  private readonly roshiPos = { x: 5.6, z: 1.6 };
   // Nhóm 4: Life Skills — Gathering Nodes (Ore/Wood/Mushroom), Fishing Spots, and Ground Loot Bags!
   private resourceNodes: {
     id: string;
@@ -1602,11 +421,38 @@ export class World2D {
     z: number;
     life: number;
     items: LootEntry[];
+    startX?: number;
+    startZ?: number;
+    targetX?: number;
+    targetZ?: number;
+    spawnAge?: number;
+    bounceDur?: number;
+    bounceHeight?: number;
+    phase?: number;
+    dropKind?: 'zeni' | 'gear' | 'item';
+    iconPath?: string;
   }[] = [];
   private activeLootBagId: string | null = null;
+  private activeNpcDialogue: {
+    npcId: string;
+    fallbackName: string;
+    fallbackRole: string;
+    pickIndex: number;
+    isFirstTalk: boolean;
+  } | null = null;
   private nextLootId = 1;
+  private bossPity: BossPityState = { missesSinceRare: 0 };
+  private dropIconCache = new Map<string, HTMLImageElement>();
+  private readonly dropGearCatalog: DropGearCatalogEntry[] = EQUIPMENT_CATALOG.map((g) => {
+    const gearTier: GearTierNumber =
+      g.tier === 'tan_thu' ? 1 :
+      g.tier === 'vai_tho' || g.tier === 'luong_long' ? 2 :
+      g.tier === 'kaio' ? 3 :
+      g.tier === 'than_linh' ? 4 : 5;
+    return { id: g.id, name: g.name, gearTier, rarity: g.rarity };
+  });
   // NRO-style Cây Đậu Thần right beside Kame House!
-  private readonly senzuTreePos = { x: 13.6, z: 51.6 };
+  private readonly senzuTreePos = { x: 10.5, z: 0.2 };
   private senzuTree = {
     level: 1,
     maxLevel: 5,
@@ -1648,8 +494,18 @@ export class World2D {
     isPurple: boolean;
     seed: number;
   }[] = [];
-  private currentTheme = 'hang-rong';
-  private activeRegion: 'hang-rong' | 'kame-beach' = 'kame-beach';
+  private currentTheme = 'kame';
+  /** Khu vực Trái Đất đang dùng Thế Giới Mở liền mạch (null = cảnh quan gốc cho các khu chưa vẽ lại) */
+  private activeCustomZoneId: string | null = 'kame_island';
+  /** NPC đang spawn ở khu hiện tại */
+  private activeZoneNpcs: CustomZoneNpc[] = [];
+  /** Quái của từng khu Thế Giới Mở Trái Đất (giữ trạng thái HP khi rời khu) */
+  private earthZoneMobs = new Map<string, MobEntity[]>();
+  private enemyProjectiles: EnemyProjectile[] = [];
+  /** Cờ miễn phí cho lần warp kế tiếp */
+  private freeNextWarp = false;
+  /** Lần warp kế tiếp không hiện thông báo rocket */
+  private quietNextWarp = false;
   private zoneBanner: { title: string; sub: string; timer: number; dur: number } | null = null;
   private kamePalms: { x: number; z: number; variant: 0 | 1; scale: number }[] = [
     { x: -13.5, z: 43.5, variant: 0, scale: 1.05 },
@@ -1699,8 +555,20 @@ export class World2D {
   private claimedQuestWatch = new Set<string>();
   /** Người chơi online khác trong cùng khu (đồng bộ qua Socket.IO) */
   private remotePlayers = new Map<string, RemotePlayerView>();
+  public autoSettings: AutoSettings = loadAutoSettings();
+  public mentorTree: MentorTreeState = this.loadMentorTree();
+  public mentorBoughtPoints = 0;
+  private mentorBonusCache: MentorTotalBonuses | null = null;
+  private hotbarByRace: Record<RaceId, (string | null)[]> = this.loadHotbarMap();
   private autoFarmAttackCd = 0;
+  private autoConsumableCd = 0;
+  private autoChargingKi = false;
+  private activeSkillDmgScale = 1;
+  private lastCombatSkillId: string | null = null;
+  private lastMasteryGrantAt = new Map<string, number>();
   private discipleAttackCd = 0;
+  /** Đệ tử bị hạ gục: đếm ngược tới lúc tự hồi sức */
+  private discipleDownTimer = 0;
 
   private floatingDamages: (FloatingDamage & { wx: number; wz: number; lift: number })[] = [];
   private hitBursts: { x: number; z: number; life: number; maxLife: number; ramp: readonly string[]; seed: number }[] = [];
@@ -1797,12 +665,32 @@ export class World2D {
     preloadDiscipleSprites();
     this.buildProps();
     this.spawnMobs();
+    // Khởi tạo khu vực ban đầu: Thế Giới Mở (Đảo Kame → Làng Aru → Làng Khởi Hành → Rừng Paozu) hoặc cảnh gốc
+    const initialZone = normalizeEarthZoneId(this.state.zoneId || 'kame_island');
+    const initialLayout = EARTH_ZONE_LAYOUTS[initialZone];
+    if (initialLayout) {
+      this.syncEarthZone(initialZone, false);
+      const sx = initialLayout.spawn?.x ?? initialLayout.center.x;
+      const sz = initialLayout.spawn?.z ?? initialLayout.center.z;
+      this.playerX = sx;
+      this.playerZ = sz;
+      this.discipleX = sx - 2.2;
+      this.discipleZ = sz + 1.0;
+      this.camX = sx;
+      this.camZ = sz - 2.2;
+    } else {
+      this.exitCustomZone();
+      this.currentTheme = 'hang-rong';
+      this.playerX = 0.8;
+      this.playerZ = 56.2;
+    }
     this.handleResize();
     this.bindEvents();
     this.applyGraphicsSettings();
     // Áp dụng chỉ số bộ trang bị Tân Thủ đang mặc sẵn của tài khoản test
     this.syncEquipmentStats();
     this.initDiscipleSystem();
+    this.state.autoFarmRadius = Math.max(8, Math.round((this.autoSettings.rangePx / 26) * 10) / 10);
     this.rafId = requestAnimationFrame(this.loop);
   }
 
@@ -1879,6 +767,7 @@ export class World2D {
       deathAnimTimer: 0,
       deathAnimDur: 1.9,
       stunTimer: 0,
+      gainPoolClaimed: 0,
     }));
   }
 
@@ -1893,7 +782,6 @@ export class World2D {
       this.discipleZ = 55.5;
       this.camX = 1.5;
       this.camZ = 52;
-      this.activeRegion = 'kame-beach';
     } else {
       this.playerX = 0;
       this.playerZ = 18;
@@ -1901,7 +789,6 @@ export class World2D {
       this.discipleZ = 19.2;
       this.camX = 0;
       this.camZ = 14;
-      this.activeRegion = 'hang-rong';
     }
   }
 
@@ -1918,19 +805,173 @@ export class World2D {
     this.pxPerUnit = 26 * Math.max(0.7, Math.min(1.6, this.state.settings.worldZoom));
   }
 
+  /** Layout custom của khu hiện tại (null nếu đang ở cảnh quan gốc Kame / Hang Rồng) */
+  private getActiveCustomLayout(): CustomZoneLayout | null {
+    return this.activeCustomZoneId ? EARTH_ZONE_LAYOUTS[this.activeCustomZoneId] ?? null : null;
+  }
+
+  /** Điểm câu cá: Đảo Kame áp dụng Thế Giới Mở có 2 chỗ câu sát bờ phía Nam đảo */
+  private getActiveFishingSpots(): { id: string; x: number; z: number }[] {
+    if (this.activeCustomZoneId === 'kame_island') {
+      return [
+        { id: 'fish_1', x: -6.5, z: 20.5 },
+        { id: 'fish_2', x: 14.5, z: 19.5 },
+      ];
+    }
+    return this.fishingSpots;
+  }
+
+  /**
+   * Đồng bộ khu Thế Giới Mở Trái Đất hiện tại: cập nhật state.zoneId/tên/khu an toàn/NPC/quái.
+   * Quái lưu theo từng khu trong `earthZoneMobs` nên giữ nguyên HP khi đi qua lại giữa các khu.
+   */
+  private syncEarthZone(zoneId: string, announce = true): void {
+    const id = normalizeEarthZoneId(zoneId);
+    const layout = EARTH_ZONE_LAYOUTS[id];
+    if (!layout) return;
+    const changed = this.activeCustomZoneId !== id;
+    this.activeCustomZoneId = id;
+    this.currentTheme = 'kame';
+    const wp = getWaypointById(id);
+    this.state.zoneId = id;
+    this.state.zoneName = wp ? wp.vietnameseName.toUpperCase() : layout.bannerTitle;
+    this.state.zoneSubtitle = wp ? `${wp.region} · ${wp.recommendedTier}` : layout.bannerSub;
+    const isSafe = wp
+      ? wp.kind.includes('safe_hub') || wp.kind.includes('town')
+      : id === 'kame_island' || id === 'village_aru' || id === 'village_arrival';
+    this.state.isSafe = isSafe;
+    this.activeZoneNpcs = layout.npcs.map((n) => ({ ...n }));
+    if (changed || !this.earthZoneMobs.has(id)) {
+      let list = this.earthZoneMobs.get(id);
+      if (!list) {
+        list = buildBestiaryZoneMobs(layout) ?? buildZoneMobs(layout);
+        this.earthZoneMobs.set(id, list);
+      }
+      this.mobs = list;
+      this.targetedMobId = null;
+      this.projectiles = [];
+      this.enemyProjectiles = [];
+    }
+    if (announce) {
+      this.zoneBanner = { title: layout.bannerTitle, sub: layout.bannerSub, timer: 0, dur: 3.0 };
+      this.onStateChange();
+    }
+  }
+
+  /** Rời Custom Zone về cảnh quan gốc (các khu Trái Đất chưa vẽ lại theo Thế Giới Mở) */
+  private exitCustomZone(): void {
+    const wasCustom = this.activeCustomZoneId !== null;
+    this.activeCustomZoneId = null;
+    this.activeZoneNpcs = [];
+    if (wasCustom) {
+      this.spawnMobs();
+      this.targetedMobId = null;
+      this.projectiles = [];
+    }
+  }
+
+  private lastChannelSwitchAt = 0;
+  private readonly channelSwitchCdMs = 15000;
+
+  /** Số giây chờ còn lại trước khi được phép chuyển kênh tiếp (0 = sẵn sàng) */
+  public getChannelSwitchCooldownSec(): number {
+    if (this.lastChannelSwitchAt <= 0) return 0;
+    const rem = this.channelSwitchCdMs - (performance.now() - this.lastChannelSwitchAt);
+    return rem > 0 ? Math.ceil(rem / 1000) : 0;
+  }
+
+  /**
+   * Chuyển sang kênh khác (Khu 1 .. Khu 5) ngay tại bản đồ hiện tại.
+   * Reset instance quái/vật phẩm rơi/người chơi kênh cũ và đồng bộ Socket.IO sang phòng kênh mới.
+   */
+  public switchChannel(channelNum: number): boolean {
+    const num = Math.max(1, Math.min(5, Math.floor(channelNum)));
+    const targetLabel = `Khu ${num}`;
+    if (this.state.channel === targetLabel) {
+      this.onNotify(`Bạn đang ở sẵn ${targetLabel}!`, 'Hệ thống');
+      return false;
+    }
+    const remSec = this.getChannelSwitchCooldownSec();
+    if (remSec > 0) {
+      this.onNotify(`⏳ Cần chờ ${remSec}s nữa mới được chuyển kênh tiếp!`, 'Hệ thống');
+      return false;
+    }
+    this.lastChannelSwitchAt = performance.now();
+    this.state.channel = targetLabel;
+    this.remotePlayers.clear();
+    this.lootBags = [];
+    this.projectiles = [];
+    this.enemyProjectiles = [];
+    this.clearTarget();
+
+    // Tạo lại instance quái mới cho kênh vừa chuyển sang
+    if (this.activeCustomZoneId) {
+      const layout = EARTH_ZONE_LAYOUTS[this.activeCustomZoneId];
+      if (layout) {
+        const fresh = buildBestiaryZoneMobs(layout) ?? buildZoneMobs(layout);
+        this.earthZoneMobs.set(this.activeCustomZoneId, fresh);
+        this.mobs = fresh;
+      }
+    } else {
+      this.spawnMobs();
+    }
+
+    const wp = getWaypointById(this.state.zoneId);
+    const zName = wp ? wp.vietnameseName : this.state.zoneName;
+    this.zoneBanner = { title: `${zName.toUpperCase()} · ${targetLabel.toUpperCase()}`, sub: 'Đã chuyển kênh thành công', timer: 0, dur: 2.2 };
+    this.sound.dash();
+    this.onNotify(`⚡ Đã chuyển sang ${targetLabel} (${zName})!`, 'Hệ thống');
+    this.onStateChange();
+    return true;
+  }
+
   /**
    * Dịch chuyển / bay tới ngay 1 khu vực (hỗ trợ cả bản đồ 4 hành tinh mới & WAYPOINTS cổ điển).
    * Trả về true nếu dịch chuyển thành công.
    */
   public warpToWaypoint(id: string): boolean {
+    // Lối đi Thế Giới Mở: miễn phí Zeni, không chặn bởi phí warp
+    const isPortalWarp = this.freeNextWarp;
+    this.freeNextWarp = false;
+    const quiet = this.quietNextWarp;
+    this.quietNextWarp = false;
     const wp = getWaypointById(id);
     if (wp) {
       const cost = getWaypointWarpCost(wp);
-      if (this.state.zeni < cost) {
+      if (!isPortalWarp && this.state.zeni < cost) {
         this.onNotify(`❌ Không đủ ${cost.toLocaleString('vi-VN')} Zeni để dịch chuyển tới ${wp.vietnameseName}!`, 'Hệ thống');
         return false;
       }
-      this.state.zeni -= cost;
+      if (!isPortalWarp) this.state.zeni -= cost;
+      // Thế Giới Mở Trái Đất: dịch chuyển tới tâm khu, không tải lại cảnh
+      const layout = EARTH_ZONE_LAYOUTS[normalizeEarthZoneId(wp.id)];
+      if (layout) {
+        this.syncEarthZone(layout.zoneId, false);
+        const sx = layout.spawn?.x ?? layout.center.x;
+        const sz = layout.spawn?.z ?? layout.center.z;
+        this.playerX = sx;
+        this.playerZ = sz;
+        this.discipleX = sx - 2.2;
+        this.discipleZ = sz + 1.0;
+        this.camX = sx;
+        this.camZ = sz - 2.2;
+        this.state.flying = false;
+        this.ridingNimbus = false;
+        this.flyTakeoffTimer = 0;
+        this.flyLandTimer = 0;
+        this.flyLiftCur = 0;
+        this.targetedMobId = null;
+        this.projectiles = [];
+        this.lootBags = [];
+        this.zoneBanner = { title: layout.bannerTitle, sub: layout.bannerSub, timer: 0, dur: 3.0 };
+        if (!quiet) {
+          this.spawnDamage(sx, sz - 1.8, `🚀 ${layout.bannerTitle}`, '#67e8f9', true);
+          this.sound.dash();
+          this.onNotify(`🚀 Đã dịch chuyển tới ${wp.vietnameseName} · ${PLANET_TABS[wp.planet].vietnameseName}!`, 'Hệ thống');
+        }
+        this.onStateChange();
+        return true;
+      }
       const theme: 'hang-rong' | 'kame' | 'namek' | 'desert' | 'mountain' =
         wp.planet === 'earth'
           ? wp.id === 'kame_island' || wp.id === 'village_arrival'
@@ -1946,32 +987,50 @@ export class World2D {
       this.state.zoneName = wp.vietnameseName.toUpperCase();
       this.state.zoneSubtitle = `${wp.region} · ${wp.recommendedTier}`;
       this.state.isSafe = wp.kind.includes('safe_hub') || wp.kind.includes('town');
-      this.spawnDamage(this.playerX, this.playerZ - 1.8, `🚀 ${wp.vietnameseName.toUpperCase()}`, '#67e8f9', true);
-      this.sound.dash();
-      this.onNotify(`🚀 Đã dịch chuyển tới ${wp.vietnameseName} · ${PLANET_TABS[wp.planet].vietnameseName}!`, 'Hệ thống');
+      this.exitCustomZone();
+      if (!quiet) {
+        this.spawnDamage(this.playerX, this.playerZ - 1.8, `🚀 ${wp.vietnameseName.toUpperCase()}`, '#67e8f9', true);
+        this.sound.dash();
+        this.onNotify(`🚀 Đã dịch chuyển tới ${wp.vietnameseName} · ${PLANET_TABS[wp.planet].vietnameseName}!`, 'Hệ thống');
+      }
       this.onStateChange();
       return true;
     }
     const w = WAYPOINTS.find((x) => x.id === id);
     if (!w) return false;
-    if (this.state.zeni < w.cost) {
+    if (!isPortalWarp && this.state.zeni < w.cost) {
       this.onNotify(`❌ Không đủ ${w.cost.toLocaleString('vi-VN')} Zeni để dịch chuyển tới ${w.name}!`, 'Hệ thống');
       return false;
     }
-    this.state.zeni = Math.max(0, this.state.zeni - w.cost);
+    if (!isPortalWarp) this.state.zeni = Math.max(0, this.state.zeni - w.cost);
     this.state.zoneId = w.id;
     this.state.zoneName = w.name.toUpperCase();
     this.state.zoneSubtitle = `${w.region} · Dịch chuyển 3D hoàn tất`;
     this.setTheme(w.sceneTheme);
-    this.sound.dash();
-    this.onNotify(`🚀 Đã dịch chuyển tới ${w.name}!`, 'Hệ thống');
+    this.exitCustomZone();
+    if (!quiet) {
+      this.sound.dash();
+      this.onNotify(`🚀 Đã dịch chuyển tới ${w.name}!`, 'Hệ thống');
+    }
     this.onStateChange();
     return true;
   }
 
   public rescueUnstuck() {
-    this.playerX = 0.8;
-    this.playerZ = 56.2;
+    if (this.activeCustomZoneId) {
+      // Thế Giới Mở: về đúng điểm xuất hiện mặc định của Đảo Kame (trước Nhà Quy Lão)
+      this.syncEarthZone('kame_island', false);
+      this.playerX = 0;
+      this.playerZ = 4.5;
+      this.discipleX = -2.2;
+      this.discipleZ = 5.5;
+      this.camX = 0;
+      this.camZ = 2.3;
+      this.state.zoneId = 'kame_island';
+    } else {
+      this.playerX = 0.8;
+      this.playerZ = 56.2;
+    }
     this.state.flying = false;
     this.ridingNimbus = false;
     this.state.hp = this.state.maxHp;
@@ -1984,6 +1043,11 @@ export class World2D {
   public toggleFly() {
     if (this.playerDead) return;
     if (this.state.flying) {
+      // Thế Giới Mở: không thể hạ cánh giữa biển, phải bay vào bờ hoặc đảo
+      if (this.getActiveCustomLayout() && !isPointOnEarthLand(this.playerX, this.playerZ)) {
+        this.onNotify('Không thể hạ cánh giữa biển! Hãy bay vào bờ hoặc đảo.');
+        return;
+      }
       // Smooth glide landing!
       this.state.flying = false;
       this.ridingNimbus = false;
@@ -2029,6 +1093,10 @@ export class World2D {
   public toggleNimbus() {
     if (this.playerDead) return;
     if (this.ridingNimbus) {
+      if (this.getActiveCustomLayout() && !isPointOnEarthLand(this.playerX, this.playerZ)) {
+        this.onNotify('Không thể hạ cánh giữa biển! Hãy bay vào bờ hoặc đảo.');
+        return;
+      }
       this.ridingNimbus = false;
       this.state.flying = false;
       this.flyTakeoffTimer = 0;
@@ -2076,12 +1144,302 @@ export class World2D {
     return getActiveSetBonuses(this.state.equipped || {});
   }
 
-  /** Gọi sau khi thay thế toàn bộ state (load save): ghi nhận lại mốc chỉ số trang bị mà KHÔNG cộng thêm lần nữa */
-  public onStateReplaced(): void {
+  /**
+   * BỘ TÍNH CHỈ SỐ CHUẨN (1 nguồn sự thật duy nhất cho cả Combat & HUD):
+   * Công thức chuẩn RPG: Tổng = round((Gốc + Cộng thẳng trang bị) × (1 + Tổng % / 100)) + Hợp thể
+   * Ví dụ: 100 HP gốc + 10% HP = 110; thêm +10 HP phẳng -> (100 + 10) × 1.10 = 121 HP.
+   */
+  public getComputedPlayerStats(): {
+    baseHp: number;
+    flatHp: number;
+    hpPct: number;
+    maxHp: number;
+    baseKi: number;
+    flatKi: number;
+    kiPct: number;
+    maxKi: number;
+    atk: number;
+    kiAtk: number;
+    critPct: number;
+    critDmgPct: number;
+    drPct: number;
+    piercePct: number;
+    dodgePct: number;
+    speedPct: number;
+  } {
+    const bonus = this.getGearBonus();
+    const tierCur = getPowerTierInfo(this.state.power).current;
+    const mb = this.getMentorBonuses();
+    const perk = this.getFusionPerk();
+
+    // Mỗi điểm nâng Máu (+1 hpMaxStat trên mốc 150) = +8 HP gốc; mỗi điểm nâng Ki (+1 kiMaxStat trên mốc 100) = +5 KI gốc
+    const rawHpStat = this.state.stats?.hpMaxStat ?? 150;
+    const rawKiStat = this.state.stats?.kiMaxStat ?? 100;
+    const baseHp = rawHpStat >= 150 ? 150 + (rawHpStat - 150) * 8 : Math.max(1, rawHpStat);
+    const baseKi = rawKiStat >= 100 ? 100 + (rawKiStat - 100) * 5 : Math.max(1, rawKiStat);
+
+    const flatHp = Math.round(bonus.hp);
+    const flatKi = Math.round(bonus.ki);
+    const hpPct = bonus.hpMaxPct + mb.hpPct;
+    const kiPct = bonus.kiMaxPct + mb.kiPct;
+
+    const maxHp =
+      Math.max(1, Math.round((baseHp + flatHp) * Math.max(0.1, 1 + hpPct / 100))) +
+      (this.state.fused ? this.fusionHpAdded : 0);
+    const maxKi =
+      Math.max(1, Math.round((baseKi + flatKi) * Math.max(0.1, 1 + kiPct / 100))) +
+      (this.state.fused ? this.fusionKiAdded : 0);
+
+    const hpToStr = mb.keystones.tankHpToStrPct > 0 ? Math.round(maxHp * (mb.keystones.tankHpToStrPct / 100)) : 0;
+    const atkPct = bonus.dmgPct + mb.dmgPct + (perk?.atkPct ?? 0);
+    const kiAtkPct = bonus.kiDmgPct + bonus.dmgPct + mb.kiDmgPct + mb.dmgPct + (perk?.kiAtkPct ?? 0);
+    const atk = Math.max(1, Math.round(((this.state.stats?.str ?? 15) + bonus.str + hpToStr) * Math.max(0.1, 1 + atkPct / 100)));
+    const kiAtk = Math.max(1, Math.round(((this.state.stats?.kiPow ?? 15) + bonus.kiPow) * Math.max(0.1, 1 + kiAtkPct / 100)));
+
+    return {
+      baseHp,
+      flatHp,
+      hpPct,
+      maxHp,
+      baseKi,
+      flatKi,
+      kiPct,
+      maxKi,
+      atk,
+      kiAtk,
+      critPct: Math.max(0, 22 + bonus.critPct + mb.critPct + (perk?.critPct ?? 0)),
+      critDmgPct: Math.max(0, bonus.critDmgPct + mb.critDmgPct),
+      drPct: Math.min(75, Math.max(0, bonus.drPct + mb.drPct)),
+      piercePct: Math.max(0, bonus.piercePct + mb.piercePct),
+      dodgePct: mb.keystones.disableDodge ? 0 : Math.min(65, Math.max(0, bonus.dodgePct + mb.dodgePct)),
+      speedPct: Math.max(0, bonus.speedPct + mb.speedPct),
+    };
+  }
+
+  /**
+   * Đồng bộ chính xác maxHp / maxKi từ bộ tính chuẩn (cả khi tăng lẫn khi giảm do tháo đồ / reset Truyền Thụ).
+   */
+  public ensureEquippedAndTierVitals(refillToFull = false): void {
     this.gearBonusCache = null;
     const bonus = this.getGearBonus();
-    this.gearAppliedTotals = this.computeGearDerivedTotals(bonus);
+    const cs = this.getComputedPlayerStats();
+
+    const prevMaxHp = this.state.maxHp;
+    const prevMaxKi = this.state.maxKi;
+    const dHp = cs.maxHp - prevMaxHp;
+    const dKi = cs.maxKi - prevMaxKi;
+
+    this.state.maxHp = cs.maxHp;
+    this.state.maxKi = cs.maxKi;
+
+    if (refillToFull) {
+      this.state.hp = cs.maxHp;
+      this.state.ki = cs.maxKi;
+    } else if (!this.playerDead) {
+      this.state.hp = dHp > 0
+        ? Math.min(cs.maxHp, this.state.hp + dHp)
+        : Math.min(cs.maxHp, Math.max(1, this.state.hp));
+      this.state.ki = dKi > 0
+        ? Math.min(cs.maxKi, this.state.ki + dKi)
+        : Math.min(cs.maxKi, Math.max(0, this.state.ki));
+    }
+
+    const powerNow = Math.round(bonus.powerBonus);
+    if (this.gearBaselineReady && powerNow !== this.gearAppliedTotals.power) {
+      this.state.scouterPower = Math.max(0, this.state.scouterPower + (powerNow - this.gearAppliedTotals.power));
+    }
+    this.gearAppliedTotals = { hp: cs.maxHp - cs.baseHp, ki: cs.maxKi - cs.baseKi, power: powerNow };
     this.gearBaselineReady = true;
+    this.tierBonusHpApplied = 0;
+    this.tierBonusKiApplied = 0;
+  }
+
+  /** Gọi sau khi thay thế toàn bộ state (load save): đồng bộ lại mốc trang bị & đảm bảo không thiếu chỉ số đồ đang mặc */
+  public onStateReplaced(): void {
+    this.syncMentorFromState();
+    this.ensureEquippedAndTierVitals(false);
+    this.syncActiveDiscipleStats(false);
+  }
+
+  // =====================================================================================
+  // TRUYỀN THỤ VÕ ĐẠO (MENTOR TALENT TREE — 4 NHÁNH · 4 KEYSTONE · TỰ LƯU LOCALSTORAGE)
+  // =====================================================================================
+  private loadMentorTree(): MentorTreeState {
+    const empty = createEmptyMentorState(0);
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('nro_mentor_tree_v1') : null;
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw) as { tree?: Partial<MentorTreeState>; bought?: number };
+      if (typeof parsed.bought === 'number') {
+        this.mentorBoughtPoints = Math.max(0, Math.min(MENTOR_TREE_CONFIG.maxBuyablePoints, Math.floor(parsed.bought)));
+      }
+      if (parsed.tree && typeof parsed.tree === 'object') {
+        return {
+          primaryBranchId: parsed.tree.primaryBranchId ?? null,
+          secondaryBranchId: parsed.tree.secondaryBranchId ?? null,
+          ranks: { ...(parsed.tree.ranks ?? {}) },
+          totalUnlockedPoints: Math.max(0, Math.min(MENTOR_TREE_CONFIG.maxTotalPoints, Math.floor(parsed.tree.totalUnlockedPoints ?? 0))),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return empty;
+  }
+
+  private saveMentorTree(): void {
+    this.mentorBonusCache = null;
+    this.state.mentorTree = {
+      primaryBranchId: this.mentorTree.primaryBranchId,
+      secondaryBranchId: this.mentorTree.secondaryBranchId,
+      ranks: { ...this.mentorTree.ranks },
+      totalUnlockedPoints: this.mentorTree.totalUnlockedPoints,
+    };
+    this.state.mentorBoughtPoints = this.mentorBoughtPoints;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(
+          'nro_mentor_tree_v1',
+          JSON.stringify({ tree: this.mentorTree, bought: this.mentorBoughtPoints })
+        );
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  private syncMentorFromState(): void {
+    if (this.state.mentorTree) {
+      this.mentorTree = {
+        primaryBranchId: this.state.mentorTree.primaryBranchId ?? null,
+        secondaryBranchId: this.state.mentorTree.secondaryBranchId ?? null,
+        ranks: { ...(this.state.mentorTree.ranks ?? {}) },
+        totalUnlockedPoints: this.state.mentorTree.totalUnlockedPoints ?? 0,
+      };
+    }
+    if (typeof this.state.mentorBoughtPoints === 'number') {
+      this.mentorBoughtPoints = Math.max(0, Math.min(MENTOR_TREE_CONFIG.maxBuyablePoints, Math.floor(this.state.mentorBoughtPoints)));
+    }
+    this.syncMentorUnlockedPoints();
+    this.mentorBonusCache = null;
+  }
+
+  public syncMentorUnlockedPoints(): void {
+    const tier = getPowerTierInfo(this.state.power).current.tier;
+    const freePts = MENTOR_TREE_CONFIG.getFreePointsForPowerTier(tier);
+    const total = Math.min(MENTOR_TREE_CONFIG.maxTotalPoints, freePts + this.mentorBoughtPoints);
+    this.mentorTree.totalUnlockedPoints = Math.max(this.mentorTree.totalUnlockedPoints, total);
+  }
+
+  public getMentorBonuses(): MentorTotalBonuses {
+    if (!this.mentorBonusCache) {
+      this.mentorBonusCache = computeMentorBonuses(this.mentorTree);
+    }
+    return this.mentorBonusCache;
+  }
+
+  public setMentorBranch(branchId: MentorBranchId, slot: 'primary' | 'secondary'): void {
+    const clearBranchRanks = (bid: MentorBranchId | null) => {
+      if (!bid) return;
+      for (const n of MENTOR_BRANCH_BY_ID[bid].nodes) {
+        delete this.mentorTree.ranks[n.id];
+      }
+    };
+    if (slot === 'primary') {
+      if (this.mentorTree.primaryBranchId === branchId) return;
+      if (this.mentorTree.secondaryBranchId === branchId) {
+        this.mentorTree.secondaryBranchId = null;
+      }
+      clearBranchRanks(this.mentorTree.primaryBranchId);
+      this.mentorTree.primaryBranchId = branchId;
+    } else {
+      if (this.mentorTree.secondaryBranchId === branchId) return;
+      if (this.mentorTree.primaryBranchId === branchId) {
+        clearBranchRanks(this.mentorTree.primaryBranchId);
+        this.mentorTree.primaryBranchId = null;
+      }
+      clearBranchRanks(this.mentorTree.secondaryBranchId);
+      this.mentorTree.secondaryBranchId = branchId;
+      // Cắt các node vượt tầng 3 (tierReq > 15) ở nhánh phụ nếu còn sót
+      for (const n of MENTOR_BRANCH_BY_ID[branchId].nodes) {
+        if (n.tierReq > MENTOR_TREE_CONFIG.secondaryMaxTierReq) {
+          delete this.mentorTree.ranks[n.id];
+        }
+      }
+    }
+    this.saveMentorTree();
+    this.ensureEquippedAndTierVitals(false);
+    this.syncActiveDiscipleStats(false);
+    this.sound.click();
+    this.onStateChange();
+  }
+
+  public investMentorNode(nodeId: string): boolean {
+    this.syncMentorUnlockedPoints();
+    if (!canInvestMentorNode(this.mentorTree, nodeId)) return false;
+    this.mentorTree.ranks[nodeId] = getNodeRank(this.mentorTree, nodeId) + 1;
+    this.saveMentorTree();
+    this.ensureEquippedAndTierVitals(false);
+    this.syncActiveDiscipleStats(false);
+    this.sound.pickup();
+    this.onStateChange();
+    return true;
+  }
+
+  public removeMentorNode(nodeId: string): boolean {
+    if (!canRemoveMentorNode(this.mentorTree, nodeId)) return false;
+    const next = getNodeRank(this.mentorTree, nodeId) - 1;
+    if (next <= 0) delete this.mentorTree.ranks[nodeId];
+    else this.mentorTree.ranks[nodeId] = next;
+    this.saveMentorTree();
+    this.ensureEquippedAndTierVitals(false);
+    this.syncActiveDiscipleStats(false);
+    this.sound.click();
+    this.onStateChange();
+    return true;
+  }
+
+  public buyMentorPoint(): boolean {
+    this.syncMentorUnlockedPoints();
+    if (this.mentorBoughtPoints >= MENTOR_TREE_CONFIG.maxBuyablePoints || this.mentorTree.totalUnlockedPoints >= MENTOR_TREE_CONFIG.maxTotalPoints) {
+      this.onNotify('Đã mua tối đa số điểm Truyền Thụ!', 'Hệ thống');
+      return false;
+    }
+    const tnCost = MENTOR_TREE_CONFIG.getNextMentorPointTnCost(this.mentorBoughtPoints);
+    const curTn = Math.max(0, Math.floor(this.state.potential ?? 0));
+    if (curTn < tnCost) {
+      this.onNotify(`❌ Không đủ ${tnCost.toLocaleString('vi-VN')} Tiềm năng để mua 1 điểm Truyền Thụ!`, 'Hệ thống');
+      return false;
+    }
+    this.state.potential = curTn - tnCost;
+    this.mentorBoughtPoints += 1;
+    this.syncMentorUnlockedPoints();
+    this.saveMentorTree();
+    this.sound.questComplete();
+    this.onNotify(`✨ Đã mua +1 điểm Truyền Thụ (-${tnCost.toLocaleString('vi-VN')} Tiềm năng)!`, 'Hệ thống');
+    this.onStateChange();
+    return true;
+  }
+
+  public resetMentorTree(): boolean {
+    const used = getTotalSpentPoints(this.mentorTree);
+    const zeniCost = MENTOR_TREE_CONFIG.getMentorResetZeniCost(used);
+    if (used === 0 && !this.mentorTree.primaryBranchId && !this.mentorTree.secondaryBranchId) return false;
+    if (this.state.zeni < zeniCost) {
+      this.onNotify(`❌ Cần ${zeniCost.toLocaleString('vi-VN')} Zeni để đặt lại bảng Truyền Thụ!`, 'Hệ thống');
+      return false;
+    }
+    this.state.zeni -= zeniCost;
+    this.mentorTree.ranks = {};
+    this.mentorTree.primaryBranchId = null;
+    this.mentorTree.secondaryBranchId = null;
+    this.saveMentorTree();
+    this.ensureEquippedAndTierVitals(false);
+    this.syncActiveDiscipleStats(false);
+    this.sound.pickup();
+    this.onNotify(`🔄 Đã đặt lại bảng Truyền Thụ (-${zeniCost.toLocaleString('vi-VN')} Zeni), hoàn trả toàn bộ điểm!`, 'Hệ thống');
+    this.onStateChange();
+    return true;
   }
 
   /** Tài khoản test: nếu chưa có trang bị nào (cả đang mặc lẫn trong túi) thì tặng bộ Tân Thủ + Porata C1 */
@@ -2097,44 +1455,12 @@ export class World2D {
   }
 
   /**
-   * Đồng bộ chỉ số phái sinh từ trang bị (HP tối đa / Ki tối đa / Lực chiến máy dò) vào state.
-   * Chỉ cộng phần chênh lệch so với lần đồng bộ trước.
+   * Đồng bộ chỉ số phái sinh từ trang bị (HP tối đa / Ki tối đa / Lực chiến máy dò) vào state
+   * qua 1 công thức chuẩn duy nhất (không cộng dồn delta rời rạc gây lệch số).
    */
   public syncEquipmentStats(): GearBonusStats {
-    this.gearBonusCache = null;
-    const bonus = this.getGearBonus();
-    const totals = this.computeGearDerivedTotals(bonus);
-    if (!this.gearBaselineReady) {
-      this.gearBaselineReady = true;
-      this.gearAppliedTotals = totals;
-      return bonus;
-    }
-    const dHp = totals.hp - this.gearAppliedTotals.hp;
-    const dKi = totals.ki - this.gearAppliedTotals.ki;
-    const dPower = totals.power - this.gearAppliedTotals.power;
-    if (dHp !== 0) {
-      this.state.maxHp = Math.max(1, this.state.maxHp + dHp);
-      this.state.hp = Math.min(this.state.maxHp, Math.max(dHp > 0 ? this.state.hp + dHp : this.state.hp, 1));
-    }
-    if (dKi !== 0) {
-      this.state.maxKi = Math.max(1, this.state.maxKi + dKi);
-      this.state.ki = Math.min(this.state.maxKi, Math.max(dKi > 0 ? this.state.ki + dKi : this.state.ki, 0));
-    }
-    if (dPower !== 0) {
-      this.state.scouterPower = Math.max(0, this.state.scouterPower + dPower);
-    }
-    this.gearAppliedTotals = totals;
-    return bonus;
-  }
-
-  private computeGearDerivedTotals(bonus: GearBonusStats): { hp: number; ki: number; power: number } {
-    const baseHp = this.state.stats?.hpMaxStat ?? 0;
-    const baseKi = this.state.stats?.kiMaxStat ?? 0;
-    return {
-      hp: Math.round(bonus.hp + baseHp * (bonus.hpMaxPct / 100)),
-      ki: Math.round(bonus.ki + baseKi * (bonus.kiMaxPct / 100)),
-      power: Math.round(bonus.powerBonus),
-    };
+    this.ensureEquippedAndTierVitals(false);
+    return this.getGearBonus();
   }
 
   // =====================================================================================
@@ -2144,9 +1470,13 @@ export class World2D {
   public getActiveDisciple(): DiscipleDef | undefined {
     const list = this.state.disciples || (this.state.disciples = []);
     let d = list.find((x) => x.id === this.state.activeDiscipleId);
-    if (!d) {
-      d = list.find((x) => x.unlocked) || list[0];
+    if (!d || (!d.unlocked && list.some((x) => x.unlocked))) {
+      d = list.find((x) => x.unlocked) || d || list[0];
       if (d) this.state.activeDiscipleId = d.id;
+    }
+    // Khắc phục save cũ bị khóa nhầm đệ tử mặc định dù đã bật chế độ ra trận
+    if (d && !d.unlocked && this.state.discipleMode !== 'home' && (this.state.disciplePower > 0 || this.state.discipleHp > 0)) {
+      d.unlocked = true;
     }
     if (d) normalizeDisciple(d);
     return d;
@@ -2209,7 +1539,21 @@ export class World2D {
       critPct: gearRaw.critPct,
     };
     const st = calcBalancedDiscipleStats(profile, p, alloc, gear, d.equipped);
-    return { ...st, profile };
+    // Áp dụng buff Đệ tử & Support Keystone (kế thừa Crit/Pierce sư phụ) từ Truyền Thụ Võ Đạo
+    const mb = this.getMentorBonuses();
+    const playerCrit = 22 + this.getGearBonus().critPct + mb.critPct;
+    const inheritCrit = mb.keystones.discipleInheritCritPiercePct > 0
+      ? Math.round(playerCrit * (mb.keystones.discipleInheritCritPiercePct / 100))
+      : 0;
+    return {
+      ...st,
+      maxHp: Math.max(1, Math.round(st.maxHp * (1 + mb.discipleHpPct / 100))),
+      atk: Math.max(1, Math.round(st.atk * (1 + mb.discipleDmgPct / 100))),
+      kiAtk: Math.max(1, Math.round(st.kiAtk * (1 + mb.discipleDmgPct / 100))),
+      attackSpeedMult: +(st.attackSpeedMult * (1 + mb.discipleAttackSpeedPct / 100)).toFixed(2),
+      critPct: Math.min(95, st.critPct + inheritCrit),
+      profile,
+    };
   }
 
   /** Đồng bộ chỉ số đệ tử đang ra trận vào state (HP/KI tối đa, Lực chiến...) */
@@ -2574,11 +1918,13 @@ export class World2D {
       }
       const st = this.computeDiscipleStats(d);
       const perk = d?.fusionPerk ? MYTHIC_FUSION_PERKS[d.fusionPerk] : null;
-      let hpAdd = Math.round(this.state.maxHp * 0.15 + st.maxHp * 0.6);
-      let kiAdd = Math.round(this.state.maxKi * 0.15 + st.maxKi * 0.6);
+      const mb = this.getMentorBonuses();
+      const porataMult = 1 + mb.porataStatPct / 100;
+      let hpAdd = Math.round((this.state.maxHp * 0.15 + st.maxHp * 0.6) * porataMult);
+      let kiAdd = Math.round((this.state.maxKi * 0.15 + st.maxKi * 0.6) * porataMult);
       if (perk) {
-        hpAdd += Math.round(this.state.maxHp * (perk.hpMultPct / 100));
-        kiAdd += Math.round(this.state.maxKi * (perk.kiMaxPct / 100));
+        hpAdd += Math.round(this.state.maxHp * (perk.hpMultPct / 100) * porataMult);
+        kiAdd += Math.round(this.state.maxKi * (perk.kiMaxPct / 100) * porataMult);
       }
       this.fusionHpAdded = hpAdd;
       this.fusionKiAdded = kiAdd;
@@ -2612,7 +1958,7 @@ export class World2D {
   // ---- CỘT MỐC SỨC MẠNH & CẢNH GIỚI ----
   /** Hệ số Sức đánh từ cảnh giới hiện tại */
   public getTierAtkMult(): number {
-    return 1 + getPowerTierInfo(this.state.power).current.atkPct / 100;
+    return 1;
   }
 
   /** Đồng bộ state.tier theo Cột mốc Sức mạnh, áp chỉ số thưởng vĩnh viễn & trao quà đột phá 1 lần */
@@ -2621,23 +1967,9 @@ export class World2D {
     const cur = info.current;
     this.state.tier = cur.tier;
     this.state.tierLabel = cur.name;
-    // % HP / KI vĩnh viễn của cảnh giới
-    const baseHp = Math.max(1, this.state.maxHp - this.tierBonusHpApplied);
-    const targetHp = Math.round(baseHp * (cur.hpPct / 100));
-    const dHp = targetHp - this.tierBonusHpApplied;
-    if (dHp !== 0) {
-      this.state.maxHp = Math.max(1, this.state.maxHp + dHp);
-      this.state.hp = Math.min(this.state.maxHp, Math.max(1, this.state.hp + Math.max(0, dHp)));
-      this.tierBonusHpApplied = targetHp;
-    }
-    const baseKi = Math.max(0, this.state.maxKi - this.tierBonusKiApplied);
-    const targetKi = Math.round(baseKi * (cur.kiPct / 100));
-    const dKi = targetKi - this.tierBonusKiApplied;
-    if (dKi !== 0) {
-      this.state.maxKi = Math.max(0, this.state.maxKi + dKi);
-      this.state.ki = Math.min(this.state.maxKi, Math.max(0, this.state.ki + Math.max(0, dKi)));
-      this.tierBonusKiApplied = targetKi;
-    }
+    this.syncMentorUnlockedPoints();
+    // Tính lại maxHp / maxKi theo công thức chuẩn duy nhất (bao gồm % Cảnh giới + Trang bị + Truyền Thụ)
+    this.ensureEquippedAndTierVitals(false);
     if (!grantRewards) return;
     const claimed = this.state.claimedPowerTiers || (this.state.claimedPowerTiers = []);
     let lastRewarded: typeof cur | null = null;
@@ -3031,6 +2363,66 @@ export class World2D {
     return true;
   }
 
+  /** Cập nhật & lưu Cài đặt Auto vào localStorage */
+  public updateAutoSettings(next: AutoSettings): void {
+    this.autoSettings = {
+      ...next,
+      rangePx: Math.max(200, Math.min(900, Math.round(next.rangePx))),
+      hpRecoverPct: Math.max(0, Math.min(95, Math.round(next.hpRecoverPct))),
+      kiRecoverPct: Math.max(0, Math.min(95, Math.round(next.kiRecoverPct))),
+      enabledSkills: { ...next.enabledSkills },
+      lootGroups: { ...next.lootGroups },
+      lootGearRarity: { ...next.lootGearRarity },
+    };
+    this.state.autoFarmRadius = Math.max(8, Math.round((this.autoSettings.rangePx / 26) * 10) / 10);
+    saveAutoSettings(this.autoSettings);
+    this.onStateChange();
+  }
+
+  /** Kiểm tra 1 chiêu thức có được bật cho AutoFarm không */
+  public isAutoSkillEnabled(skillId: string): boolean {
+    const map = this.autoSettings.enabledSkills;
+    if (Object.prototype.hasOwnProperty.call(map, skillId)) return Boolean(map[skillId]);
+    // Mặc định tắt chiêu tự phát nổ / đậu thần (đậu thần đã có mục hồi phục riêng)
+    return !/self_destruct|senzu/i.test(skillId);
+  }
+
+  /** Kiểm tra vật phẩm rơi trên đất có khớp bộ lọc Auto-Loot hiện tại không */
+  public shouldAutoLootEntry(entry: LootEntry): boolean {
+    const cfg = this.autoSettings;
+    if (!cfg.autoLootEnabled) return false;
+    if (entry.category === 'gear' || Boolean(entry.gearId)) {
+      return Boolean(cfg.lootGearRarity[entry.rarity]);
+    }
+    const id = entry.id;
+    if (entry.category === 'zeni' || id === 'zeni' || id === 'zeni_drop' || id === 'diamond') {
+      return cfg.lootGroups.currency;
+    }
+    if (id === 'senzu' || id === 'hp_pot' || id === 'ki_pot') {
+      return cfg.lootGroups.consumables;
+    }
+    if (id === 'copper_ore' || id === 'shard_forge' || id === 'capsule' || id === 'gem_stun') {
+      return cfg.lootGroups.materials;
+    }
+    if (id.startsWith('dragon_ball')) {
+      return cfg.lootGroups.dragonBalls;
+    }
+    if (
+      id === 'egg_normal' ||
+      id === 'egg_mythic' ||
+      id === 'mythic_egg_shard' ||
+      id === 'shard_pet' ||
+      id === 'disciple_skill_scroll' ||
+      id === 'potara_shard'
+    ) {
+      return cfg.lootGroups.disciples;
+    }
+    if (id === 'skh_chest') {
+      return cfg.lootGroups.skhChest;
+    }
+    return cfg.lootGroups.materials;
+  }
+
   public getOpenLootBag(): LootBagView | null {
     if (!this.activeLootBagId) return null;
     const bag = this.lootBags.find((b) => b.id === this.activeLootBagId);
@@ -3050,15 +2442,173 @@ export class World2D {
     this.activeLootBagId = null;
   }
 
+  private getGroundDropImageUrl(entry: LootEntry, dropKind?: 'zeni' | 'gear' | 'item'): string {
+    const isGearAsset =
+      entry.category === 'gear' ||
+      Boolean(entry.gearId) ||
+      dropKind === 'gear' ||
+      entry.id === 'potara_shard' ||
+      entry.id === 'skh_chest';
+    if (isGearAsset) {
+      const gid = entry.gearId || entry.id;
+      return `/assets/ui/gear/${gid}.png`;
+    }
+    let cleanId = entry.id === 'zeni_drop' ? 'zeni' : entry.id;
+    if (entry.id.startsWith('dragon_ball')) {
+      const m = entry.id.match(/([1-7])/);
+      cleanId = m ? `dragon_ball_${m[1]}` : 'dragon_ball';
+    }
+    return `/assets/ui/drops/${cleanId}.png`;
+  }
+
+  private getGroundDropImage(entry: LootEntry, dropKind?: 'zeni' | 'gear' | 'item'): HTMLImageElement | null {
+    const url = this.getGroundDropImageUrl(entry, dropKind);
+    let img = this.dropIconCache.get(url);
+    if (!img) {
+      img = new Image();
+      (img as HTMLImageElement & { _failed?: boolean })._failed = false;
+      img.onerror = () => {
+        (img as HTMLImageElement & { _failed?: boolean })._failed = true;
+      };
+      img.src = url;
+      this.dropIconCache.set(url, img);
+    }
+    if ((img as HTMLImageElement & { _failed?: boolean })._failed) return null;
+    if (!img.complete || img.naturalWidth <= 0) return null;
+    return img;
+  }
+
+  private buildLootEntryFromGroundDrop(d: GroundDropItem): LootEntry {
+    if (d.kind === 'zeni') {
+      return {
+        id: 'zeni',
+        name: 'Zeni',
+        icon: '🟡',
+        rarity: 'common',
+        category: 'zeni',
+        count: d.count,
+        desc: 'Tiền tệ Zeni rơi từ quái/Boss',
+      };
+    }
+    if (d.kind === 'gear') {
+      const cat = getGearCatalogById(d.id);
+      return {
+        id: d.id,
+        name: cat?.name || d.name,
+        icon: cat?.icon || '🛡️',
+        rarity: cat?.rarity || d.rarity,
+        category: 'gear',
+        count: d.count,
+        desc: cat?.desc || 'Trang bị rơi từ quái/Boss',
+        gearId: d.id,
+      };
+    }
+    const itemId = d.meta?.itemId ?? d.id;
+    const bonusMeta = BONUS_DROP_META[itemId];
+    const fallbackMap: Record<string, { icon: string; category: LootEntry['category']; desc: string }> = {
+      diamond: { icon: '💎', category: 'material', desc: 'Kim Cương quý hiếm' },
+      hp_pot: { icon: '🧪', category: 'consumable', desc: 'Hồi 50% HP' },
+      ki_pot: { icon: '🔷', category: 'consumable', desc: 'Hồi 60% KI' },
+      senzu: { icon: '🫘', category: 'consumable', desc: 'Hồi đầy 100% HP & KI' },
+      copper_ore: { icon: '🪨', category: 'material', desc: 'Nguyên liệu rèn cường hóa trang bị' },
+      shard_forge: { icon: '⚒️', category: 'material', desc: 'Mảnh rèn nâng cấp trang bị' },
+      capsule: { icon: '💊', category: 'bag', desc: 'Mở trong mục Xưởng (K) nhận quà ngẫu nhiên' },
+      gem_stun: { icon: '🔮', category: 'material', desc: 'Ngọc Choáng khảm trang bị' },
+      shard_pet: { icon: '✨', category: 'material', desc: 'Mảnh Hồn Đệ tử' },
+      potara_shard: { icon: '💍', category: 'material', desc: 'Mảnh Bông Tai Potara' },
+      egg_normal: { icon: '🥚', category: 'bag', desc: 'Ấp nở Đệ tử thường' },
+      egg_mythic: { icon: '🌟', category: 'bag', desc: 'Ấp nở Đệ tử Thần Thoại' },
+      mythic_egg_shard: { icon: '🌠', category: 'material', desc: 'Ghép thành Trứng Đệ Tử Thần Thoại' },
+      disciple_skill_scroll: { icon: '📜', category: 'consumable', desc: 'Đổi chiêu thức Đệ tử' },
+      dragon_ball: { icon: '🟠', category: 'material', desc: 'Ngọc Rồng huyền thoại triệu hồi Thần Rồng' },
+      skh_chest: { icon: '🎁', category: 'bag', desc: 'Mở nhận trang bị Set Kích Hoạt' },
+    };
+    const fb = fallbackMap[itemId] ?? { icon: '📦', category: 'material' as const, desc: 'Vật phẩm rơi từ quái/Boss' };
+    return {
+      id: d.id,
+      name: d.name,
+      icon: bonusMeta?.icon || fb.icon,
+      rarity: d.rarity,
+      category: bonusMeta?.category || fb.category,
+      count: d.count,
+      desc: bonusMeta?.desc || fb.desc,
+    };
+  }
+
+  private spawnGroundDropsForMob(mob: MobEntity): void {
+    const category: MobDropCategory = mob.dropCategory
+      ? mob.dropCategory
+      : mob.isBoss
+        ? 'worldboss'
+        : mob.isElite || mob.maxHp >= 900
+          ? 'elite'
+          : 'normal';
+    const mobTier = this.getMobPowerTier(mob);
+    const mbDrop = this.getMentorBonuses();
+    const res = rollMobGroundDrops({
+      mobTier,
+      playerPower: this.state.power,
+      category,
+      gearCatalog: this.dropGearCatalog,
+      eventMult: 1 + mbDrop.dropRatePct / 100,
+      pity: this.bossPity,
+    });
+    this.bossPity = res.nextPity;
+
+    const total = Math.max(1, res.drops.length);
+    const baseAngle = Math.random() * Math.PI * 2;
+    const pxUnit = Math.max(18, this.pxPerUnit);
+    for (let i = 0; i < res.drops.length; i++) {
+      const d = res.drops[i];
+      const entry = this.buildLootEntryFromGroundDrop(d);
+      const angle = baseAngle + (i / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      // Bung nhẹ xung quanh xác quái bán kính 18..48px
+      const radiusPx = 18 + Math.random() * 30;
+      const radiusWorld = radiusPx / pxUnit;
+      const tx = mob.x + Math.cos(angle) * radiusWorld;
+      const tz = mob.z + Math.sin(angle) * radiusWorld * 0.72;
+      this.lootBags.push({
+        id: `loot_${this.nextLootId++}`,
+        sourceName: mob.name,
+        isBoss: mob.isBoss,
+        x: mob.x,
+        z: mob.z,
+        startX: mob.x,
+        startZ: mob.z,
+        targetX: tx,
+        targetZ: tz,
+        spawnAge: 0,
+        bounceDur: 0.4 + Math.random() * 0.14,
+        bounceHeight: 18 + Math.random() * 14,
+        phase: Math.random() * Math.PI * 2,
+        dropKind: d.kind,
+        iconPath: d.iconPath,
+        life: 45,
+        items: [entry],
+      });
+    }
+    while (this.lootBags.length > 45) this.lootBags.shift();
+  }
+
   public takeLootItem(bagId: string, itemIndex: number) {
     const bagIdx = this.lootBags.findIndex((b) => b.id === bagId);
     if (bagIdx < 0) return;
     const bag = this.lootBags[bagIdx];
     const entry = bag.items[itemIndex];
     if (!entry) return;
+    const rarityColor =
+      entry.rarity === 'legend' ? '#fbbf24' :
+      entry.rarity === 'epic' ? '#c084fc' :
+      entry.rarity === 'rare' ? '#38bdf8' :
+      entry.rarity === 'uncommon' ? '#4ade80' : '#e2e8f0';
+    let isCoin = false;
     if (entry.category === 'zeni') {
+      isCoin = true;
       this.state.zeni += entry.count;
-      this.spawnDamage(this.playerX, this.playerZ - 0.8, `+${entry.count.toLocaleString('vi-VN')} Z`, '#fde047', false);
+      this.spawnDamage(this.playerX, this.playerZ - 0.85, `+${entry.count.toLocaleString('vi-VN')} Zeni`, '#fde047', false);
+    } else if (entry.id === 'diamond') {
+      this.state.diamonds += entry.count;
+      this.spawnDamage(this.playerX, this.playerZ - 0.9, `+${entry.count} Kim Cương`, '#38bdf8', true);
     } else if (entry.category === 'gear' && entry.gearId) {
       const gEntry = getGearCatalogById(entry.gearId);
       if (gEntry) {
@@ -3068,13 +2618,23 @@ export class World2D {
       } else {
         this.addBagItem(entry.id, entry.name, entry.icon, entry.rarity, entry.category, entry.desc, entry.count);
       }
-      this.spawnDamage(this.playerX, this.playerZ - 0.8, `+${entry.count} ${entry.name}`, '#fde047', true);
+      this.spawnDamage(this.playerX, this.playerZ - 0.9, `+ ${entry.name}`, rarityColor, entry.rarity === 'epic' || entry.rarity === 'legend');
     } else {
+      if (entry.id.startsWith('dragon_ball_')) {
+        const star = Number(entry.id.replace('dragon_ball_', '').replace('s', ''));
+        const db = this.state.dragonBalls.find((b) => b.star === star && !b.collected);
+        if (db) {
+          db.collected = true;
+          this.onNotify(`🟠 Đã nhặt được ${entry.name} vào bộ Ngọc Rồng!`, 'Thế giới');
+        }
+      }
       this.addBagItem(entry.id, entry.name, entry.icon, entry.rarity, entry.category, entry.desc, entry.count);
-      this.spawnDamage(this.playerX, this.playerZ - 0.8, `+${entry.count} ${entry.name}`, '#4ade80', entry.rarity === 'epic' || entry.rarity === 'legend');
+      const qtyTxt = entry.count > 1 ? ` x${entry.count}` : '';
+      this.spawnDamage(this.playerX, this.playerZ - 0.85, `+ ${entry.name}${qtyTxt}`, rarityColor, entry.rarity === 'epic' || entry.rarity === 'legend');
     }
     bag.items.splice(itemIndex, 1);
-    this.sound.pickup();
+    if (isCoin) this.sound.coinPickup();
+    else this.sound.pickup();
     if (bag.items.length === 0) {
       this.lootBags.splice(bagIdx, 1);
       if (this.activeLootBagId === bagId) this.activeLootBagId = null;
@@ -3088,6 +2648,205 @@ export class World2D {
     while (bag.items.length > 0) {
       this.takeLootItem(bagId, 0);
     }
+  }
+
+  // =====================================================================================
+  // HỘP THOẠI TƯƠNG TÁC NPC & NHIỆM VỤ (NPC DIALOGUE MODAL)
+  // =====================================================================================
+
+  private getAllInteractiveNpcs(): { id: string; name: string; role: string; x: number; z: number }[] {
+    if (this.activeZoneNpcs.length > 0) {
+      return this.activeZoneNpcs.map((n) => ({ id: n.id, name: n.name, role: n.role, x: n.x, z: n.z }));
+    }
+    return [{ id: 'kame_roshi', name: 'Quy Lão Kame', role: 'Thầy võ · Hồi đầy HP & KI', x: this.roshiPos.x, z: this.roshiPos.z }];
+  }
+
+  private findNearestNpcInRange(maxDist: number): { id: string; name: string; role: string; x: number; z: number } | null {
+    let best: { id: string; name: string; role: string; x: number; z: number } | null = null;
+    let bestD = maxDist;
+    for (const n of this.getAllInteractiveNpcs()) {
+      const d = Math.hypot(this.playerX - n.x, this.playerZ - n.z);
+      if (d <= bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  private findQuestForNpc(npcId: string, npcName?: string): { questState: NpcQuestState; quest: QuestDef | null } {
+    const profile = NPC_PROFILES[npcId];
+    const matchNames = new Set<string>(
+      [profile?.speakerName, npcName].filter((v): v is string => Boolean(v && v.trim())).map((v) => v.toLowerCase())
+    );
+    const isRoshi = npcId === 'kame_roshi';
+    const matchesNpc = (q: QuestDef) => {
+      if (q.npcName && matchNames.has(q.npcName.toLowerCase())) return true;
+      if (isRoshi && (!q.npcName || /quy lão|roshi/i.test(q.npcName))) return true;
+      return false;
+    };
+    const candidates = this.state.quests
+      .filter((q) => q.unlocked !== false && !q.claimed && matchesNpc(q))
+      .sort((a, b) => a.chapter - b.chapter);
+    const doneQ = candidates.find((q) => q.done);
+    if (doneQ) return { questState: 'complete', quest: doneQ };
+    const inProgQ = candidates.find((q) => !q.done && q.progress > 0);
+    if (inProgQ) return { questState: 'in_progress', quest: inProgQ };
+    const offerQ = candidates.find((q) => !q.done && q.progress === 0);
+    if (offerQ) return { questState: 'offer', quest: offerQ };
+    return { questState: 'none', quest: null };
+  }
+
+  public getNpcQuestMarker(npcId: string, npcName?: string): 'offer' | 'complete' | null {
+    const { questState } = this.findQuestForNpc(npcId, npcName);
+    if (questState === 'complete') return 'complete';
+    if (questState === 'offer') return 'offer';
+    return null;
+  }
+
+  public openNpcDialogue(npcId: string, fallbackName = '', fallbackRole = ''): void {
+    if (npcId === 'kame_roshi') {
+      this.advanceQuest('q_story_1', 1);
+    }
+    this.activeNpcDialogue = {
+      npcId,
+      fallbackName,
+      fallbackRole,
+      pickIndex: Math.floor(Math.random() * 12),
+      isFirstTalk: true,
+    };
+    this.sound.click();
+    this.onStateChange();
+  }
+
+  public closeNpcDialogue(): void {
+    if (!this.activeNpcDialogue) return;
+    this.activeNpcDialogue = null;
+    this.onStateChange();
+  }
+
+  public nextNpcTalkLine(): void {
+    if (!this.activeNpcDialogue) return;
+    this.activeNpcDialogue.isFirstTalk = false;
+    this.activeNpcDialogue.pickIndex += 1;
+    this.sound.click();
+    this.onStateChange();
+  }
+
+  public getActiveNpcDialogue(): NpcDialogueView | null {
+    if (!this.activeNpcDialogue) return null;
+    const { npcId, fallbackName, fallbackRole, pickIndex, isFirstTalk } = this.activeNpcDialogue;
+    const { questState, quest } = this.findQuestForNpc(npcId, fallbackName);
+    const hasProfile = Boolean(NPC_PROFILES[npcId]);
+    const talk = pickNpcTalkLine(npcId, {
+      race: this.state.race,
+      powerTier: this.state.tier,
+      questState,
+      questTitle: quest?.title,
+      isFirstTalk,
+      pickIndex,
+    });
+    const actions = [...talk.actions];
+    if (!hasProfile) {
+      if (/thợ rèn|rèn/i.test(fallbackRole) || /smith/i.test(npcId)) {
+        actions.push({ id: 'open_craft', label: 'Lò rèn / Chế tạo', description: 'Nâng cấp & rèn trang bị' });
+      } else if (/thương nhân|quán trọ|mua bán|bán/i.test(fallbackRole) || /merchant|innkeep/i.test(npcId)) {
+        actions.push({ id: 'open_shop', label: 'Cửa hàng vật phẩm', description: 'Mở Xưởng & Cửa hàng' });
+      }
+    }
+    return {
+      npcId,
+      speakerName: hasProfile ? talk.speakerName : (fallbackName || talk.speakerName),
+      title: hasProfile ? talk.title : (fallbackRole || talk.title),
+      line: talk.line,
+      questState,
+      quest,
+      actions,
+    };
+  }
+
+  public acceptNpcQuest(questId: string): void {
+    const q = this.state.quests.find((x) => x.id === questId);
+    if (!q) return;
+    q.unlocked = true;
+    this.sound.pickup();
+    this.onNotify(`📜 Đã nhận nhiệm vụ [${q.title}]: ${q.objective}`, 'Hệ thống');
+    if (this.activeNpcDialogue) {
+      this.activeNpcDialogue.isFirstTalk = false;
+      this.activeNpcDialogue.pickIndex += 1;
+    }
+    this.onStateChange();
+  }
+
+  public claimNpcQuest(questId: string): boolean {
+    const q = this.state.quests.find((x) => x.id === questId);
+    if (!q || !q.done || q.claimed) return false;
+    q.claimed = true;
+    this.state.zeni += q.rewardZeni;
+    this.state.power += q.rewardPower;
+    this.state.potential = (this.state.potential ?? 0) + q.rewardPower;
+    if (q.rewardDiamonds) this.state.diamonds += q.rewardDiamonds;
+    if (q.rewardTitle) this.state.activeTitle = q.rewardTitle;
+    if (q.rewardItems?.length) {
+      for (const it of q.rewardItems) {
+        this.addBagItem(it.id, it.name, it.icon, it.rarity, it.category, it.desc, it.count);
+      }
+    }
+    this.syncPowerTier();
+    if (q.nextQuestId) {
+      const nextQ = this.state.quests.find((x) => x.id === q.nextQuestId);
+      if (nextQ) nextQ.unlocked = true;
+    }
+    this.sound.questComplete();
+    this.spawnDamage(this.playerX, this.playerZ - 1.5, `HOÀN THÀNH: ${q.title.toUpperCase()}!`, '#4ade80', true);
+    this.onNotify(
+      `🎁 Trả nhiệm vụ [${q.title}]! Nhận +${q.rewardZeni.toLocaleString('vi-VN')} Zeni · +${q.rewardPower.toLocaleString('vi-VN')} SM/TN${q.rewardDiamonds ? ` · +${q.rewardDiamonds} KC` : ''}.`,
+      'Hệ thống'
+    );
+    this.onStateChange();
+    return true;
+  }
+
+  public runNpcAction(actionId: string): PanelId | null {
+    if (actionId === 'heal_full') {
+      this.state.hp = this.state.maxHp;
+      this.state.ki = this.state.maxKi;
+      this.sound.pickup();
+      this.spawnDamage(this.playerX, this.playerZ - 0.9, 'HỒI ĐẦY HP & KI!', '#4ade80', true);
+      this.onNotify('💚 Quy Lão Kame đã hồi đầy 100% HP & KI cho bạn!', 'Hệ thống');
+      this.onStateChange();
+      return null;
+    }
+    if (actionId === 'heal_disciple') {
+      this.state.hp = this.state.maxHp;
+      this.state.ki = this.state.maxKi;
+      const d = this.getActiveDisciple();
+      if (d) {
+        d.stamina = d.maxStamina ?? 100;
+        this.state.discipleStamina = d.stamina;
+        this.state.discipleHungry = false;
+        this.state.discipleHp = this.state.discipleMaxHp;
+        this.state.discipleKi = this.state.discipleMaxKi;
+      }
+      this.sound.pickup();
+      this.spawnDamage(this.playerX, this.playerZ - 0.9, 'BỮA CƠM NHÀ GOKU!', '#4ade80', true);
+      this.onNotify('🍚 Chi Chi đã dọn bữa cơm nóng — hồi đầy 100% HP/KI & Thể lực Đệ tử!', 'Hệ thống');
+      this.onStateChange();
+      return null;
+    }
+    if (actionId === 'open_mentor') {
+      this.closeNpcDialogue();
+      return 'mentor_tree';
+    }
+    if (actionId === 'open_shop' || actionId === 'open_craft') {
+      this.closeNpcDialogue();
+      return 'economy';
+    }
+    if (actionId === 'unlock_potential') {
+      this.closeNpcDialogue();
+      return 'inventory';
+    }
+    return null;
   }
 
   public getSenzuTreeInfo() {
@@ -3199,9 +2958,14 @@ export class World2D {
       if (d < bestBagD) { bestBagD = d; bestBag = lb; }
     }
     if (bestBag) {
-      this.activeLootBagId = bestBag.id;
-      this.sound.click();
-      this.onStateChange();
+      // Món rơi đơn trên đất: nhặt thẳng vào túi chuẩn NRO, không mở popup rương
+      if (bestBag.items.length === 1) {
+        this.takeLootItem(bestBag.id, 0);
+      } else {
+        this.activeLootBagId = bestBag.id;
+        this.sound.click();
+        this.onStateChange();
+      }
       return;
     }
 
@@ -3218,44 +2982,10 @@ export class World2D {
       return;
     }
 
-    // 4) Nearby NPC Master Roshi
-    const dRoshi = Math.hypot(this.playerX - this.roshiPos.x, this.playerZ - this.roshiPos.z);
-    if (dRoshi <= 4.6) {
-      this.state.hp = this.state.maxHp;
-      this.state.ki = this.state.maxKi;
-      this.advanceQuest('q_story_1', 1);
-      // Lời thoại động theo tộc hiện tại + tiến độ nhiệm vụ chính tuyến đang làm
-      const pendingClaims = this.state.quests.filter((q) => q.done && !q.claimed);
-      const mainQuests = this.state.quests
-        .filter((q) => q.type === 'main' && q.unlocked !== false && !q.claimed)
-        .sort((a, b) => a.chapter - b.chapter);
-      const activeMain = mainQuests.find((q) => q.done) || mainQuests.find((q) => !q.done) || mainQuests[0];
-      const nextAfterActive = activeMain?.nextQuestId
-        ? this.state.quests.find((q) => q.id === activeMain.nextQuestId)
-        : undefined;
-      const speaker = activeMain?.npcName || 'Quy Lão Kame';
-      const dynamicLine = pickNpcDialogue(speaker, this.state.race, activeMain, nextAfterActive);
-      let msg: string;
-      if (activeMain) {
-        const relay = speaker !== 'Quy Lão Kame' ? `📨 Lời nhắn từ ${speaker}: ` : '';
-        msg = `${relay}${dynamicLine}`;
-        if (pendingClaims.length > 1) {
-          msg += ` (Còn ${pendingClaims.length} nhiệm vụ đã xong đang chờ nhận thưởng!)`;
-        }
-      } else {
-        const lines = pendingClaims.length > 0 ? [] : [pickNpcDialogue('Quy Lão Kame', this.state.race)];
-        msg = lines[0] || 'Con đã đi hết cốt truyện chính rồi! Ta tự hào về con lắm.';
-        if (pendingClaims.length > 0) {
-          const names = pendingClaims.slice(0, 3).map((q) => `[${q.title}]`).join(', ');
-          msg = `Con đã hoàn thành ${pendingClaims.length} nhiệm vụ (${names}${pendingClaims.length > 3 ? '…' : ''})! Bấm nút "🎁 NHẬN THƯỞNG" trên bảng Nhiệm vụ (L) để nhận phần thưởng ngay nhé!`;
-        }
-      }
-      const bubbleText = msg.length > 84 ? `${msg.slice(0, 82)}…` : msg;
-      this.roshiBubble = { text: bubbleText, timer: 4.5 };
-      this.sound.pickup();
-      this.spawnDamage(this.playerX, this.playerZ - 0.8, 'HỒI ĐẦY HP & KI!', '#4ade80', true);
-      this.onNotify(`Quy Lão Kame: "${msg}"`, 'Thế giới');
-      this.onStateChange();
+    // 4) Nearby NPC (hỗ trợ đủ toàn bộ NPC trên Thế Giới Mở Trái Đất + Quy Lão Kame legacy)
+    const nearbyNpc = this.findNearestNpcInRange(4.8);
+    if (nearbyNpc) {
+      this.openNpcDialogue(nearbyNpc.id, nearbyNpc.name, nearbyNpc.role);
       return;
     }
 
@@ -3277,7 +3007,7 @@ export class World2D {
 
     // 5) Nearby Fishing Spot on Kame Beach shoreline
     if (!this.state.flying) {
-      for (const fs of this.fishingSpots) {
+    for (const fs of this.getActiveFishingSpots()) {
         if (Math.hypot(this.playerX - fs.x, this.playerZ - fs.z) <= 4.4) {
           this.facingDir = 'front';
           this.fishingState = {
@@ -3305,19 +3035,63 @@ export class World2D {
     return this.transformForm;
   }
 
+  public clearTarget(): void {
+    this.targetedMobId = null;
+    this.state.selectedTarget = null;
+  }
+
+  public syncSelectedTarget(): void {
+    if (!this.targetedMobId) {
+      this.state.selectedTarget = null;
+      return;
+    }
+    const m = this.mobs.find((x) => x.id === this.targetedMobId && x.hp > 0);
+    if (!m) {
+      this.targetedMobId = null;
+      this.state.selectedTarget = null;
+      return;
+    }
+    const dist = Math.hypot(m.x - this.playerX, m.z - this.playerZ);
+    if (dist > 45) {
+      this.targetedMobId = null;
+      this.state.selectedTarget = null;
+      return;
+    }
+    const powerTier = this.getMobPowerTier(m);
+    const powerEstimate = m.isBoss
+      ? Math.max(48_500, Math.round(m.maxHp * 3.2))
+      : m.isElite
+        ? Math.round(m.maxHp * 2.8 + 1_800)
+        : Math.round(m.maxHp * 2.1 + 800);
+    this.state.selectedTarget = {
+      id: m.id,
+      name: m.name,
+      hp: Math.max(0, Math.round(m.hp)),
+      maxHp: Math.max(1, Math.round(m.maxHp)),
+      powerTier,
+      powerEstimate,
+      isElite: Boolean(m.isElite),
+      isBoss: Boolean(m.isBoss),
+      aiStyle: m.aiStyle,
+      enraged: Boolean(m.enraged),
+      distance: Math.round(dist),
+    };
+  }
+
   public cycleTargetMob() {
     const alive = this.mobs
       .filter((m) => m.hp > 0)
       .map((m) => ({ m, d: Math.hypot(m.x - this.playerX, m.z - this.playerZ) }))
-      .filter((x) => x.d <= 36)
+      .filter((x) => x.d <= 28)
       .sort((a, b) => a.d - b.d);
     if (alive.length === 0) {
-      this.targetedMobId = null;
+      this.clearTarget();
       return;
     }
     const idx = alive.findIndex((x) => x.m.id === this.targetedMobId);
     const next = alive[(idx + 1) % alive.length].m;
     this.targetedMobId = next.id;
+    this.syncSelectedTarget();
     this.sound.click();
   }
 
@@ -3461,14 +3235,24 @@ export class World2D {
     this.activateTransformForm('ssj');
   }
 
+  public getDashCharges(): { charges: number; max: number } {
+    return { charges: this.dashCharges, max: this.dashMaxCharges };
+  }
+
   public triggerDash() {
     if (this.dashTimer > 0 || this.activeBeam) return;
+    if (this.dashCharges < 1) {
+      this.spawnDamage(this.playerX, this.playerZ, 'HẾT LƯỢT LƯỚT!', '#94a3b8', false);
+      return;
+    }
+    this.dashCharges = Math.max(0, this.dashCharges - 1);
     this.dashTimer = 0.2;
     const len = Math.hypot(this.moveDirX, this.moveDirZ) || 1;
     this.dashDx = this.moveDirX / len;
     this.dashDz = this.moveDirZ / len;
     this.sound.dash();
     this.spawnDamage(this.playerX, this.playerZ, 'LƯỚT!', '#e2e8f0', false);
+    this.onStateChange();
   }
 
   // ======================= BỘ 9 CHIÊU XAYDA + ĐẬU THẦN =======================
@@ -3515,20 +3299,280 @@ export class World2D {
     return this.friezaGoldenTimer > 0 ? 1.25 : 1;
   }
 
-  /** Công thức sát thương chưởng chuẩn (đã tính biến hình, hợp thể, Biến Khỉ / Giant Namek / Kaioken) */
+  private getDefaultHotbarForRace(race: RaceId): (string | null)[] {
+    if (race === 'namek') {
+      return ['demon_punch', 'masenko', 'heal_namek', 'demon_egg', 'giant_namek', 'multi_form', 'combo_flurry', 'chocolate_beam', 'dragon_egg', 'senzu'];
+    }
+    if (race === 'earth') {
+      return ['earth_dragon_punch', 'earth_kame', 'earth_solar_flare', 'earth_kaioken', 'earth_spirit_bomb', 'earth_shield', 'earth_teleport', 'earth_hypnosis', 'earth_super_kame', 'senzu'];
+    }
+    if (race === 'frieza') {
+      return ['frieza_tail_strike', 'frieza_death_beam', 'frieza_death_saucer', 'frieza_golden', 'frieza_death_ball', 'frieza_shield', 'frieza_telekinesis', 'frieza_nova_strike', 'frieza_supernova', 'senzu'];
+    }
+    return ['galick_punch', 'atomic', 'regen_energy', 'giant_ape', 'self_destruct', 'energy_shield', 'energy_bind', 'whistle_buff', 'cadic_barrage', 'senzu'];
+  }
+
+  private loadHotbarMap(): Record<RaceId, (string | null)[]> {
+    const base: Record<RaceId, (string | null)[]> = {
+      saiyan: this.getDefaultHotbarForRace('saiyan'),
+      namek: this.getDefaultHotbarForRace('namek'),
+      earth: this.getDefaultHotbarForRace('earth'),
+      frieza: this.getDefaultHotbarForRace('frieza'),
+    };
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('nro_hotbar_v1') : null;
+      if (!raw) return base;
+      const parsed = JSON.parse(raw) as Partial<Record<RaceId, (string | null)[]>>;
+      for (const r of ['saiyan', 'namek', 'earth', 'frieza'] as RaceId[]) {
+        const arr = parsed[r];
+        if (Array.isArray(arr) && arr.length === 10) {
+          base[r] = arr.map((v) => (typeof v === 'string' && v.trim() ? v : null));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return base;
+  }
+
+  private saveHotbarMap(): void {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('nro_hotbar_v1', JSON.stringify(this.hotbarByRace));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Lấy danh sách đúng 10 ô thanh chiêu của hành tinh hiện tại */
+  public getHotbarSlots(race: RaceId = this.state.race): (string | null)[] {
+    if (!this.hotbarByRace[race] || this.hotbarByRace[race].length !== 10) {
+      this.hotbarByRace[race] = this.getDefaultHotbarForRace(race);
+    }
+    return this.hotbarByRace[race];
+  }
+
+  public getHotbarEntry(barIndex: number): string | null {
+    if (barIndex < 0 || barIndex >= 10) return null;
+    return this.getHotbarSlots()[barIndex] ?? null;
+  }
+
+  /** Kéo thả đổi chỗ 2 ô trên thanh chiêu (0..9) */
+  public swapHotbarSlots(fromIdx: number, toIdx: number): void {
+    if (fromIdx === toIdx || fromIdx < 0 || fromIdx >= 10 || toIdx < 0 || toIdx >= 10) return;
+    const slots = this.getHotbarSlots();
+    const tmp = slots[fromIdx];
+    slots[fromIdx] = slots[toIdx];
+    slots[toIdx] = tmp;
+    this.saveHotbarMap();
+    this.sound.click();
+    this.onStateChange();
+  }
+
+  /** Gán 1 chiêu (hoặc 'senzu') vào ô 0..9, hoặc null để bỏ gán (ô trống) */
+  public assignSkillToHotbar(skillId: string, barIndex: number | null): void {
+    const slots = this.getHotbarSlots();
+    for (let i = 0; i < 10; i++) {
+      if (slots[i] === skillId) slots[i] = null;
+    }
+    if (barIndex !== null && barIndex >= 0 && barIndex < 10) {
+      slots[barIndex] = skillId;
+    }
+    this.saveHotbarMap();
+    this.sound.click();
+    this.onStateChange();
+  }
+
+  public getAssignedHotbarIndex(skillId: string): number {
+    return this.getHotbarSlots().indexOf(skillId);
+  }
+
+  /** Ánh xạ skill.id -> chỉ số nội bộ trong triggerSkill (0..8, 10 = mafuba, 9 = senzu) */
+  public getInternalSlotForSkillId(skillId: string): number {
+    if (skillId === 'senzu') return 9;
+    if (skillId === 'mafuba') return 10;
+    const sk = this.state.skills.find((s) => s.id === skillId);
+    if (sk?.hotkey && /^[1-9]$/.test(sk.hotkey)) return Number(sk.hotkey) - 1;
+    if (sk?.hotkey === 'Y') return 10;
+    const idx = this.state.skills.findIndex((s) => s.id === skillId);
+    return idx >= 0 ? idx : -1;
+  }
+
+  public getSkillForHotbarIndex(barIndex: number): SkillDef | undefined {
+    const id = this.getHotbarEntry(barIndex);
+    if (!id || id === 'senzu') return undefined;
+    return this.state.skills.find((s) => s.id === id);
+  }
+
+  public getHotbarSlotCooldown(barIndex: number): { rem: number; max: number } {
+    const id = this.getHotbarEntry(barIndex);
+    if (!id || id === 'senzu') return { rem: 0, max: 0 };
+    const internal = this.getInternalSlotForSkillId(id);
+    if (internal < 0) return { rem: 0, max: 0 };
+    return internal === 0 ? this.getMeleeCooldown() : this.getSkillCooldown(internal);
+  }
+
+  public triggerHotbarSlot(barIndex: number, aimDir?: { dx: number; dz: number }, targetPos?: { x: number; z: number }): void {
+    const id = this.getHotbarEntry(barIndex);
+    if (!id) return;
+    if (id === 'senzu') {
+      this.eatSenzuBean();
+      return;
+    }
+    const internal = this.getInternalSlotForSkillId(id);
+    if (internal >= 0) this.triggerSkill(internal, aimDir, targetPos);
+  }
+
+  /** Tra chiêu thức hiện tại của nhân vật theo ô hotbar (0..8 hoặc 10 = phím Y) */
+  public getSkillForSlot(slotIndex: number): SkillDef | undefined {
+    if (slotIndex === 10) {
+      return this.state.skills.find((s) => s.hotkey === 'Y' || s.id === 'mafuba');
+    }
+    const key = String(slotIndex + 1);
+    return this.state.skills.find((s) => s.hotkey === key) ?? this.state.skills[slotIndex];
+  }
+
+  /** Cộng Độ Thông Thạo khi chiêu trúng đích / kích hoạt hợp lệ (chống cộng dồn nhiều tick/AoE); báo khi lên bậc mới */
+  private grantSkillMastery(skillId: string): void {
+    const sk = this.state.skills.find((s) => s.id === skillId);
+    if (!sk) return;
+    const now = this.animTime;
+    const minInterval = Math.max(0.9, (sk.cooldown || 0.5) * 0.65);
+    const prevAt = this.lastMasteryGrantAt.get(skillId) ?? -999;
+    if (now - prevAt < minInterval) return;
+    this.lastMasteryGrantAt.set(skillId, now);
+
+    const meta = getSkillProgressionMeta(sk.id);
+    const prevExp = Math.max(0, sk.masteryExp ?? 0);
+    if (prevExp >= meta.masteryExpToMax) return;
+    const prevTier = getSkillMasteryInfo(sk.id, prevExp).tierName;
+    const nextExp = Math.min(meta.masteryExpToMax, prevExp + meta.masteryExpPerUse);
+    sk.masteryExp = nextExp;
+    const nextInfo = getSkillMasteryInfo(sk.id, nextExp);
+    if (nextInfo.tierName !== prevTier) {
+      this.onNotify(
+        `✨ Chiêu [${sk.name}] đạt bậc Thông Thạo: ${nextInfo.tierName} (${nextInfo.pct}% · +${nextInfo.dmgBonusPct}% ST)!`,
+        'Hệ thống'
+      );
+      this.spawnDamage(this.playerX, this.playerZ - 1.6, `${sk.name}: ${nextInfo.tierName.toUpperCase()}!`, nextInfo.tierColor, true);
+      this.sound.questComplete();
+    }
+  }
+
+  /** Chiêu đã học xong sách Lv.1 (hoặc chiêu cơ bản 0 SM) mới được sử dụng */
+  public isSkillUsable(sk: SkillDef): boolean {
+    return Boolean(sk.unlocked || getSkillProgressionMeta(sk.id).unlockPower <= 0);
+  }
+
+  /** Mua Sách Kỹ Năng: Lv.1 bằng Zeni hoặc Kim Cương; Lv.2..7 bằng Kim Cương */
+  public buySkillBook(skillId: string, payWith: 'zeni' | 'diamond'): boolean {
+    const sk = this.state.skills.find((s) => s.id === skillId);
+    if (!sk) return false;
+    const usable = this.isSkillUsable(sk);
+    const curLv = Math.max(1, Math.min(SKILL_MAX_LEVEL, Math.round(sk.level ?? 1)));
+    const offer = getSkillBookOffer(sk.id, usable, curLv, this.state.power);
+    if (offer.mode === 'max') {
+      this.onNotify(`Chiêu [${sk.name}] đã đạt cấp tối đa Lv.${SKILL_MAX_LEVEL}!`, 'Hệ thống');
+      return false;
+    }
+    if (!offer.powerMet) {
+      this.onNotify(
+        `🔒 Cần đạt ${offer.reqPower.toLocaleString('vi-VN')} Sức mạnh để mua Sách [${sk.name}] Lv.${offer.targetLevel}!`,
+        'Hệ thống'
+      );
+      return false;
+    }
+    if (offer.mode === 'unlock_lv1') {
+      if (payWith === 'zeni' && offer.zeniCost !== null) {
+        if (this.state.zeni < offer.zeniCost) {
+          this.onNotify(`❌ Không đủ ${offer.zeniCost.toLocaleString('vi-VN')} Zeni để mua Sách [${sk.name}] Lv.1!`, 'Hệ thống');
+          return false;
+        }
+        this.state.zeni -= offer.zeniCost;
+      } else {
+        if (this.state.diamonds < offer.diamondCost) {
+          this.onNotify(`❌ Không đủ ${offer.diamondCost} Kim Cương để mua Sách [${sk.name}] Lv.1!`, 'Hệ thống');
+          return false;
+        }
+        this.state.diamonds -= offer.diamondCost;
+      }
+      sk.unlocked = true;
+      sk.level = 1;
+      sk.maxLevel = SKILL_MAX_LEVEL;
+      this.sound.questComplete();
+      this.spawnDamage(this.playerX, this.playerZ - 1.5, `HỌC ${sk.name.toUpperCase()} LV.1!`, '#4ade80', true);
+      this.onNotify(`📖 Đã mua sách & học thành công [${sk.name}] Lv.1! Tab Sách Kỹ Năng đã mở bán Sách Lv.2.`, 'Hệ thống');
+      this.onStateChange();
+      return true;
+    }
+    // Bậc kế tiếp Lv.2..7: chỉ bán bằng Kim Cương
+    if (this.state.diamonds < offer.diamondCost) {
+      this.onNotify(`❌ Không đủ ${offer.diamondCost} Kim Cương để mua Sách [${sk.name}] Lv.${offer.targetLevel}!`, 'Hệ thống');
+      return false;
+    }
+    this.state.diamonds -= offer.diamondCost;
+    sk.level = offer.targetLevel;
+    sk.maxLevel = SKILL_MAX_LEVEL;
+    this.sound.questComplete();
+    this.spawnDamage(this.playerX, this.playerZ - 1.5, `SÁCH ${sk.name.toUpperCase()} LV.${sk.level}!`, '#38bdf8', true);
+    this.onNotify(`💎 Đã mua Sách [${sk.name}] Lv.${sk.level} (-${offer.diamondCost} Kim Cương)!`, 'Hệ thống');
+    this.onStateChange();
+    return true;
+  }
+
+  /** Nâng cấp Level chiêu thức (Lv.1..7) bằng Tiềm năng + Zeni theo mốc Sức mạnh */
+  public upgradeSkillLevel(skillId: string): boolean {
+    const sk = this.state.skills.find((s) => s.id === skillId);
+    if (!sk) return false;
+    const curLv = Math.max(1, Math.min(SKILL_MAX_LEVEL, Math.round(sk.level ?? 1)));
+    const check = canUpgradeSkillLevel(
+      sk.id,
+      curLv,
+      this.state.power,
+      Math.max(0, Math.floor(this.state.potential ?? 0)),
+      this.state.zeni
+    );
+    if (!check.canUpgrade || !check.requirement) {
+      if (check.reason === 'max_level') {
+        this.onNotify(`Chiêu ${sk.name} đã đạt cấp tối đa (Lv.${SKILL_MAX_LEVEL})!`, 'Hệ thống');
+      } else if (check.reason === 'need_power' && check.requirement) {
+        this.onNotify(`❌ Cần đạt ${check.requirement.reqPower.toLocaleString('vi-VN')} Sức mạnh để nâng ${sk.name} lên Lv.${curLv + 1}!`, 'Hệ thống');
+      } else if (check.reason === 'need_tn' && check.requirement) {
+        this.onNotify(`❌ Cần ${check.requirement.tnCost.toLocaleString('vi-VN')} Tiềm năng để nâng ${sk.name} lên Lv.${curLv + 1}!`, 'Hệ thống');
+      } else if (check.reason === 'need_zeni' && check.requirement) {
+        this.onNotify(`❌ Cần ${check.requirement.zeniCost.toLocaleString('vi-VN')} Zeni để nâng ${sk.name} lên Lv.${curLv + 1}!`, 'Hệ thống');
+      }
+      return false;
+    }
+    this.state.potential = Math.max(0, Math.floor(this.state.potential ?? 0) - check.requirement.tnCost);
+    this.state.zeni = Math.max(0, this.state.zeni - check.requirement.zeniCost);
+    sk.level = curLv + 1;
+    sk.maxLevel = SKILL_MAX_LEVEL;
+    this.sound.questComplete();
+    this.spawnDamage(this.playerX, this.playerZ - 1.5, `${sk.name} LV.${sk.level}!`, '#fde047', true);
+    this.onNotify(`⬆️ Đã nâng cấp [${sk.name}] lên Lv.${sk.level}/${SKILL_MAX_LEVEL}!`, 'Hệ thống');
+    this.onStateChange();
+    return true;
+  }
+
+  /** Công thức sát thương chưởng chuẩn (đã tính biến hình, hợp thể, Biến Khỉ / Giant Namek / Kaioken + Lv/Thông thạo + Truyền Thụ) */
   private computeSkillDamage(mult: number): number {
-    // Chỉ số trang bị NRO đang mặc + set kích hoạt (Sức đánh/Khí công cộng thẳng & % tăng sát thương)
+    // Chỉ số trang bị NRO đang mặc + set kích hoạt + Truyền Thụ Võ Đạo (gồm cả Tank Keystone HP->STR)
     const gear = this.getGearBonus();
+    const mb = this.getMentorBonuses();
     const perk = this.getFusionPerk();
+    const hpToStr = mb.keystones.tankHpToStrPct > 0 ? Math.round(this.state.maxHp * (mb.keystones.tankHpToStrPct / 100)) : 0;
     const effKiPow = (this.state.stats.kiPow + gear.kiPow) * (1 + (perk?.kiAtkPct ?? 0) / 100);
-    const effStr = (this.state.stats.str + gear.str) * (1 + (perk?.atkPct ?? 0) / 100);
-    const base = (effKiPow * 0.45 + effStr * 0.25) * mult;
+    const effStr = (this.state.stats.str + gear.str + hpToStr) * (1 + (perk?.atkPct ?? 0) / 100);
+    const base = (effKiPow * 0.45 + effStr * 0.25) * mult * this.activeSkillDmgScale;
+    const mentorDmgMult = Math.max(0.25, 1 + (gear.dmgPct + gear.kiDmgPct + mb.dmgPct + mb.kiDmgPct + mb.piercePct * 0.35) / 100);
     return Math.round(
       base *
-        (1 + (gear.dmgPct + gear.kiDmgPct) / 100) *
+        mentorDmgMult *
         this.getTierAtkMult() *
         (this.state.transformed ? 1.65 : 1) *
-        (this.state.fused ? 1.35 : 1) *
+        (this.state.fused ? 1.35 * (1 + mb.porataStatPct / 100) : 1) *
         this.getApeDamageMult() *
         this.getGiantNamekDamageMult() *
         this.getEarthKaiokenDamageMult() *
@@ -3555,1860 +3599,121 @@ export class World2D {
       this.eatSenzuBean();
       return;
     }
-    // Tộc Namek: tách hẳn sang bộ 10 chiêu riêng (slot 0..8 + slot 10 Ma Phong Ba · phím Y)
-    if (this.state.race === 'namek') {
-      this.triggerNamekSkill(slotIndex, aimDir, targetPos);
+    const sk = this.getSkillForSlot(slotIndex);
+    const meta = sk ? getSkillProgressionMeta(sk.id) : null;
+    if (sk && !isSkillUnlockedByPower(sk.id, this.state.power)) {
+      const reqStr = (meta?.unlockPower ?? 0).toLocaleString('vi-VN');
+      this.onNotify(`🔒 Cần đạt ${reqStr} Sức mạnh để mở bán sách chiêu ${sk.name}`, 'Hệ thống');
       return;
     }
-    // Tộc Trái Đất: bộ 9 kỹ năng riêng (slot 0..8 · phím 1..9)
-    if (this.state.race === 'earth') {
-      this.triggerEarthSkill(slotIndex, aimDir, targetPos);
+    if (sk && !this.isSkillUsable(sk)) {
+      this.onNotify(`📖 Đã đủ SM! Vào tab Sách Kỹ Năng (T) mua sách [${sk.name}] Lv.1 để học.`, 'Hệ thống');
       return;
     }
-    // Tộc Frieza (Băng Giá): bộ 9 kỹ năng riêng (slot 0..8 · phím 1..9)
-    if (this.state.race === 'frieza') {
-      this.triggerFriezaSkill(slotIndex, aimDir, targetPos);
-      return;
-    }
-    const isCombatSlot = slotIndex >= 0 && slotIndex <= 8;
-    if (isCombatSlot && (this.state.flying || this.flyLandTimer > 0)) {
-      this.notifyCannotAttackWhileFlying();
-      return;
-    }
-    if (!isCombatSlot) return;
-    if (this.skillCds[slotIndex] > 0) return; // đang hồi chiêu
-
-    switch (slotIndex) {
-      case 0: {
-        // Đấm Galick: cận chiến hướng chuột, 5 KI, CD 0.4s, mult 1.25, critCharges -> chắc chắn Chí Mạng
-        this.meleeAttack(1.25, aimDir);
-        if (this.apeTimer > 0) this.startSkillCastAnim('galick', aimDir);
-        return;
-      }
-      case 1: {
-        // Atomic: 26 KI, CD 1.6s — tụ cầu tím giữa 2 bàn tay trong 0.22s (frame 0..1) rồi đẩy thẳng ra từ lòng bàn tay ở frame 2!
-        if (this.state.ki < 26) {
-          this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-          return;
+    const mbCast = this.getMentorBonuses();
+    const effRaw = sk
+      ? getSkillEffectiveStats(sk.id, sk.level ?? 1, sk.masteryExp ?? 0, sk.kiCost, sk.cooldown)
+      : null;
+    const eff = effRaw
+      ? {
+          ...effRaw,
+          kiCost: mbCast.keystones.zeroSkillKiCost ? 0 : effRaw.kiCost,
+          cooldown: +(Math.max(0.2, effRaw.cooldown * Math.max(0.45, 1 - mbCast.cdReducePct / 100))).toFixed(2),
         }
-        this.state.ki = Math.max(0, this.state.ki - 26);
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        const forceCrit = this.apeTimer > 0 ? true : this.consumeCritCharge();
-        this.skillCds[1] = 1.6;
-        this.apeActionTimer = Math.max(this.apeActionTimer, 0.52);
-        this.startSkillCastAnim('atomic', { dx, dz });
-        this.pendingAtomic = { timer: 0, dur: 0.22, dx, dz, forceCrit };
-        this.sound.chargeTick();
-        this.onStateChange();
-        return;
-      }
-      case 2: {
-        // Tái tạo năng lượng: 0 KI, CD 10s, hồi HP/KI trong 3s + 3 tầng critCharges
-        this.skillCds[2] = 10.0;
-        this.regenTimer = 3.0;
-        this.critCharges = 3;
-        this.startSkillCastAnim('regen');
-        if (this.skillCastAnim && this.skillCastAnim.key === 'regen') this.skillCastAnim.dur = 3.0;
-        if (this.apeSkillAnim && this.apeSkillAnim.key === 'regen') this.apeSkillAnim.dur = 3.0;
-        this.spawnDamage(this.playerX, this.playerZ - 1.1, 'TÁI TẠO · CRIT x3!', '#4ade80', true);
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.5, maxLife: 0.5, ramp: KI_RAMPS.auraGreen, seed: Math.random() * 100 });
-        this.sound.transform();
-        this.onNotify('Tái tạo năng lượng: hồi mạnh HP/KI trong 3s + 3 đòn đánh/chưởng tiếp theo chắc chắn Chí Mạng!');
-        this.onStateChange();
-        return;
-      }
-      case 3: {
-        // Biến khỉ: 45 KI, CD 28s, Khỉ Đột khổng lồ 18s
-        if (!this.spendKiForSkill(45)) return;
-        this.skillCds[3] = 28.0;
-        this.activateGiantApe();
-        return;
-      }
-      case 4: {
-        // Tự phát nổ: 60 KI, CD 35s, hy sinh HP hiện tại (còn 1 HP) -> nổ diện rộng bán kính 10.5
-        if (this.state.hp <= 1) {
-          this.onNotify('HP quá thấp để Tự phát nổ!');
-          return;
-        }
-        if (!this.spendKiForSkill(60)) return;
-        this.skillCds[4] = 35.0;
-        this.startSkillCastAnim('self_destruct');
-        this.selfDestruct();
-        return;
-      }
-      case 5: {
-        // Khiên năng lượng: 30 KI, CD 14s, miễn nhiễm 100% sát thương 5s
-        if (!this.spendKiForSkill(30)) return;
-        this.skillCds[5] = 14.0;
-        this.energyShieldMaxTimer = 5.0;
-        this.energyShieldTimer = 5.0;
-        this.startSkillCastAnim('shield');
-        this.spawnDamage(this.playerX, this.playerZ - 1.1, 'KHIÊN NĂNG LƯỢNG!', '#38bdf8', true);
-        this.sound.guard();
-        this.onNotify('Khiên năng lượng: miễn nhiễm 100% sát thương từ quái/Boss trong 5s!');
-        this.onStateChange();
-        return;
-      }
-      case 6: {
-        // Trói (định hướng 16m): bắn tia vàng theo đúng hướng nhắm — trúng quái đầu tiên trên đường bay sẽ trói 4.5s!
-        if (!this.spendKiForSkill(28)) return;
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.skillCds[6] = 12.0;
+      : null;
+    if (sk && eff && eff.kiCost > 0 && this.state.ki < eff.kiCost && (this.skillCds[slotIndex] ?? 0) <= 0) {
+      this.onNotify(`Không đủ Ki (cần ${eff.kiCost} KI)! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.`);
+      return;
+    }
 
-        // Tìm quái/boss đầu tiên nằm trên đường tia định hướng (dài 16m)
-        const MAX_RANGE = 16;
-        let hitMob: MobEntity | null = null;
-        let bestAlong = Infinity;
-        for (const m of this.mobs) {
-          if (m.hp <= 0) continue;
-          const rx = m.x - this.playerX;
-          const rz = m.z - this.playerZ;
-          const along = rx * dx + rz * dz;
-          if (along < 0.3 || along > MAX_RANGE) continue;
-          const perp = Math.abs(rx * -dz + rz * dx);
-          const hitW = 1.35 + (m.isBoss ? 1.1 : 0.45);
-          if (perp <= hitW && along < bestAlong) {
-            bestAlong = along;
-            hitMob = m;
+    const kiBefore = this.state.ki;
+    const cdBefore = this.skillCds[slotIndex] ?? 0;
+    this.activeSkillDmgScale =
+      eff && meta && meta.baseDmgMult > 0 ? eff.dmgMult / meta.baseDmgMult : 1;
+    if (sk && meta?.hitRequired) {
+      this.lastCombatSkillId = sk.id;
+    }
+    try {
+      this.dispatchRaceSkill(slotIndex, aimDir, targetPos);
+    } finally {
+      this.activeSkillDmgScale = 1;
+    }
+
+    // Áp dụng cooldown & kiCost thực tế theo Level + Thông Thạo, đồng thời cộng Thông Thạo cho chiêu buff/hỗ trợ
+    if (sk && eff && meta) {
+      const fired = (this.skillCds[slotIndex] ?? 0) > cdBefore || this.state.ki < kiBefore || slotIndex === 0;
+      if (fired) {
+        if ((this.skillCds[slotIndex] ?? 0) > 0 && eff.cooldown > 0) {
+          this.skillCds[slotIndex] = eff.cooldown;
+        }
+        const spent = kiBefore - this.state.ki;
+        if (spent > 0 && eff.kiCost >= 0) {
+          const kiDelta = eff.kiCost - spent;
+          if (kiDelta !== 0) {
+            this.state.ki = Math.max(0, Math.min(this.state.maxKi, this.state.ki - kiDelta));
           }
         }
-
-        if (hitMob) {
-          hitMob.stunTimer = 4.5;
-          hitMob.vx = 0;
-          hitMob.vz = 0;
-          hitMob.kbVx = 0;
-          hitMob.kbVz = 0;
-          hitMob.moving = false;
-          hitMob.animSpeed = 0;
-          hitMob.attackAnimTimer = 0;
-          hitMob.attackCd = Math.max(hitMob.attackCd, 1.0);
-          this.targetedMobId = hitMob.id;
-          this.bindBeamFx = { mobId: hitMob.id, timer: 0, dur: 4.5 };
-          this.bindMissFx = null;
-          this.startSkillCastAnim('bind', { dx, dz });
-          if (this.skillCastAnim && this.skillCastAnim.key === 'bind') this.skillCastAnim.dur = 4.5;
-          if (this.apeSkillAnim && this.apeSkillAnim.key === 'bind') this.apeSkillAnim.dur = 4.5;
-          this.spawnDamage(hitMob.x, hitMob.z - 1.0, 'TRÓI 4.5s!', '#facc15', true);
-          this.hitBursts.push({ x: hitMob.x, z: hitMob.z, life: 0.4, maxLife: 0.4, ramp: KI_RAMPS.auraGold, seed: Math.random() * 100 });
-          this.sound.chargeTick();
-          this.onNotify(`Đã Trói ${hitMob.name} trong 4.5s!`);
-        } else {
-          // Bắn trượt: vẫn phóng tia vàng ngắn 0.4s theo đúng hướng đã định hướng
-          this.bindBeamFx = null;
-          this.bindMissFx = { tx: this.playerX + dx * MAX_RANGE, tz: this.playerZ + dz * MAX_RANGE, timer: 0, dur: 0.4 };
-          this.startSkillCastAnim('bind', { dx, dz });
-          if (this.skillCastAnim && this.skillCastAnim.key === 'bind') this.skillCastAnim.dur = 0.42;
-          if (this.apeSkillAnim && this.apeSkillAnim.key === 'bind') this.apeSkillAnim.dur = 0.42;
-          this.sound.chargeTick();
-          this.onNotify('Trói trượt mục tiêu!');
+        if (!meta.hitRequired && !this.state.isSafe) {
+          this.grantSkillMastery(sk.id);
         }
-        this.onStateChange();
-        return;
-      }
-      case 7: {
-        // Huýt sáo: 24 KI, CD 22s, +35% Max HP cho bản thân & đệ tử Krillin trong 20s
-        if (!this.spendKiForSkill(24)) return;
-        this.skillCds[7] = 22.0;
-        this.startSkillCastAnim('whistle');
-        this.activateWhistle();
-        return;
-      }
-      case 8: {
-        // Cadic Liên Hoàn Chưởng: 34 KI, CD 3.2s, bắn 6 quả cầu liên hoàn mỗi 0.09s
-        if (!this.spendKiForSkill(34)) return;
-        this.skillCds[8] = 3.2;
-        this.barrageShotsLeft = 6;
-        this.barrageTimer = 0;
-        this.apeActionTimer = Math.max(this.apeActionTimer, 0.6);
-        this.startSkillCastAnim('cadic', aimDir);
-        this.onNotify('Cadic Liên Hoàn Chưởng! Bắn 6 quả cầu năng lượng liên hoàn!');
-        this.onStateChange();
-        return;
       }
     }
   }
 
-  // ======================= BỘ 10 CHIÊU TỘC NAMEK (slot 0..8 + slot 10 · phím Y) =======================
+  private dispatchRaceSkill(slotIndex: number, aimDir?: { dx: number; dz: number }, targetPos?: { x: number; z: number }) {
+    return dispatchRaceSkillImpl.call(this, slotIndex, aimDir, targetPos);
+  }
   private triggerNamekSkill(slotIndex: number, aimDir?: { dx: number; dz: number }, targetPos?: { x: number; z: number }) {
-    const isCombatSlot = (slotIndex >= 0 && slotIndex <= 8) || slotIndex === 10;
-    if (!isCombatSlot) return;
-    if (this.state.flying || this.flyLandTimer > 0) {
-      this.notifyCannotAttackWhileFlying();
-      return;
-    }
-    if ((this.skillCds[slotIndex] ?? 0) > 0) return; // đang hồi chiêu
-
-    switch (slotIndex) {
-      case 0: {
-        // Đấm Demon: cận chiến nhanh hướng chuột — 4 KI, CD 0.35s, mult 1.1
-        if (this.meleeAttack(1.1, aimDir, { kiCost: 4, cd: 0.35, slashDur: 0.2 })) {
-          this.skillCds[0] = 0.35;
-        }
-        return;
-      }
-      case 1: {
-        // Masenko: 24 KI, CD 1.5s — chưởng cầu vàng rực định hướng theo aimDir (speed 30, mult 2.45)
-        if (this.state.ki < 24) {
-          this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-          return;
-        }
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        if (!this.castProjectile('Masenko', '#facc15', 24, 2.45, 0.65, 30, 'orb', { dx, dz }, { life: 0.9, vfx: 'masenko' })) return;
-        this.skillCds[1] = 1.5;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.namekCastAnim = { key: 'cast_masenko', timer: 0, dur: 0.48, flipX: dx < -0.05 };
-        this.hitBursts.push({
-          x: this.playerX + dx * 1.1,
-          z: this.playerZ + dz * 1.1,
-          life: 0.28,
-          maxLife: 0.28,
-          ramp: KI_RAMPS.kienzan,
-          seed: Math.random() * 100,
-        });
-        this.onStateChange();
-        return;
-      }
-      case 2: {
-        // Trị thương: 22 KI, CD 9s — hồi tức thì +42% Max HP bản thân & +50% Max HP đệ tử Krillin
-        if (!this.spendKiForSkill(22)) return;
-        this.skillCds[2] = 9.0;
-        this.namekCastAnim = { key: 'cast_heal', timer: 0, dur: 0.65, flipX: this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left' };
-        const selfHeal = Math.max(1, Math.round(this.state.maxHp * 0.42));
-        this.state.hp = Math.min(this.state.maxHp, this.state.hp + selfHeal);
-        const discipleHeal = Math.max(1, Math.round(this.state.discipleMaxHp * 0.5));
-        this.state.discipleHp = Math.min(this.state.discipleMaxHp, this.state.discipleHp + discipleHeal);
-        this.spawnDamage(this.playerX, this.playerZ - 1.1, `+${selfHeal} HP`, '#4ade80', true);
-        this.spawnDamage(this.discipleX, this.discipleZ - 1.0, `+${discipleHeal} HP`, '#4ade80', true);
-        this.namekHealFx.push({ x: this.playerX, z: this.playerZ, timer: 0, dur: 0.95 });
-        this.namekHealFx.push({ x: this.discipleX, z: this.discipleZ, timer: 0, dur: 0.95 });
-        for (const sm of this.namekSummons) {
-          sm.hp = sm.maxHp;
-          this.namekHealFx.push({ x: sm.x, z: sm.z, timer: 0, dur: 0.95 });
-        }
-        this.sound.pickup();
-        this.onNotify(`Trị thương! Hồi +${selfHeal} HP cho bản thân và +${discipleHeal} HP cho đệ tử Krillin!`);
-        this.onStateChange();
-        return;
-      }
-      case 3: {
-        // Demon Egg: 38 KI, CD 20s — đẻ trứng triệu hồi Tambourine cận chiến cực nhanh trong 30s
-        if (!this.spendKiForSkill(38)) return;
-        this.skillCds[3] = 20.0;
-        const sx = this.playerX + this.moveDirX * 1.6;
-        const sz = this.playerZ + this.moveDirZ * 1.6;
-        const tHp = Math.max(400, Math.round(this.state.maxHp * 0.65));
-        this.namekSummons.push({
-          kind: 'tambourine',
-          x: sx,
-          z: sz,
-          hp: tHp,
-          maxHp: tHp,
-          life: 30,
-          hatchTimer: 0.9,
-          hatchDur: 0.9,
-          dirRow: 0,
-          moving: false,
-          attackTimer: 0,
-          attackCd: 0.4,
-        });
-        if (this.namekSummons.length > 4) this.namekSummons.shift();
-        this.spawnDamage(sx, sz - 1.1, '🥚 DEMON EGG · TAMBOURINE!', '#84cc16', true);
-        this.sound.transform();
-        this.onNotify('Demon Egg! Đang ấp nở Tambourine chiến đấu cùng trong 30s!');
-        this.onStateChange();
-        return;
-      }
-      case 4: {
-        // Giant Namek (Khổng lồ hóa): 45 KI, CD 28s — +75% Max HP, +50% Max KI, +65% sát thương, to ~1.65x trong 18s
-        if (!this.spendKiForSkill(45)) return;
-        this.skillCds[4] = 28.0;
-        this.activateGiantNamek();
-        return;
-      }
-      case 5: {
-        // Multi-form: 36 KI, CD 24s — tạo 2 bản sao Namek tồn tại 30s tự lao vào dùng Đấm Demon
-        if (!this.spendKiForSkill(36)) return;
-        this.skillCds[5] = 24.0;
-        this.namekClones = [
-          { x: this.playerX - 1.6, z: this.playerZ + 0.4, life: 30, facingX: 1, facingZ: 0, moving: false, attackTimer: 0, attackCd: 0.3 },
-          { x: this.playerX + 1.6, z: this.playerZ + 0.4, life: 30, facingX: -1, facingZ: 0, moving: false, attackTimer: 0, attackCd: 0.3 },
-        ];
-        this.spawnDamage(this.playerX, this.playerZ - 1.3, 'MULTI-FORM · x2 PHÂN THÂN!', '#38bdf8', true);
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.45, maxLife: 0.45, ramp: KI_RAMPS.auraBlue, seed: Math.random() * 100 });
-        this.sound.transform();
-        this.onNotify('Multi-form! Tạo 2 phân thân Namek tự động tung Đấm Demon trong 30s!');
-        this.onStateChange();
-        return;
-      }
-      case 6: {
-        // Liên hoàn (cận chiến): 26 KI, CD 0.5s — chuỗi 3 đòn đấm cực nhanh cấu rỉa máu Boss
-        if (!this.spendKiForSkill(26)) return;
-        this.skillCds[6] = 0.5;
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        this.flurryDir = { dx: dir.dx / len, dz: dir.dz / len };
-        this.flurryLeft = 3;
-        this.flurryTimer = 0;
-        this.moveDirX = this.flurryDir.dx;
-        this.moveDirZ = this.flurryDir.dz;
-        this.facingDir = getDir8FromVector(this.flurryDir.dx, this.flurryDir.dz);
-        this.spawnDamage(this.playerX, this.playerZ - 1.1, 'LIÊN HOÀN x3!', '#22c55e', true);
-        this.onStateChange();
-        return;
-      }
-      case 7: {
-        // Sô cô la: 30 KI, CD 14s — tia phép hồng định hướng 16m biến mục tiêu thành kẹo Sô cô la vô hại 4.5s
-        if (!this.spendKiForSkill(30)) return;
-        this.skillCds[7] = 14.0;
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.namekCastAnim = { key: 'cast_chocolate', timer: 0, dur: 0.52, flipX: dx < -0.05 };
-        const MAX_R = 16;
-        let hitMob: MobEntity | null = null;
-        let bestAlong = Infinity;
-        for (const m of this.mobs) {
-          if (m.hp <= 0) continue;
-          const rx = m.x - this.playerX;
-          const rz = m.z - this.playerZ;
-          const along = rx * dx + rz * dz;
-          if (along < 0.3 || along > MAX_R) continue;
-          const perp = Math.abs(rx * -dz + rz * dx);
-          if (perp <= 1.4 + (m.isBoss ? 1.1 : 0.45) && along < bestAlong) {
-            bestAlong = along;
-            hitMob = m;
-          }
-        }
-        if (hitMob) {
-          hitMob.chocolateTimer = 4.5;
-          hitMob.stunTimer = Math.max(hitMob.stunTimer, 4.5);
-          hitMob.vx = 0;
-          hitMob.vz = 0;
-          hitMob.moving = false;
-          this.targetedMobId = hitMob.id;
-          this.chocoBeamFx = { tx: hitMob.x, tz: hitMob.z, timer: 0, dur: 0.45 };
-          this.spawnDamage(hitMob.x, hitMob.z - 1.0, '🍫 SÔ CÔ LA 4.5s!', '#f472b6', true);
-          this.hitBursts.push({ x: hitMob.x, z: hitMob.z, life: 0.4, maxLife: 0.4, ramp: KI_RAMPS.deathBeam, seed: Math.random() * 100 });
-          this.sound.pickup();
-          this.onNotify(`Đã biến ${hitMob.name} thành kẹo Sô cô la vô hại trong 4.5s!`);
-        } else {
-          this.chocoBeamFx = { tx: this.playerX + dx * MAX_R, tz: this.playerZ + dz * MAX_R, timer: 0, dur: 0.35 };
-          this.sound.kiBlast();
-          this.onNotify('Tia Sô cô la bắn trượt mục tiêu!');
-        }
-        this.onStateChange();
-        return;
-      }
-      case 8: {
-        // Dragon Egg: 42 KI, CD 22s — đẻ trứng Rồng triệu hồi Cymbal bắn sét tầm xa trong 30s
-        if (!this.spendKiForSkill(42)) return;
-        this.skillCds[8] = 22.0;
-        const sx = this.playerX + this.moveDirX * 1.8;
-        const sz = this.playerZ + this.moveDirZ * 1.8;
-        const cHp = Math.max(500, Math.round(this.state.maxHp * 0.85));
-        this.namekSummons.push({
-          kind: 'cymbal',
-          x: sx,
-          z: sz,
-          hp: cHp,
-          maxHp: cHp,
-          life: 30,
-          hatchTimer: 0.95,
-          hatchDur: 0.95,
-          dirRow: 0,
-          moving: false,
-          attackTimer: 0,
-          attackCd: 0.5,
-        });
-        if (this.namekSummons.length > 4) this.namekSummons.shift();
-        this.spawnDamage(sx, sz - 1.1, '🐉 DRAGON EGG · CYMBAL!', '#14b8a6', true);
-        this.sound.transform();
-        this.onNotify('Dragon Egg! Đang ấp nở Cymbal hỗ trợ bắn sét trong 30s!');
-        this.onStateChange();
-        return;
-      }
-      case 10: {
-        // Tuyệt kỹ Ma Phong Ba (Phím Y): 70 KI, CD 32s — đặt bình tại vị trí đã chọn (tối đa 12m), hút quái bán kính 9m trong 2.3s rồi nổ!
-        if (!this.spendKiForSkill(70)) return;
-        this.skillCds[10] = 32.0;
-        const pos = targetPos ?? this.computeAimGroundPos(12);
-        const cx = pos.x;
-        const cz = pos.z;
-        const aimDx = cx - this.playerX;
-        const aimDz = cz - this.playerZ;
-        if (Math.hypot(aimDx, aimDz) > 0.1) {
-          this.facingDir = getDir8FromVector(aimDx, aimDz);
-        }
-        const trappedIds: string[] = [];
-        for (const m of this.mobs) {
-          if (m.hp <= 0) continue;
-          if (Math.hypot(m.x - cx, m.z - cz) <= 9.0) {
-            m.stunTimer = Math.max(m.stunTimer, 2.3);
-            trappedIds.push(m.id);
-          }
-        }
-        this.mafubaFx = { x: cx, z: cz, timer: 0, dur: 2.3, exploded: false, trappedIds };
-        this.namekCastAnim = { key: 'cast_mafuba', timer: 0, dur: 0.9, flipX: aimDx < -0.05 };
-        this.spawnDamage(cx, cz - 1.5, `🏺 MA PHONG BA! (${trappedIds.length} mục tiêu)`, '#10b981', true);
-        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 10);
-        this.sound.transform();
-        this.onNotify(`Tuyệt kỹ Ma Phong Ba! Hút ${trappedIds.length} đối thủ vào bình phong ấn!`);
-        this.onStateChange();
-        return;
-      }
-    }
+    return triggerNamekSkillImpl.call(this, slotIndex, aimDir, targetPos);
   }
-
-  // ======================= BỘ 9 CHIÊU TỘC TRÁI ĐẤT (slot 0..8 · phím 1..9) =======================
   private setEarthCastAnim(key: EarthSheetKey, dur: number, flipX: boolean) {
-    this.earthCastAnim = { key, timer: 0, dur, flipX };
+    return setEarthCastAnimImpl.call(this, key, dur, flipX);
   }
-
   private triggerEarthSkill(slotIndex: number, aimDir?: { dx: number; dz: number }, targetPos?: { x: number; z: number }) {
-    if (slotIndex < 0 || slotIndex > 8) return;
-    if (this.state.flying || this.flyLandTimer > 0) {
-      this.notifyCannotAttackWhileFlying();
-      return;
-    }
-    if ((this.skillCds[slotIndex] ?? 0) > 0) return; // đang hồi chiêu
-
-    switch (slotIndex) {
-      case 0: {
-        // Đấm Dragon: cận chiến nhanh hướng chuột — 4 KI, CD 0.35s, mult 1.15
-        if (this.meleeAttack(1.15, aimDir, { kiCost: 4, cd: 0.35, slashDur: 0.2 })) {
-          this.skillCds[0] = 0.35;
-        }
-        return;
-      }
-      case 1: {
-        // Kamejoko: 24 KI, CD 1.8s — chưởng cầu năng lượng xanh lam bay định hướng (mult 2.9, speed 32) kèm đuôi & nổ trúng mục tiêu!
-        if (this.state.ki < 24) {
-          this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-          return;
-        }
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        if (!this.castProjectile('Kamejoko', '#38bdf8', 24, 2.9, 0.7, 32, 'orb', { dx, dz }, { life: 0.9, vfx: 'kame' })) return;
-        this.skillCds[1] = 1.8;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.setEarthCastAnim('cast_kame', 0.48, dx < -0.05);
-        this.hitBursts.push({
-          x: this.playerX + dx * 1.1,
-          z: this.playerZ + dz * 1.1,
-          life: 0.3,
-          maxLife: 0.3,
-          ramp: KI_RAMPS.kame,
-          seed: Math.random() * 100,
-        });
-        this.onNotify('KAMEJOKO!');
-        this.onStateChange();
-        return;
-      }
-      case 2: {
-        // Thái Dương Hạ San: 28 KI, CD 14s — AoE bán kính 8.5m quanh người, choáng/mù toàn bộ quái 3.5s
-        if (!this.spendKiForSkill(28)) return;
-        this.skillCds[2] = 14.0;
-        const RADIUS = 8.5;
-        let hitCount = 0;
-        for (const m of this.mobs) {
-          if (m.hp <= 0) continue;
-          if (Math.hypot(m.x - this.playerX, m.z - this.playerZ) <= RADIUS + (m.isBoss ? 1.2 : 0.4)) {
-            m.stunTimer = Math.max(m.stunTimer, 3.5);
-            m.solarBlindTimer = 3.5;
-            m.vx = 0;
-            m.vz = 0;
-            m.kbVx = 0;
-            m.kbVz = 0;
-            m.moving = false;
-            m.animSpeed = 0;
-            m.attackAnimTimer = 0;
-            m.attackCd = Math.max(m.attackCd, 1.0);
-            hitCount++;
-          }
-        }
-        this.earthSolarFx = { x: this.playerX, z: this.playerZ, timer: 0, dur: 1.05 };
-        this.setEarthCastAnim(
-          'cast_solar',
-          0.6,
-          this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left'
-        );
-        this.spawnDamage(this.playerX, this.playerZ - 1.4, `THÁI DƯƠNG HẠ SAN! (${hitCount})`, '#fde047', true);
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.6, maxLife: 0.6, ramp: KI_RAMPS.auraGold, seed: Math.random() * 100 });
-        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 10);
-        this.sound.transform();
-        this.onNotify(`Thái Dương Hạ San! Làm choáng/mù ${hitCount} mục tiêu trong bán kính ${RADIUS}m (3.5s)!`);
-        this.onStateChange();
-        return;
-      }
-      case 3: {
-        // Kaioken: 30 KI + 15% HP hiện tại, CD 18s — +65% sát thương trong 12s, hào quang đỏ
-        if (!this.spendKiForSkill(30)) return;
-        const hpCost = Math.round(this.state.hp * 0.15);
-        this.state.hp = Math.max(1, this.state.hp - hpCost);
-        this.skillCds[3] = 18.0;
-        this.earthKaiokenTimer = 12.0;
-        this.setEarthCastAnim(
-          'cast_kaioken',
-          0.7,
-          this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left'
-        );
-        this.spawnDamage(this.playerX, this.playerZ - 1.4, 'KAIOKEN · +65% ST!', '#ef4444', true);
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.55, maxLife: 0.55, ramp: KI_RAMPS.kaioken, seed: Math.random() * 100 });
-        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 8);
-        this.sound.transform();
-        this.onNotify(`Kaioken! Hiến tế ${hpCost} HP: +65% sát thương trong 12s!`);
-        this.onStateChange();
-        return;
-      }
-      case 4: {
-        // Quả Cầu Kênh Khi: 55 KI, CD 24s — tụ 0.6s tại chỗ rồi ném cầu xanh khổng lồ tới điểm rơi, nổ AoE bán kính 8m (mult 4.8)
-        if (!this.spendKiForSkill(55)) return;
-        this.skillCds[4] = 24.0;
-        const pos = targetPos ?? this.computeAimGroundPos(18);
-        const adx = pos.x - this.playerX;
-        const adz = pos.z - this.playerZ;
-        if (Math.hypot(adx, adz) > 0.1) this.facingDir = getDir8FromVector(adx, adz);
-        const dist = Math.hypot(adx, adz);
-        this.earthSpiritBomb = {
-          timer: 0,
-          chargeDur: 1.15,
-          sx: this.playerX,
-          sz: this.playerZ,
-          tx: pos.x,
-          tz: pos.z,
-          fx: this.playerX,
-          fz: this.playerZ,
-          flyTimer: 0,
-          flyDur: Math.max(0.32, Math.min(0.85, dist / 18)),
-          launched: false,
-          exploded: false,
-          radius: 8,
-        };
-        this.setEarthCastAnim('cast_spirit_bomb', 1.65, adx < -0.05);
-        this.sound.chargeTick();
-        this.onNotify('Quả Cầu Kênh Khi! Đang tụ năng lượng...');
-        this.onStateChange();
-        return;
-      }
-      case 5: {
-        // Khiên Năng Lượng: 32 KI, CD 16s — chặn 100% sát thương trong 5.5s (dùng chung shield_anim.png)
-        if (!this.spendKiForSkill(32)) return;
-        this.skillCds[5] = 16.0;
-        this.energyShieldMaxTimer = 5.5;
-        this.energyShieldTimer = 5.5;
-        this.setEarthCastAnim(
-          'cast_kaioken',
-          0.5,
-          this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left'
-        );
-        this.spawnDamage(this.playerX, this.playerZ - 1.4, 'KHIÊN NĂNG LƯỢNG!', '#38bdf8', true);
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.45, maxLife: 0.45, ramp: KI_RAMPS.auraBlue, seed: Math.random() * 100 });
-        this.sound.guard();
-        this.onNotify('Khiên Năng Lượng: chặn 100% sát thương trong 5.5s!');
-        this.onStateChange();
-        return;
-      }
-      case 6: {
-        // Dịch Chuyển Tức Thời: 22 KI, CD 9s — tới sát mục tiêu gần chuột nhất trong 16m, choáng 1.2s + 1.4x sát thương
-        if (this.state.ki < 22) {
-          this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-          return;
-        }
-        const RANGE = 18;
-        const cursor = this.getAimWorldPos() ?? { x: this.playerX, z: this.playerZ };
-        let target: MobEntity | null = null;
-        let bestD = Infinity;
-        for (const m of this.mobs) {
-          if (m.hp <= 0) continue;
-          if (Math.hypot(m.x - this.playerX, m.z - this.playerZ) > RANGE) continue;
-          const dCursor = Math.hypot(m.x - cursor.x, m.z - cursor.z);
-          if (dCursor < bestD) {
-            bestD = dCursor;
-            target = m;
-          }
-        }
-        if (!target) {
-          this.onNotify('Dịch Chuyển Tức Thời: không có mục tiêu nào trong 18m quanh con trỏ!');
-          return;
-        }
-        this.state.ki = Math.max(0, this.state.ki - 22);
-        this.skillCds[6] = 9.0;
-        const fromX = this.playerX;
-        const fromZ = this.playerZ;
-        let ox = fromX - target.x;
-        let oz = fromZ - target.z;
-        const ol = Math.hypot(ox, oz) || 1;
-        ox /= ol;
-        oz /= ol;
-        const destX = target.x + ox * 1.8;
-        const destZ = target.z + oz * 1.8;
-        this.playerX = destX;
-        this.playerZ = destZ;
-        this.moveDirX = -ox;
-        this.moveDirZ = -oz;
-        this.facingDir = getDir8FromVector(-ox, -oz);
-        this.earthTeleportFx = { fromX, fromZ, toX: destX, toZ: destZ, timer: 0, dur: 0.45 };
-        this.setEarthCastAnim('cast_teleport', 0.42, -ox < -0.05);
-        target.stunTimer = Math.max(target.stunTimer, 1.2);
-        this.targetedMobId = target.id;
-        const dmg = this.computeSkillDamage(1.4);
-        const isCrit = this.consumeCritCharge() || Math.random() < 0.25;
-        this.damageMob(target, dmg, isCrit, '#a855f7');
-        this.spawnDamage(target.x, target.z - 1.1, 'DỊCH CHUYỂN!', '#a855f7', true);
-        this.hitBursts.push({ x: destX, z: destZ, life: 0.42, maxLife: 0.42, ramp: KI_RAMPS.auraPurple, seed: Math.random() * 100 });
-        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 6);
-        this.sound.dash();
-        this.onNotify(`Dịch Chuyển Tức Thời tới ${target.name}! Choáng 1.2s + ${dmg} sát thương.`);
-        this.onStateChange();
-        return;
-      }
-      case 7: {
-        // Thôi Miên: 26 KI, CD 15s — bắn sóng thôi miên tím-hồng bay định hướng 16m, trúng mục tiêu ru ngủ bất động hoàn toàn 5.0s!
-        if (this.state.ki < 26) {
-          this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-          return;
-        }
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        if (!this.castProjectile('Thôi Miên', '#c084fc', 26, 0, 0.85, 24, 'orb', { dx, dz }, { life: 0.72, vfx: 'hypnosis' })) return;
-        this.skillCds[7] = 15.0;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.setEarthCastAnim('cast_hypnosis', 0.55, dx < -0.05);
-        this.hitBursts.push({ x: this.playerX + dx * 1.1, z: this.playerZ + dz * 1.1, life: 0.28, maxLife: 0.28, ramp: KI_RAMPS.auraPurple, seed: Math.random() * 100 });
-        this.onStateChange();
-        return;
-      }
-      case 8: {
-        // Super Kamejoko (Tuyệt kỹ): 65 KI, CD 28s — luồng chưởng xanh lam-trắng cực đại, dày hơn hẳn Kamejoko (mult 5.8)
-        if (this.activeBeam) return;
-        if (this.state.ki < 65) {
-          this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-          return;
-        }
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        this.startKameBeam(EARTH_SUPER_KAME_RAMP, '#7dd3fc', 65, 5.8, 26, 26, 0.5, 0.68, { dx, dz }, {
-          tickFrac: 1 / 4,
-          widthScale: 1.7,
-          tintFilter: 'brightness(1.35) saturate(0.85)',
-        });
-        if (!this.activeBeam) return;
-        this.skillCds[8] = 28.0;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.setEarthCastAnim('cast_kame', 1.2, dx < -0.05);
-        this.hitBursts.push({
-          x: this.playerX + dx * 1.2,
-          z: this.playerZ + dz * 1.2,
-          life: 0.45,
-          maxLife: 0.45,
-          ramp: EARTH_SUPER_KAME_RAMP,
-          seed: Math.random() * 100,
-        });
-        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 10);
-        this.onNotify('SUPER KAMEJOKO! Luồng chưởng xanh lam-trắng cực đại!');
-        this.onStateChange();
-        return;
-      }
-    }
+    return triggerEarthSkillImpl.call(this, slotIndex, aimDir, targetPos);
   }
-
-  // ======================= BỘ 9 CHIÊU TỘC FRIEZA (slot 0..8 · phím 1..9) =======================
   private setFriezaCastAnim(key: FriezaSheetKey, dur: number, flipX: boolean) {
-    this.friezaCastAnim = { key, timer: 0, dur, flipX };
+    return setFriezaCastAnimImpl.call(this, key, dur, flipX);
   }
-
   private triggerFriezaSkill(slotIndex: number, aimDir?: { dx: number; dz: number }, targetPos?: { x: number; z: number }) {
-    if (slotIndex < 0 || slotIndex > 8) return;
-    if (this.state.flying || this.flyLandTimer > 0) {
-      this.notifyCannotAttackWhileFlying();
-      return;
-    }
-    if ((this.skillCds[slotIndex] ?? 0) > 0) return; // đang hồi chiêu
-
-    switch (slotIndex) {
-      case 0: {
-        // Quật Đuôi: cận chiến nhanh hướng chuột — 4 KI, CD 0.35s, mult 1.15
-        if (this.meleeAttack(1.15, aimDir, { kiCost: 4, cd: 0.35, slashDur: 0.2 })) {
-          this.skillCds[0] = 0.35;
-        }
-        return;
-      }
-      case 1: {
-        // Death Beam: 22 KI, CD 1.5s — chưởng tia tím cực nhanh định hướng (mult 2.7)
-        if (this.activeBeam) return;
-        if (this.state.ki < 22) {
-          this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-          return;
-        }
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        this.startKameBeam(KI_RAMPS.deathBeam, '#d946ef', 22, 2.7, 24, 7, 0.1, 0.34, { dx, dz }, { tickFrac: 1 / 2, widthScale: 0.72 });
-        if (!this.activeBeam) return;
-        this.skillCds[1] = 1.5;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.setFriezaCastAnim('cast_beam', 0.42, dx < -0.05);
-        this.hitBursts.push({
-          x: this.playerX + dx * 1.1,
-          z: this.playerZ + dz * 1.1,
-          life: 0.22,
-          maxLife: 0.22,
-          ramp: KI_RAMPS.deathBeam,
-          seed: Math.random() * 100,
-        });
-        this.onNotify('DEATH BEAM!');
-        this.onStateChange();
-        return;
-      }
-      case 2: {
-        // Đĩa Tử Thần: 28 KI, CD 4.5s — phóng 2 đĩa tím song song, xuyên tối đa 6 mục tiêu mỗi đĩa (mult 2.2)
-        if (!this.spendKiForSkill(28)) return;
-        this.skillCds[2] = 4.5;
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.setFriezaCastAnim('cast_saucer', 0.5, dx < -0.05);
-        const px = -dz;
-        const pz = dx;
-        const dmg = this.computeSkillDamage(2.2);
-        for (const side of [-1, 1]) {
-          this.projectiles.push({
-            x: this.playerX + dx * 1.2 + px * 0.55 * side,
-            z: this.playerZ + dz * 1.2 + pz * 0.55 * side,
-            vx: dx * 26,
-            vz: dz * 26,
-            life: 1.15,
-            dmg,
-            radius: 0.85,
-            color: '#c084fc',
-            kind: 'disk',
-            pierceLeft: 6,
-            piercedIds: [],
-            friezaSaucer: true,
-            spin: Math.random() * Math.PI * 2,
-            yOff: 42,
-          });
-        }
-        this.hitBursts.push({
-          x: this.playerX + dx * 1.2,
-          z: this.playerZ + dz * 1.2,
-          life: 0.3,
-          maxLife: 0.3,
-          ramp: KI_RAMPS.deathBeam,
-          seed: Math.random() * 100,
-        });
-        this.sound.kiBlast();
-        this.onNotify('ĐĨA TỬ THẦN!');
-        this.onStateChange();
-        return;
-      }
-      case 3: {
-        // Golden Frieza: 42 KI, CD 26s — +75% sát thương, +25% tốc độ trong 18s
-        if (!this.spendKiForSkill(42)) return;
-        this.skillCds[3] = 26.0;
-        this.friezaGoldenTimer = 18.0;
-        this.setFriezaCastAnim('cast_sky', 0.75, this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left');
-        this.spawnDamage(this.playerX, this.playerZ - 1.5, 'GOLDEN FRIEZA!', '#facc15', true);
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.65, maxLife: 0.65, ramp: KI_RAMPS.auraGold, seed: Math.random() * 100 });
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.65, maxLife: 0.65, ramp: KI_RAMPS.auraPurple, seed: Math.random() * 100 });
-        this.spawnDebrisBurst(this.playerX, this.playerZ, 10, ['#facc15', '#e879f9', '#fde047'], 'smoke', 0);
-        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 10);
-        this.sound.transform();
-        this.onNotify('Golden Frieza! +75% sát thương và +25% tốc độ trong 18s!');
-        this.onStateChange();
-        return;
-      }
-      case 4: {
-        // Death Ball: 48 KI, CD 20s — tụ 0.8s rồi ném cầu đen-tím tới điểm rơi, nổ AoE bán kính 7.5m (mult 4.4)
-        if (!this.spendKiForSkill(48)) return;
-        this.skillCds[4] = 20.0;
-        const pos = targetPos ?? this.computeAimGroundPos(16);
-        const adx = pos.x - this.playerX;
-        const adz = pos.z - this.playerZ;
-        if (Math.hypot(adx, adz) > 0.1) this.facingDir = getDir8FromVector(adx, adz);
-        const dist = Math.hypot(adx, adz);
-        this.friezaDeathBall = {
-          timer: 0,
-          chargeDur: 0.8,
-          tx: pos.x,
-          tz: pos.z,
-          fx: this.playerX,
-          fz: this.playerZ,
-          flyTimer: 0,
-          flyDur: Math.max(0.24, Math.min(0.95, dist / 17)),
-          launched: false,
-          exploded: false,
-          radius: 7.5,
-        };
-        this.setFriezaCastAnim('cast_sky', 0.8, adx < -0.05);
-        this.sound.chargeTick();
-        this.onNotify('Death Ball! Đang tụ năng lượng...');
-        this.onStateChange();
-        return;
-      }
-      case 5: {
-        // Khiên Năng Lượng: 32 KI, CD 16s — chặn 100% sát thương 5.5s (shield_anim.png)
-        if (!this.spendKiForSkill(32)) return;
-        this.skillCds[5] = 16.0;
-        this.energyShieldMaxTimer = 5.5;
-        this.energyShieldTimer = 5.5;
-        this.spawnDamage(this.playerX, this.playerZ - 1.4, 'KHIÊN NĂNG LƯỢNG!', '#38bdf8', true);
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.45, maxLife: 0.45, ramp: KI_RAMPS.auraBlue, seed: Math.random() * 100 });
-        this.sound.guard();
-        this.onNotify('Khiên Năng Lượng: chặn 100% sát thương trong 5.5s!');
-        this.onStateChange();
-        return;
-      }
-      case 6: {
-        // Niệm Lực Bóp Nghẹt: 26 KI, CD 14s — chọn mục tiêu trong 18m, nhấc bổng & khóa cứng 4.0s + sát thương nén liên tục
-        if (this.state.ki < 26) {
-          this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-          return;
-        }
-        const RANGE = 18;
-        const cursor = this.getAimWorldPos() ?? { x: this.playerX, z: this.playerZ };
-        let target: MobEntity | null = null;
-        let bestD = Infinity;
-        for (const m of this.mobs) {
-          if (m.hp <= 0) continue;
-          if (Math.hypot(m.x - this.playerX, m.z - this.playerZ) > RANGE) continue;
-          const dCursor = Math.hypot(m.x - cursor.x, m.z - cursor.z);
-          if (dCursor < bestD) {
-            bestD = dCursor;
-            target = m;
-          }
-        }
-        if (!target) {
-          this.onNotify('Niệm Lực: không có mục tiêu nào trong 18m quanh con trỏ!');
-          return;
-        }
-        this.state.ki = Math.max(0, this.state.ki - 26);
-        this.skillCds[6] = 14.0;
-        // Nhả mục tiêu cũ nếu đang bóp mục tiêu khác
-        if (this.friezaGrip) {
-          const oldMob = this.mobs.find((m) => m.id === this.friezaGrip?.mobId);
-          if (oldMob) oldMob.liftY = 0;
-        }
-        const gripId = ++this.friezaGripSeq;
-        target.stunTimer = Math.max(target.stunTimer, 4.0);
-        target.friezaGripId = gripId;
-        target.vx = 0;
-        target.vz = 0;
-        target.kbVx = 0;
-        target.kbVz = 0;
-        target.moving = false;
-        target.animSpeed = 0;
-        target.attackAnimTimer = 0;
-        target.attackCd = Math.max(target.attackCd, 1.0);
-        this.targetedMobId = target.id;
-        this.friezaGrip = { mobId: target.id, timer: 0, dur: 4.0, tick: 0, gripId };
-        const tdx = target.x - this.playerX;
-        const tdz = target.z - this.playerZ;
-        if (Math.hypot(tdx, tdz) > 0.05) this.facingDir = getDir8FromVector(tdx, tdz);
-        this.setFriezaCastAnim('cast_telekinesis', 0.8, tdx < -0.05);
-        this.spawnDamage(target.x, target.z - 2.4, 'NIỆM LỰC · 4s!', '#e879f9', true);
-        this.hitBursts.push({ x: target.x, z: target.z, life: 0.45, maxLife: 0.45, ramp: KI_RAMPS.auraPurple, seed: Math.random() * 100 });
-        this.sound.transform();
-        this.onNotify(`Niệm Lực Bóp Nghẹt! Nhấc bổng ${target.name} và khóa cứng 4.0s!`);
-        this.onStateChange();
-        return;
-      }
-      case 7: {
-        // Nova Strike: 26 KI, CD 8s — lướt bọc cầu khí tím 14m, đâm xuyên & hất tung mọi quái trên đường (mult 3.1)
-        if (!this.spendKiForSkill(26)) return;
-        this.skillCds[7] = 8.0;
-        const dir = aimDir ?? this.computeAimDir();
-        const len = Math.hypot(dir.dx, dir.dz) || 1;
-        const dx = dir.dx / len;
-        const dz = dir.dz / len;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        const dur = 0.32;
-        this.friezaNova = { timer: 0, dur, dx, dz, speed: 14 / dur, hitIds: [] };
-        this.friezaNovaTrailFx = { x: this.playerX, z: this.playerZ, timer: 0, dur: 0.5 };
-        this.setFriezaCastAnim('cast_beam', 0.42, dx < -0.05);
-        this.hitBursts.push({ x: this.playerX + dx * 0.8, z: this.playerZ + dz * 0.8, life: 0.35, maxLife: 0.35, ramp: KI_RAMPS.deathBeam, seed: Math.random() * 100 });
-        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 6);
-        this.sound.dash();
-        this.onNotify('NOVA STRIKE!');
-        this.onStateChange();
-        return;
-      }
-      case 8: {
-        // Supernova (Tuyệt kỹ): 68 KI, CD 30s — bay lên tụ mặt trời lửa 1.25s rồi lao xuống nổ AoE bán kính 10m (mult 6.2) + hố dung nham
-        if (!this.spendKiForSkill(68)) return;
-        this.skillCds[8] = 30.0;
-        const pos = targetPos ?? this.computeAimGroundPos(18);
-        const adx = pos.x - this.playerX;
-        const adz = pos.z - this.playerZ;
-        if (Math.hypot(adx, adz) > 0.1) this.facingDir = getDir8FromVector(adx, adz);
-        this.friezaSupernova = {
-          timer: 0,
-          chargeDur: 1.25,
-          tx: pos.x,
-          tz: pos.z,
-          flyTimer: 0,
-          flyDur: 0.32,
-          phase: 'charge',
-          radius: 10,
-        };
-        this.setFriezaCastAnim('cast_sky', 1.25, adx < -0.05);
-        this.sound.chargeTick();
-        this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.9, maxLife: 0.9, ramp: KI_RAMPS.fire, seed: Math.random() * 100 });
-        this.onNotify('SUPERNOVA! Đang tụ mặt trời lửa hủy diệt...');
-        this.onStateChange();
-        return;
-      }
-    }
+    return triggerFriezaSkillImpl.call(this, slotIndex, aimDir, targetPos);
   }
-
   private activateGiantNamek() {
-    if (this.giantNamekTimer <= 0) {
-      const hpBonus = Math.round(this.state.maxHp * 0.75);
-      this.state.maxHp += hpBonus;
-      this.state.hp = Math.min(this.state.maxHp, this.state.hp + hpBonus);
-      const kiBonus = Math.round(this.state.maxKi * 0.5);
-      this.state.maxKi += kiBonus;
-      this.state.ki = Math.min(this.state.maxKi, this.state.ki + kiBonus);
-      this.giantNamekTransformTimer = 0.72;
-    }
-    this.giantNamekTimer = 18.0;
-    this.spawnDamage(this.playerX, this.playerZ - 1.6, 'KHỔNG LỒ HÓA!', '#4ade80', true);
-    this.hitBursts.push({
-      x: this.playerX,
-      z: this.playerZ,
-      life: 0.6,
-      maxLife: 0.6,
-      ramp: KI_RAMPS.auraGreen,
-      seed: Math.random() * 100,
-    });
-    this.spawnDebrisBurst(this.playerX, this.playerZ, 10, ['#16a34a', '#4ade80', '#bbf7d0'], 'smoke', 0);
-    if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 9);
-    this.sound.transform();
-    this.onNotify('Giant Namek! +75% HP tối đa, +50% KI tối đa, +65% sát thương và cơ thể khổng lồ trong 18s!');
-    this.onStateChange();
+    return activateGiantNamekImpl.call(this);
   }
-
   private eatSenzuBean() {
-    const senzu = this.state.bag.find((b) => b.id === 'senzu');
-    if (!senzu || senzu.count <= 0) {
-      this.onNotify('Không còn Đậu Thần trong túi!');
-      return;
-    }
-    senzu.count--;
-    this.state.hp = this.state.maxHp;
-    this.state.ki = this.state.maxKi;
-    this.refillDiscipleAfterSenzu();
-    this.spawnDamage(this.playerX, this.playerZ - 1.0, 'HỒI ĐẦY!', '#fde047', true);
-    this.sound.pickup();
-    this.onStateChange();
+    return eatSenzuBeanImpl.call(this);
   }
-
-  /** Đậu Thần hồi đầy HP, KI và 100% Thể lực cho đệ tử đang xuất trận */
   public refillDiscipleAfterSenzu(): void {
-    const d = this.getActiveDisciple();
-    if (!d) return;
-    d.maxStamina = d.maxStamina ?? 100;
-    d.stamina = d.maxStamina;
-    this.state.discipleMaxStamina = d.maxStamina;
-    this.state.discipleStamina = d.maxStamina;
-    this.state.discipleHp = this.state.discipleMaxHp;
-    this.state.discipleKi = this.state.discipleMaxKi;
-    this.state.discipleHungry = false;
-    this.spawnDamage(this.discipleX, this.discipleZ - 1.4, 'ĐỆ TỬ HỒI ĐẦY!', '#4ade80', false);
+    return refillDiscipleAfterSenzuImpl.call(this);
   }
-
   private startSkillCastAnim(key: ApeSkillKey, aimDir?: { dx: number; dz: number }) {
-    const faceLeft = aimDir
-      ? aimDir.dx < -0.05
-      : this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left';
-    if (this.apeTimer > 0) {
-      this.apeSkillAnim = { key, timer: 0, dur: APE_SKILL_SHEETS[key].dur, flipX: faceLeft };
-    } else if (key !== 'galick') {
-      const gk = key as GokuSkillCastKey;
-      this.skillCastAnim = { key: gk, timer: 0, dur: GOKU_SKILL_CAST_SHEETS[gk].dur, flipX: faceLeft };
-    }
+    return startSkillCastAnimImpl.call(this, key, aimDir);
   }
-
   private activateGiantApe() {
-    if (this.apeTimer <= 0) {
-      const bonus = Math.round(this.state.maxHp * 0.8);
-      this.state.maxHp += bonus;
-      this.state.hp = Math.min(this.state.maxHp, this.state.hp + bonus);
-      this.apeTransformTimer = 0.82;
-    }
-    this.apeTimer = 18.0;
-    this.apeActionTimer = Math.max(this.apeActionTimer, 0.45);
-    this.skillCastAnim = null;
-    this.apeSkillAnim = null;
-    this.spawnDamage(this.playerX, this.playerZ - 1.6, 'BIẾN KHỈ!', '#f59e0b', true);
-    this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.6, maxLife: 0.6, ramp: KI_RAMPS.auraGold, seed: Math.random() * 100 });
-    this.spawnDebrisBurst(this.playerX, this.playerZ, 10, ['#b45309', '#f59e0b', '#78350f'], 'smoke', 0);
-    if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 9);
-    this.sound.transform();
-    this.onNotify('Biến khỉ! +80% HP tối đa, +70% sát thương, mọi đòn chưởng luôn Chí Mạng trong 18s!');
-    this.onStateChange();
+    return activateGiantApeImpl.call(this);
   }
-
   private selfDestruct() {
-    const hpSacrificed = Math.max(0, this.state.hp - 1);
-    const dmg = Math.round(hpSacrificed * 3.8 + this.state.stats.kiPow * 4.5);
-    this.state.hp = 1;
-    const RADIUS = 10.5;
-    let hitCount = 0;
-    for (const m of this.mobs) {
-      if (m.hp <= 0) continue;
-      if (Math.hypot(m.x - this.playerX, m.z - this.playerZ) <= RADIUS + (m.isBoss ? 1.4 : 0.5)) {
-        this.damageMob(m, dmg, true, '#ef4444');
-        hitCount++;
-      }
-    }
-    this.spawnDamage(this.playerX, this.playerZ - 1.6, `TỰ PHÁT NỔ! ${dmg}`, '#ef4444', true);
-    this.selfDestructFx = { x: this.playerX, z: this.playerZ, timer: 0, dur: 1.25 };
-    this.magmaCraters.push({ x: this.playerX, z: this.playerZ, life: 9.0, maxLife: 9.0 });
-    if (this.magmaCraters.length > 6) this.magmaCraters.shift();
-    this.spawnDebrisBurst(this.playerX, this.playerZ, 8, ['#ef4444', '#f97316', '#fde047'], 'ember', 0);
-    if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 22);
-    this.sound.transform();
-    if (this.apeTimer <= 0) {
-      this.playerHurtDur = 0.22;
-      this.playerHurtTimer = Math.max(this.playerHurtTimer, 0.22);
-    }
-    this.onNotify(`Tự phát nổ! Hy sinh ${hpSacrificed} HP, gây ${dmg} sát thương lên ${hitCount} mục tiêu trong bán kính ${RADIUS}!`);
-    this.onStateChange();
+    return selfDestructImpl.call(this);
   }
-
   private pickBindTarget(maxDist: number): MobEntity | null {
-    const locked = this.targetedMobId
-      ? this.mobs.find(
-          (m) => m.id === this.targetedMobId && m.hp > 0 && Math.hypot(m.x - this.playerX, m.z - this.playerZ) <= maxDist
-        )
-      : undefined;
-    if (locked) return locked;
-    return this.getNearestMob(maxDist);
+    return pickBindTargetImpl.call(this, maxDist);
   }
-
   private activateWhistle() {
-    if (this.whistleTimer <= 0) {
-      // Bản thân +35% Max HP
-      const pBonus = Math.round(this.state.maxHp * 0.35);
-      this.state.maxHp += pBonus;
-      this.state.hp = Math.min(this.state.maxHp, this.state.hp + pBonus);
-      // Đệ tử Krillin +35% Max HP
-      const dBonus = Math.round(this.state.discipleMaxHp * 0.35);
-      this.state.discipleMaxHp += dBonus;
-      this.state.discipleHp = Math.min(this.state.discipleMaxHp, this.state.discipleHp + dBonus);
-    }
-    this.whistleTimer = 20.0;
-    this.whistleFx = { x: this.playerX, z: this.playerZ, timer: 0, dur: 0.78 };
-    this.spawnDamage(this.playerX, this.playerZ - 1.1, 'HUÝT SÁO · +35% HP!', '#22d3ee', true);
-    this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.5, maxLife: 0.5, ramp: KI_RAMPS.auraBlue, seed: Math.random() * 100 });
-    this.sound.pickup();
-    this.onNotify('Huýt sáo! Bản thân và đệ tử Krillin được +35% HP tối đa trong 20s!');
-    this.onStateChange();
+    return activateWhistleImpl.call(this);
   }
-
-  /** Reset toàn bộ hồi chiêu + đầy HP/KI để test skill nhanh */
   public resetAllCooldowns() {
-    for (let i = 0; i < this.skillCds.length; i++) this.skillCds[i] = 0;
-    this.attackCd = 0;
-    this.state.hp = this.state.maxHp;
-    this.state.ki = this.state.maxKi;
-    this.spawnDamage(this.playerX, this.playerZ - 1.2, '⚡ RESET CD · FULL HP/KI!', '#fde047', true);
-    this.sound.pickup();
-    this.onNotify('Đã reset toàn bộ hồi chiêu (CD = 0) và hồi đầy HP/KI!');
-    this.onStateChange();
+    return resetAllCooldownsImpl.call(this);
   }
-
-  /** Hoàn nguyên mọi buff tạm thời (khi chết / hồi sinh) */
   private clearTemporaryBuffs() {
-    if (this.apeTimer > 0) {
-      this.apeTimer = 0;
-      this.state.maxHp = Math.max(1, Math.round(this.state.maxHp / 1.8));
-      this.state.hp = Math.min(this.state.hp, this.state.maxHp);
-    }
-    if (this.whistleTimer > 0) {
-      this.whistleTimer = 0;
-      this.state.maxHp = Math.max(1, Math.round(this.state.maxHp / 1.35));
-      this.state.discipleMaxHp = Math.max(1, Math.round(this.state.discipleMaxHp / 1.35));
-      this.state.hp = Math.min(this.state.hp, this.state.maxHp);
-      this.state.discipleHp = Math.min(this.state.discipleHp, this.state.discipleMaxHp);
-    }
-    this.regenTimer = 0;
-    this.energyShieldTimer = 0;
-    this.critCharges = 0;
-    this.barrageShotsLeft = 0;
-    this.barrageTimer = 0;
-    this.selfDestructFx = null;
-    this.whistleFx = null;
-    this.bindBeamFx = null;
-    this.bindMissFx = null;
-    this.pendingAtomic = null;
-    this.skillCastAnim = null;
-    this.apeSkillAnim = null;
-    this.apeTransformTimer = 0;
-    this.apeActionTimer = 0;
-    this.apeVisualScale = 1;
-    if (this.giantNamekTimer > 0) {
-      this.giantNamekTimer = 0;
-      this.state.maxHp = Math.max(1, Math.round(this.state.maxHp / 1.75));
-      this.state.maxKi = Math.max(1, Math.round(this.state.maxKi / 1.5));
-      this.state.hp = Math.min(this.state.hp, this.state.maxHp);
-      this.state.ki = Math.min(this.state.ki, this.state.maxKi);
-    }
-    this.giantNamekScale = 1;
-    // Tộc Trái Đất
-    this.earthKaiokenTimer = 0;
-    this.earthCastAnim = null;
-    this.earthSolarFx = null;
-    this.earthHypnosisFx = null;
-    this.earthTeleportFx = null;
-    this.earthSpiritBomb = null;
-    this.earthSpiritExplodeFx = null;
-    // Tộc Frieza
-    this.friezaCastAnim = null;
-    this.friezaGoldenTimer = 0;
-    this.friezaDeathBall = null;
-    this.friezaDeathBallExplodeFx = null;
-    if (this.friezaGrip) {
-      const gm = this.mobs.find((m) => m.id === this.friezaGrip?.mobId);
-      if (gm) {
-        gm.liftY = 0;
-        gm.friezaGripId = undefined;
-      }
-      this.friezaGrip = null;
-    }
-    this.friezaNova = null;
-    this.friezaSupernova = null;
-    this.friezaNovaTrailFx = null;
-    this.energyShieldMaxTimer = 5.0;
+    return clearTemporaryBuffsImpl.call(this);
   }
-
-  /** Cập nhật cooldown, buff & trạng thái chiến đấu mỗi frame */
   private updateSkillStatus(dt: number) {
-    for (let i = 0; i < this.skillCds.length; i++) {
-      if (this.skillCds[i] > 0) this.skillCds[i] = Math.max(0, this.skillCds[i] - dt);
-    }
-    if (this.apeActionTimer > 0) this.apeActionTimer = Math.max(0, this.apeActionTimer - dt);
-    if (this.apeTransformTimer > 0) this.apeTransformTimer = Math.max(0, this.apeTransformTimer - dt);
-    if (this.whistleFx) {
-      this.whistleFx.timer += dt;
-      if (this.whistleFx.timer >= this.whistleFx.dur) this.whistleFx = null;
-    }
-    if (this.pendingAtomic) {
-      this.pendingAtomic.timer += dt;
-      if (this.playerDead || this.state.flying) {
-        this.pendingAtomic = null;
-      } else if (this.pendingAtomic.timer >= this.pendingAtomic.dur) {
-        const pa = this.pendingAtomic;
-        this.pendingAtomic = null;
-        const isApe = this.apeTimer > 0;
-        const dmg = this.computeSkillDamage(2.55);
-        const speed = 28;
-        const palmReach = isApe ? 1.45 : 0.95;
-        this.projectiles.push({
-          x: this.playerX + pa.dx * palmReach,
-          z: this.playerZ + pa.dz * palmReach,
-          vx: pa.dx * speed,
-          vz: pa.dz * speed,
-          life: 1.6,
-          dmg,
-          radius: 0.62,
-          color: '#c084fc',
-          kind: 'orb',
-          forceCrit: pa.forceCrit,
-          vfx: 'atomic',
-          spin: Math.random() * Math.PI * 2,
-          yOff: isApe ? 74 : 46,
-        });
-        this.sound.kiBlast();
-      }
-    }
-    if (this.bindMissFx) {
-      this.bindMissFx.timer += dt;
-      if (this.bindMissFx.timer >= this.bindMissFx.dur) this.bindMissFx = null;
-    }
-    if (this.bindBeamFx) {
-      this.bindBeamFx.timer += dt;
-      const bm = this.mobs.find((m) => m.id === this.bindBeamFx?.mobId && m.hp > 0 && m.stunTimer > 0);
-      if (!bm || this.playerDead || this.state.flying || this.bindBeamFx.timer >= this.bindBeamFx.dur) {
-        this.bindBeamFx = null;
-    this.bindMissFx = null;
-    this.pendingAtomic = null;
-        if (this.skillCastAnim?.key === 'bind') this.skillCastAnim = null;
-        if (this.apeSkillAnim?.key === 'bind') this.apeSkillAnim = null;
-      }
-    }
-    if (this.skillCastAnim) {
-      this.skillCastAnim.timer += dt;
-      if (this.skillCastAnim.key === 'cadic' && this.barrageShotsLeft > 0) {
-        if (this.skillCastAnim.timer >= this.skillCastAnim.dur) this.skillCastAnim.timer %= this.skillCastAnim.dur;
-      } else if (this.skillCastAnim.timer >= this.skillCastAnim.dur) {
-        this.skillCastAnim = null;
-      }
-    }
-    if (this.apeSkillAnim) {
-      this.apeSkillAnim.timer += dt;
-      if (this.apeSkillAnim.key === 'cadic' && this.barrageShotsLeft > 0) {
-        if (this.apeSkillAnim.timer >= this.apeSkillAnim.dur) this.apeSkillAnim.timer %= this.apeSkillAnim.dur;
-      } else if (this.apeSkillAnim.timer >= this.apeSkillAnim.dur) {
-        this.apeSkillAnim = null;
-      }
-    }
-
-    // Hình dạng Khỉ Đột: phóng to dần ~1.55x (cao 102 * 1.55 ≈ 158, bằng Boss Rồng Đá Cổ Đại) rồi thu về bình thường
-    const targetScale = this.apeTimer > 0 ? 1.55 : 1;
-    this.apeVisualScale += (targetScale - this.apeVisualScale) * Math.min(1, dt * 9);
-
-    // Giant Namek: phóng to nhân vật Namek lên ~1.65x rồi thu về khi hết 18s
-    if (this.giantNamekTransformTimer > 0) this.giantNamekTransformTimer = Math.max(0, this.giantNamekTransformTimer - dt);
-    const giantNamekTargetScale = this.giantNamekTimer > 0 ? 1.65 : 1;
-    this.giantNamekScale += (giantNamekTargetScale - this.giantNamekScale) * Math.min(1, dt * 9);
-
-    // Giant Namek: hết 18s tự hoàn nguyên maxHp / maxKi / kích thước
-    if (this.giantNamekTimer > 0) {
-      this.giantNamekTimer = Math.max(0, this.giantNamekTimer - dt);
-      if (this.giantNamekTimer <= 0) {
-        this.giantNamekTimer = 0;
-        this.state.maxHp = Math.max(1, Math.round(this.state.maxHp / 1.75));
-        this.state.maxKi = Math.max(1, Math.round(this.state.maxKi / 1.5));
-        this.state.hp = Math.min(this.state.hp, this.state.maxHp);
-        this.state.ki = Math.min(this.state.ki, this.state.maxKi);
-        this.onNotify('Hết thời gian Giant Namek, đã hoàn nguyên chỉ số và kích thước!');
-        this.onStateChange();
-      }
-    }
-
-    // Cập nhật chocolateTimer của quái bị biến thành Sô cô la
-    for (const m of this.mobs) {
-      if (m.chocolateTimer && m.chocolateTimer > 0) {
-        m.chocolateTimer = Math.max(0, m.chocolateTimer - dt);
-      }
-    }
-    if (this.chocoBeamFx) {
-      this.chocoBeamFx.timer += dt;
-      if (this.chocoBeamFx.timer >= this.chocoBeamFx.dur) this.chocoBeamFx = null;
-    }
-    if (this.namekCastAnim) {
-      this.namekCastAnim.timer += dt;
-      if (this.namekCastAnim.timer >= this.namekCastAnim.dur) this.namekCastAnim = null;
-    }
-    // ---- Tộc Trái Đất: cast anim, Kaioken, VFX & Quả Cầu Kênh Khi ----
-    if (this.earthCastAnim) {
-      this.earthCastAnim.timer += dt;
-      if (this.earthCastAnim.timer >= this.earthCastAnim.dur) this.earthCastAnim = null;
-    }
-    if (this.earthKaiokenTimer > 0) {
-      this.earthKaiokenTimer = Math.max(0, this.earthKaiokenTimer - dt);
-      if (this.earthKaiokenTimer <= 0) {
-        this.onNotify('Kaioken đã kết thúc!');
-        this.onStateChange();
-      }
-    }
-    for (const m of this.mobs) {
-      if (m.hypnosisTimer && m.hypnosisTimer > 0) m.hypnosisTimer = Math.max(0, m.hypnosisTimer - dt);
-      if (m.solarBlindTimer && m.solarBlindTimer > 0) m.solarBlindTimer = Math.max(0, m.solarBlindTimer - dt);
-    }
-    if (this.earthSolarFx) {
-      this.earthSolarFx.timer += dt;
-      if (this.earthSolarFx.timer >= this.earthSolarFx.dur) this.earthSolarFx = null;
-    }
-    if (this.earthHypnosisFx) {
-      this.earthHypnosisFx.timer += dt;
-      if (this.earthHypnosisFx.timer >= this.earthHypnosisFx.dur) this.earthHypnosisFx = null;
-    }
-    if (this.earthTeleportFx) {
-      this.earthTeleportFx.timer += dt;
-      if (this.earthTeleportFx.timer >= this.earthTeleportFx.dur) this.earthTeleportFx = null;
-    }
-    if (this.earthSpiritExplodeFx) {
-      this.earthSpiritExplodeFx.timer += dt;
-      if (this.earthSpiritExplodeFx.timer >= this.earthSpiritExplodeFx.dur) this.earthSpiritExplodeFx = null;
-    }
-    if (this.earthSpiritBomb) {
-      const sb = this.earthSpiritBomb;
-      if (this.playerDead) {
-        this.earthSpiritBomb = null;
-      } else if (!sb.launched) {
-        // Tụ năng lượng 0.6s
-        sb.timer += dt;
-        sb.fx = this.playerX;
-        sb.fz = this.playerZ;
-        if (sb.timer >= sb.chargeDur) {
-          sb.launched = true;
-          sb.sx = this.playerX;
-          sb.sz = this.playerZ;
-          sb.flyTimer = 0;
-          this.sound.kiBlast();
-          if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 5);
-        }
-      } else if (!sb.exploded) {
-        // Lao cắm xuống điểm rơi với gia tốc nặng (ease-in) như thiên thạch
-        sb.flyTimer += dt;
-        const p = Math.min(1, sb.flyTimer / Math.max(0.01, sb.flyDur));
-        const posEase = Math.pow(p, 1.35);
-        sb.fx = sb.sx + (sb.tx - sb.sx) * posEase;
-        sb.fz = sb.sz + (sb.tz - sb.sz) * posEase;
-        if (p >= 1) {
-          sb.exploded = true;
-          const cx = sb.tx;
-          const cz = sb.tz;
-          const dmg = this.computeSkillDamage(4.8);
-          let hitCount = 0;
-          for (const m of this.mobs) {
-            if (m.hp <= 0) continue;
-            if (Math.hypot(m.x - cx, m.z - cz) <= sb.radius + (m.isBoss ? 1.4 : 0.4)) {
-              this.damageMob(m, dmg, Math.random() < 0.25, '#2563eb');
-              hitCount++;
-            }
-          }
-          this.earthSpiritExplodeFx = { x: cx, z: cz, timer: 0, dur: 1.1 };
-          this.magmaCraters.push({ x: cx, z: cz, life: 14.0, maxLife: 14.0, kind: 'spirit' });
-          if (this.magmaCraters.length > 6) this.magmaCraters.shift();
-          this.spawnDamage(cx, cz - 1.6, `QUẢ CẦU KÊNH KHI! ${dmg}`, '#60a5fa', true);
-          this.hitBursts.push({ x: cx, z: cz, life: 0.75, maxLife: 0.75, ramp: KI_RAMPS.kame, seed: Math.random() * 100 });
-          this.addScorch(cx, cz, 4.6);
-          this.spawnDebrisBurst(cx, cz, 10, ['#93c5fd', '#e0f2fe', '#64748b'], 'smoke', 0);
-          if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 18);
-          this.sound.transform();
-          this.onNotify(`Quả Cầu Kênh Khi phát nổ! Gây ${dmg} sát thương lên ${hitCount} mục tiêu trong bán kính ${sb.radius}m!`);
-          this.onStateChange();
-        }
-      } else {
-        // Đã nổ: giữ chút thời gian cho VFX rồi dọn
-        sb.timer += dt;
-        if (sb.timer >= sb.chargeDur + 0.3) this.earthSpiritBomb = null;
-      }
-    }
-
-    // ---- Tộc Frieza: cast anim, Golden Frieza, Death Ball, Niệm Lực, Nova Strike, Supernova ----
-    if (this.friezaCastAnim) {
-      this.friezaCastAnim.timer += dt;
-      if (this.friezaCastAnim.timer >= this.friezaCastAnim.dur) this.friezaCastAnim = null;
-    }
-    if (this.friezaGoldenTimer > 0) {
-      this.friezaGoldenTimer = Math.max(0, this.friezaGoldenTimer - dt);
-      if (this.friezaGoldenTimer <= 0) {
-        this.onNotify('Golden Frieza đã kết thúc!');
-        this.onStateChange();
-      }
-    }
-    if (this.friezaDeathBallExplodeFx) {
-      this.friezaDeathBallExplodeFx.timer += dt;
-      if (this.friezaDeathBallExplodeFx.timer >= this.friezaDeathBallExplodeFx.dur) this.friezaDeathBallExplodeFx = null;
-    }
-    if (this.friezaNovaTrailFx) {
-      this.friezaNovaTrailFx.timer += dt;
-      if (this.friezaNovaTrailFx.timer >= this.friezaNovaTrailFx.dur) this.friezaNovaTrailFx = null;
-    }
-    if (this.friezaDeathBall) {
-      const db = this.friezaDeathBall;
-      if (this.playerDead) {
-        this.friezaDeathBall = null;
-      } else if (!db.launched) {
-        // Tụ năng lượng 0.8s trên đầu
-        db.timer += dt;
-        db.fx = this.playerX;
-        db.fz = this.playerZ;
-        if (db.timer >= db.chargeDur) {
-          db.launched = true;
-          db.flyTimer = 0;
-          if (this.friezaCastAnim && this.friezaCastAnim.key === 'cast_sky') this.friezaCastAnim = null;
-          this.sound.kiBlast();
-          if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 5);
-        }
-      } else if (!db.exploded) {
-        db.flyTimer += dt;
-        const p = Math.min(1, db.flyTimer / Math.max(0.01, db.flyDur));
-        const ease = p * p * (3 - 2 * p);
-        db.fx = this.playerX + (db.tx - this.playerX) * ease;
-        db.fz = this.playerZ + (db.tz - this.playerZ) * ease;
-        if (p >= 1) {
-          db.exploded = true;
-          const cx = db.tx;
-          const cz = db.tz;
-          const dmg = this.computeSkillDamage(4.4);
-          let hitCount = 0;
-          for (const m of this.mobs) {
-            if (m.hp <= 0) continue;
-            if (Math.hypot(m.x - cx, m.z - cz) <= db.radius + (m.isBoss ? 1.4 : 0.4)) {
-              this.damageMob(m, dmg, Math.random() < 0.25, '#7c3aed');
-              hitCount++;
-            }
-          }
-          this.friezaDeathBallExplodeFx = { x: cx, z: cz, timer: 0, dur: 1.1 };
-          this.spawnDamage(cx, cz - 1.6, `DEATH BALL! ${dmg}`, '#c084fc', true);
-          this.hitBursts.push({ x: cx, z: cz, life: 0.75, maxLife: 0.75, ramp: KI_RAMPS.deathBeam, seed: Math.random() * 100 });
-          this.addScorch(cx, cz, 4.2);
-          this.spawnDebrisBurst(cx, cz, 10, ['#c084fc', '#1e1b4b', '#64748b'], 'smoke', 0);
-          if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 16);
-          this.sound.transform();
-          this.onNotify(`Death Ball phát nổ! Gây ${dmg} sát thương lên ${hitCount} mục tiêu trong bán kính ${db.radius}m!`);
-          this.onStateChange();
-        }
-      } else {
-        db.timer += dt;
-        if (db.timer >= db.chargeDur + 0.3) this.friezaDeathBall = null;
-      }
-    }
-    if (this.friezaGrip) {
-      const gr = this.friezaGrip;
-      const gm = this.mobs.find((m) => m.id === gr.mobId && m.hp > 0);
-      if (!gm || this.playerDead || gr.timer >= gr.dur) {
-        if (gm) {
-          gm.liftY = 0;
-          gm.friezaGripId = undefined;
-        }
-        this.friezaGrip = null;
-      } else {
-        gr.timer += dt;
-        gm.liftY = Math.min(1.6, (gm.liftY ?? 0) + dt * 9);
-        gm.stunTimer = Math.max(gm.stunTimer, 0.2);
-        gm.vx = 0;
-        gm.vz = 0;
-        gm.kbVx = 0;
-        gm.kbVz = 0;
-        gr.tick -= dt;
-        if (gr.tick <= 0) {
-          gr.tick = 0.5;
-          const dmg = this.computeSkillDamage(0.32);
-          this.damageMob(gm, dmg, Math.random() < 0.2, '#e879f9');
-          this.hitBursts.push({ x: gm.x, z: gm.z, life: 0.26, maxLife: 0.26, ramp: KI_RAMPS.auraPurple, seed: Math.random() * 100 });
-          this.sound.melee();
-        }
-      }
-    }
-    if (this.friezaNova) {
-      const nv = this.friezaNova;
-      if (this.playerDead) {
-        this.friezaNova = null;
-      } else {
-        nv.timer += dt;
-        const step = Math.min(dt, Math.max(0, nv.dur - Math.max(0, nv.timer - dt)));
-        this.playerX += nv.dx * nv.speed * step;
-        this.playerZ += nv.dz * nv.speed * step;
-        for (const m of this.mobs) {
-          if (m.hp <= 0 || nv.hitIds.includes(m.id)) continue;
-          if (Math.hypot(m.x - this.playerX, m.z - this.playerZ) <= 2.7 + (m.isBoss ? 1.0 : 0.2)) {
-            nv.hitIds.push(m.id);
-            const dmg = this.computeSkillDamage(3.1);
-            this.damageMob(m, dmg, Math.random() < 0.25, '#f472b6');
-            m.stunTimer = Math.max(m.stunTimer, 0.9);
-            m.kbVx = nv.dx * 9.5;
-            m.kbVz = nv.dz * 9.5;
-            this.spawnDamage(m.x, m.z - 1.3, `NOVA! ${dmg}`, '#f472b6', true);
-            this.hitBursts.push({ x: m.x, z: m.z, life: 0.4, maxLife: 0.4, ramp: KI_RAMPS.deathBeam, seed: Math.random() * 100 });
-          }
-        }
-        if (nv.timer >= nv.dur) this.friezaNova = null;
-      }
-    }
-    if (this.friezaSupernova) {
-      const sn = this.friezaSupernova;
-      if (this.playerDead) {
-        this.friezaSupernova = null;
-      } else if (sn.phase === 'charge') {
-        sn.timer += dt;
-        if (sn.timer >= sn.chargeDur) {
-          sn.phase = 'fall';
-          sn.flyTimer = 0;
-          if (this.friezaCastAnim && this.friezaCastAnim.key === 'cast_sky') this.friezaCastAnim = null;
-          this.sound.kiBlast();
-        }
-      } else if (sn.phase === 'fall') {
-        sn.flyTimer += dt;
-        const p = Math.min(1, sn.flyTimer / Math.max(0.01, sn.flyDur));
-        if (p >= 1) {
-          sn.phase = 'exploded';
-          sn.timer = 0;
-          const cx = sn.tx;
-          const cz = sn.tz;
-          const dmg = this.computeSkillDamage(6.2);
-          let hitCount = 0;
-          for (const m of this.mobs) {
-            if (m.hp <= 0) continue;
-            if (Math.hypot(m.x - cx, m.z - cz) <= sn.radius + (m.isBoss ? 1.6 : 0.5)) {
-              this.damageMob(m, dmg, Math.random() < 0.35, '#fb7185');
-              hitCount++;
-            }
-          }
-          this.magmaCraters.push({ x: cx, z: cz, life: 14.0, maxLife: 14.0 });
-          if (this.magmaCraters.length > 6) this.magmaCraters.shift();
-          this.addScorch(cx, cz, 6.2);
-          this.spawnDamage(cx, cz - 1.8, `SUPERNOVA! ${dmg}`, '#fb7185', true);
-          this.hitBursts.push({ x: cx, z: cz, life: 0.9, maxLife: 0.9, ramp: KI_RAMPS.fire, seed: Math.random() * 100 });
-          this.hitBursts.push({ x: cx, z: cz, life: 0.9, maxLife: 0.9, ramp: KI_RAMPS.deathBeam, seed: Math.random() * 100 });
-          this.spawnDebrisBurst(cx, cz, 14, ['#f97316', '#fb7185', '#fde047', '#64748b'], 'smoke', 0);
-          if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 24);
-          this.sound.transform();
-          this.onNotify(`Supernova giáng xuống! Gây ${dmg} sát thương lên ${hitCount} mục tiêu trong bán kính ${sn.radius}m!`);
-          this.onStateChange();
-        }
-      } else {
-        sn.timer += dt;
-        if (sn.timer >= 1.2) this.friezaSupernova = null;
-      }
-    }
-    // Hạ dần độ cao nhấc bổng các quái không còn bị Niệm Lực khóa
-    for (const m of this.mobs) {
-      if ((m.liftY ?? 0) > 0 && (!this.friezaGrip || this.friezaGrip.mobId !== m.id || m.hp <= 0)) {
-        m.liftY = Math.max(0, (m.liftY ?? 0) - dt * 10);
-      }
-    }
-
-    // Liên hoàn Namek (slot 6): 6 đòn cận chiến cực nhanh mỗi 0.085s
-    if (this.flurryLeft > 0 && !this.playerDead) {
-      this.flurryTimer -= dt;
-      if (this.flurryTimer <= 0) {
-        this.flurryLeft--;
-        this.flurryTimer = 0.085;
-        this.meleeSlashDur = 0.14;
-        this.meleeSlashTimer = 0.14;
-        this.meleeDirX = this.flurryDir.dx;
-        this.meleeDirZ = this.flurryDir.dz;
-        this.comboStep = (this.comboStep + 1) % 3;
-        this.meleeSeed = Math.random() * 1000;
-        this.sound.melee();
-        const dmg = Math.max(24, Math.round(this.computeSkillDamage(2.9) * 0.42));
-        for (const m of this.mobs) {
-          if (m.hp <= 0) continue;
-          const d = Math.hypot(m.x - this.playerX, m.z - this.playerZ);
-          if (d <= 4.4 + (m.isBoss ? 1.5 : 0.4)) {
-            this.damageMob(m, dmg, Math.random() < 0.35, '#f97316');
-          }
-        }
-      }
-    }
-
-    // Tuyệt kỹ Ma Phong Ba: hút quái về tâm bình 2.2s rồi nổ sát thương cực lớn (mult 6.2)
-    if (this.mafubaFx) {
-      this.mafubaFx.timer += dt;
-      const mf = this.mafubaFx;
-      for (const id of mf.trappedIds) {
-        const m = this.mobs.find((x) => x.id === id && x.hp > 0);
-        if (!m) continue;
-        m.x += (mf.x - m.x) * Math.min(1, dt * 6);
-        m.z += (mf.z - m.z) * Math.min(1, dt * 6);
-        m.vx = 0;
-        m.vz = 0;
-      }
-      if (!mf.exploded && mf.timer >= mf.dur - 0.18) {
-        mf.exploded = true;
-        const dmg = Math.round(this.computeSkillDamage(6.2));
-        for (const id of mf.trappedIds) {
-          const m = this.mobs.find((x) => x.id === id && x.hp > 0);
-          if (m) this.damageMob(m, dmg, true, '#10b981');
-        }
-        this.hitBursts.push({ x: mf.x, z: mf.z, life: 0.65, maxLife: 0.65, ramp: KI_RAMPS.auraGreen, seed: Math.random() * 100 });
-        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 16);
-        this.sound.transform();
-      }
-      if (mf.timer >= mf.dur) this.mafubaFx = null;
-    }
-
-    // AI Quái triệu hồi Demon Egg (Tambourine) & Dragon Egg (Cymbal)
-    for (let i = this.namekSummons.length - 1; i >= 0; i--) {
-      const sm = this.namekSummons[i];
-      sm.life -= dt;
-      if (sm.life <= 0) {
-        this.namekSummons.splice(i, 1);
-        continue;
-      }
-      if (sm.hatchTimer > 0) {
-        sm.hatchTimer = Math.max(0, sm.hatchTimer - dt);
-        continue;
-      }
-      if (sm.attackTimer > 0) sm.attackTimer = Math.max(0, sm.attackTimer - dt);
-      if (sm.attackCd > 0) sm.attackCd = Math.max(0, sm.attackCd - dt);
-      const tgt = this.mobs
-        .filter((m) => m.hp > 0 && Math.hypot(m.x - sm.x, m.z - sm.z) <= 18)
-        .sort((a, b) => Math.hypot(a.x - sm.x, a.z - sm.z) - Math.hypot(b.x - sm.x, b.z - sm.z))[0];
-      const range = sm.kind === 'cymbal' ? 7.5 : 2.1;
-      const spd = sm.kind === 'tambourine' ? 9.2 : 6.2;
-      if (tgt) {
-        const dx = tgt.x - sm.x;
-        const dz = tgt.z - sm.z;
-        const d = Math.hypot(dx, dz) || 1;
-        sm.dirRow = Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 1 : 2) : (dz < 0 ? 3 : 0);
-        if (d > range) {
-          sm.x += (dx / d) * spd * dt;
-          sm.z += (dz / d) * spd * dt;
-          sm.moving = true;
-        } else {
-          sm.moving = false;
-          if (sm.attackCd <= 0) {
-            sm.attackTimer = 0.45;
-            sm.attackCd = sm.kind === 'tambourine' ? 0.65 : 1.15;
-            const dmg = Math.max(25, Math.round(this.computeSkillDamage(sm.kind === 'tambourine' ? 0.95 : 1.25)));
-            if (sm.kind === 'tambourine') {
-              this.damageMob(tgt, dmg, Math.random() < 0.25, '#84cc16');
-              this.sound.melee();
-            } else {
-              this.projectiles.push({
-                x: sm.x + (dx / d) * 0.9,
-                z: sm.z + (dz / d) * 0.9,
-                vx: (dx / d) * 26,
-                vz: (dz / d) * 26,
-                life: 0.9,
-                dmg,
-                fromDisciple: true,
-                radius: 0.45,
-                color: '#14b8a6',
-                kind: 'orb',
-                yOff: 38,
-              });
-              this.sound.kiBlast();
-            }
-          }
-        }
-      } else {
-        const dx = this.playerX + (i % 2 === 0 ? -2.0 : 2.0) - sm.x;
-        const dz = this.playerZ + 1.2 - sm.z;
-        const d = Math.hypot(dx, dz);
-        if (d > 1.8) {
-          sm.x += (dx / d) * spd * dt;
-          sm.z += (dz / d) * spd * dt;
-          sm.dirRow = Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 1 : 2) : (dz < 0 ? 3 : 0);
-          sm.moving = true;
-        } else {
-          sm.moving = false;
-        }
-      }
-    }
-
-    // AI 2 Phân thân Multi-form (tự lao vào dùng Đấm Demon trong 30s)
-    for (let i = this.namekClones.length - 1; i >= 0; i--) {
-      const cl = this.namekClones[i];
-      cl.life -= dt;
-      if (cl.life <= 0) {
-        this.namekClones.splice(i, 1);
-        continue;
-      }
-      if (cl.attackTimer > 0) cl.attackTimer = Math.max(0, cl.attackTimer - dt);
-      if (cl.attackCd > 0) cl.attackCd = Math.max(0, cl.attackCd - dt);
-      const tgt = this.mobs
-        .filter((m) => m.hp > 0 && Math.hypot(m.x - cl.x, m.z - cl.z) <= 18)
-        .sort((a, b) => Math.hypot(a.x - cl.x, a.z - cl.z) - Math.hypot(b.x - cl.x, b.z - cl.z))[0];
-      if (tgt) {
-        const dx = tgt.x - cl.x;
-        const dz = tgt.z - cl.z;
-        const d = Math.hypot(dx, dz) || 1;
-        cl.facingX = dx / d;
-        cl.facingZ = dz / d;
-        if (d > 2.0) {
-          cl.x += (dx / d) * 8.6 * dt;
-          cl.z += (dz / d) * 8.6 * dt;
-          cl.moving = true;
-        } else {
-          cl.moving = false;
-          if (cl.attackCd <= 0) {
-            cl.attackTimer = 0.25;
-            cl.attackCd = 0.55;
-            const dmg = Math.max(20, Math.round(this.computeSkillDamage(0.75)));
-            this.damageMob(tgt, dmg, Math.random() < 0.2, '#38bdf8');
-            this.sound.melee();
-          }
-        }
-      } else {
-        const tx = this.playerX + (i === 0 ? -1.8 : 1.8);
-        const tz = this.playerZ + 0.6;
-        const dx = tx - cl.x;
-        const dz = tz - cl.z;
-        const d = Math.hypot(dx, dz);
-        if (d > 1.2) {
-          cl.x += (dx / d) * 8.2 * dt;
-          cl.z += (dz / d) * 8.2 * dt;
-          cl.facingX = dx / d;
-          cl.facingZ = dz / d;
-          cl.moving = true;
-        } else {
-          cl.moving = false;
-        }
-      }
-    }
-
-    // Tái tạo năng lượng: hồi +15% maxHp/s và +25% maxKi/s trong 3s + nhảy chữ +HP / +KI mỗi 0.48s!
-    if (this.regenTimer > 0 && !this.playerDead) {
-      this.regenTimer = Math.max(0, this.regenTimer - dt);
-      const hpGain = this.state.maxHp * 0.15 * dt;
-      const kiGain = this.state.maxKi * 0.25 * dt;
-      this.state.hp = Math.min(this.state.maxHp, this.state.hp + hpGain);
-      this.state.ki = Math.min(this.state.maxKi, this.state.ki + kiGain);
-      this.regenTickTimer -= dt;
-      if (this.regenTickTimer <= 0) {
-        this.regenTickTimer = 0.48;
-        const hpTick = Math.max(1, Math.round(this.state.maxHp * 0.15 * 0.48));
-        const kiTick = Math.max(1, Math.round(this.state.maxKi * 0.25 * 0.48));
-        this.spawnDamage(this.playerX - 0.55 + (Math.random() - 0.5) * 0.3, this.playerZ - 0.7, `+${hpTick} HP`, '#4ade80', false);
-        this.spawnDamage(this.playerX + 0.55 + (Math.random() - 0.5) * 0.3, this.playerZ - 1.0, `+${kiTick} KI`, '#38bdf8', false);
-      }
-      if (this.regenTimer <= 0) {
-        this.regenTimer = 0;
-        this.regenTickTimer = 0;
-        this.onStateChange();
-      }
-    }
-
-    // Biến khỉ: hết 18s tự hoàn nguyên maxHp
-    if (this.apeTimer > 0) {
-      this.apeTimer = Math.max(0, this.apeTimer - dt);
-      if (this.apeTimer <= 0) {
-        this.apeTimer = 0;
-        this.state.maxHp = Math.max(1, Math.round(this.state.maxHp / 1.8));
-        this.state.hp = Math.min(this.state.hp, this.state.maxHp);
-        this.onNotify('Hết thời gian Biến khỉ, đã hoàn nguyên hình dạng và HP tối đa!');
-        this.onStateChange();
-      }
-    }
-
-    // Khiên năng lượng: hết 5s tắt
-    if (this.energyShieldTimer > 0) {
-      this.energyShieldTimer = Math.max(0, this.energyShieldTimer - dt);
-      if (this.energyShieldTimer <= 0) this.onStateChange();
-    }
-
-    // Huýt sáo: hết 20s trừ lại +35% Max HP bản thân & đệ tử
-    if (this.whistleTimer > 0) {
-      this.whistleTimer = Math.max(0, this.whistleTimer - dt);
-      if (this.whistleTimer <= 0) {
-        this.state.maxHp = Math.max(1, Math.round(this.state.maxHp / 1.35));
-        this.state.discipleMaxHp = Math.max(1, Math.round(this.state.discipleMaxHp / 1.35));
-        this.state.hp = Math.min(this.state.hp, this.state.maxHp);
-        this.state.discipleHp = Math.min(this.state.discipleHp, this.state.discipleMaxHp);
-        this.onNotify('Hết thời gian Huýt sáo, đã hoàn nguyên HP tối đa!');
-        this.onStateChange();
-      }
-    }
-
-    // Tự phát nổ: hiệu ứng nổ lan & hố đất lõm dung nham trên mặt đất
-    if (this.selfDestructFx) {
-      this.selfDestructFx.timer += dt;
-      if (this.selfDestructFx.timer >= this.selfDestructFx.dur) this.selfDestructFx = null;
-    }
-    for (let i = this.magmaCraters.length - 1; i >= 0; i--) {
-      this.magmaCraters[i].life -= dt;
-      if (this.magmaCraters[i].life <= 0) this.magmaCraters.splice(i, 1);
-    }
-    for (let i = this.atomicImpacts.length - 1; i >= 0; i--) {
-      this.atomicImpacts[i].timer += dt;
-      if (this.atomicImpacts[i].timer >= this.atomicImpacts[i].dur) this.atomicImpacts.splice(i, 1);
-    }
-    for (let i = this.namekHealFx.length - 1; i >= 0; i--) {
-      this.namekHealFx[i].timer += dt;
-      if (this.namekHealFx[i].timer >= this.namekHealFx[i].dur) this.namekHealFx.splice(i, 1);
-    }
-    for (let i = this.apeStomps.length - 1; i >= 0; i--) {
-      this.apeStomps[i].timer += dt;
-      if (this.apeStomps[i].timer >= this.apeStomps[i].dur) this.apeStomps.splice(i, 1);
-    }
-    for (let i = this.skillBursts.length - 1; i >= 0; i--) {
-      this.skillBursts[i].life -= dt;
-      if (this.skillBursts[i].life <= 0) this.skillBursts.splice(i, 1);
-    }
-
-    // Cadic Liên Hoàn Chưởng: bắn 1 quả mỗi 0.09s
-    if (this.barrageShotsLeft > 0 && !this.playerDead) {
-      this.barrageTimer -= dt;
-      let guard = 0;
-      while (this.barrageTimer <= 0 && this.barrageShotsLeft > 0 && guard++ < 4) {
-        this.fireCadicOrb();
-        this.barrageShotsLeft--;
-        this.barrageTimer += 0.09;
-      }
-      if (this.barrageShotsLeft <= 0) this.barrageTimer = 0;
-    } else if (this.playerDead) {
-      this.barrageShotsLeft = 0;
-      this.barrageTimer = 0;
-    }
+    return updateSkillStatusImpl.call(this, dt);
   }
-
-  /** Bắn 1 quả cầu vàng-tím trong loạt Cadic Liên Hoàn Chưởng — luôn bám hướng con trỏ chuột (360°) và chụm vào mục tiêu! */
   private fireCadicOrb() {
-    const aim = this.computeAimDir();
-    let dx = aim.dx;
-    let dz = aim.dz;
-    const len = Math.hypot(dx, dz) || 1;
-    dx /= len;
-    dz /= len;
-
-    // Lệch ngang 2 bên tay luân phiên rồi chụm nhẹ về đúng điểm nhắm (tạo cảm giác bắn 1 loạt chưởng hội tụ cực đã!)
-    const sideSign = this.barrageShotsLeft % 2 === 0 ? 1 : -1;
-    const perpX = -dz * sideSign * 0.52;
-    const perpZ = dx * sideSign * 0.52;
-    const jitter = (Math.random() * 2 - 1) * 0.045 - sideSign * 0.032;
-    const cosJ = Math.cos(jitter);
-    const sinJ = Math.sin(jitter);
-    const jx = dx * cosJ - dz * sinJ;
-    const jz = dx * sinJ + dz * cosJ;
-
-    const forceCrit = this.apeTimer > 0 ? true : this.consumeCritCharge();
-    const dmg = Math.max(20, Math.round(this.computeSkillDamage(3.1) * 0.55));
-    const speed = 32;
-    this.projectiles.push({
-      x: this.playerX + dx * 1.15 + perpX,
-      z: this.playerZ + dz * 1.15 + perpZ,
-      vx: jx * speed,
-      vz: jz * speed,
-      life: 1.05,
-      dmg,
-      radius: 0.62,
-      color: '#facc15',
-      kind: 'orb',
-      forceCrit,
-      vfx: 'cadic',
-      spin: Math.random() * Math.PI * 2,
-      yOff: this.apeTimer > 0 ? 74 : 46,
-    });
-    this.moveDirX = dx;
-    this.moveDirZ = dz;
-    this.facingDir = getDir8FromVector(dx, dz);
-    if (this.skillCastAnim && this.skillCastAnim.key === 'cadic') this.skillCastAnim.flipX = dx < -0.05;
-    if (this.apeSkillAnim && this.apeSkillAnim.key === 'cadic') this.apeSkillAnim.flipX = dx < -0.05;
-    this.sound.kiBlast();
+    return fireCadicOrbImpl.call(this);
   }
-
   private startKameBeam(
     ramp: readonly string[],
     color: string,
@@ -5421,69 +3726,15 @@ export class World2D {
     aimDir?: { dx: number; dz: number },
     opts?: { tickFrac?: number; widthScale?: number; tintFilter?: string }
   ) {
-    if (this.activeBeam) return;
-    if (this.state.ki < kiCost) {
-      this.onNotify('Không đủ Ki! Dùng Đậu Thần (phím 0) hoặc kỹ năng hồi phục.');
-      return;
-    }
-    this.state.ki = Math.max(0, this.state.ki - kiCost);
-
-    let dx = this.moveDirX;
-    let dz = this.moveDirZ;
-    if (aimDir) {
-      dx = aimDir.dx;
-      dz = aimDir.dz;
-      this.moveDirX = dx;
-      this.moveDirZ = dz;
-      this.facingDir = getDir8FromVector(dx, dz);
-    } else {
-      const target = this.state.settings.autoAim ? this.getNearestMob(rangeUnits + 4) : null;
-      if (target) {
-        const len = Math.hypot(target.x - this.playerX, target.z - this.playerZ) || 1;
-        dx = (target.x - this.playerX) / len;
-        dz = (target.z - this.playerZ) / len;
-        this.moveDirX = dx;
-        this.moveDirZ = dz;
-        this.facingDir = getDir8FromVector(dx, dz);
-        this.targetedMobId = target.id;
+    return startKameBeamImpl.call(this, ramp, color, kiCost, mult, rangeUnits, halfH, chargeDur, fireDur, aimDir, opts);
+  }
+  private getNearestMob(maxDist: number): MobEntity | null {
+    if (this.targetedMobId) {
+      const sel = this.mobs.find((m) => m.id === this.targetedMobId && m.hp > 0);
+      if (sel && Math.hypot(sel.x - this.playerX, sel.z - this.playerZ) <= maxDist) {
+        return sel;
       }
     }
-    const gearBeam = this.getGearBonus();
-    const beamPerk = this.getFusionPerk();
-    const baseDmg =
-      ((this.state.stats.kiPow + gearBeam.kiPow) * (1 + (beamPerk?.kiAtkPct ?? 0) / 100) * 0.45 +
-        (this.state.stats.str + gearBeam.str) * (1 + (beamPerk?.atkPct ?? 0) / 100) * 0.25) *
-      mult *
-      (1 + (gearBeam.dmgPct + gearBeam.kiDmgPct) / 100) *
-      this.getTierAtkMult();
-    const totalDmg = Math.round(
-      baseDmg *
-        (this.state.transformed ? 1.65 : 1) *
-        (this.state.fused ? 1.35 : 1) *
-        this.getApeDamageMult() *
-        this.getGiantNamekDamageMult()
-    );
-    this.activeBeam = {
-      timer: 0,
-      chargeDur,
-      fireDur,
-      fadeDur: 0.2,
-      dx,
-      dz,
-      rangeUnits,
-      halfH,
-      ramp,
-      color,
-      dmgTick: 0,
-      dmg: Math.max(40, Math.round(totalDmg * (opts?.tickFrac ?? 0.36))),
-      widthScale: opts?.widthScale,
-      tintFilter: opts?.tintFilter,
-    };
-    this.sound.chargeTick();
-    this.onStateChange();
-  }
-
-  private getNearestMob(maxDist: number): MobEntity | null {
     let best: MobEntity | null = null;
     let bestD = maxDist;
     for (const m of this.mobs) {
@@ -5581,8 +3832,22 @@ export class World2D {
     this.comboStep = (this.comboStep + 1) % 3;
     this.sound.melee();
 
-    // Always punch toward the live mouse cursor direction (or provided aimDir)!
-    const aim = aimDir ?? this.computeAimDir();
+    // Tự khóa mục tiêu gần nhất khi bật Tùy chọn -> Tự chọn mục tiêu gần nhất
+    let aim = aimDir;
+    if (!aim && this.state.settings.autoTarget) {
+      const currentTarget = this.targetedMobId ? this.mobs.find((m) => m.id === this.targetedMobId && m.hp > 0) : null;
+      const locked = currentTarget && Math.hypot(currentTarget.x - this.playerX, currentTarget.z - this.playerZ) <= 7.2
+        ? currentTarget
+        : this.getNearestMob(7.2);
+      if (locked) {
+        this.targetedMobId = locked.id;
+        const dx = locked.x - this.playerX;
+        const dz = locked.z - this.playerZ;
+        const len = Math.hypot(dx, dz) || 1;
+        aim = { dx: dx / len, dz: dz / len };
+      }
+    }
+    aim = aim ?? this.computeAimDir();
     this.moveDirX = aim.dx;
     this.moveDirZ = aim.dz;
     this.meleeDirX = aim.dx;
@@ -5836,22 +4101,120 @@ export class World2D {
     }
   }
 
-  private damageMob(mob: MobEntity, dmg: number, isCrit: boolean, color: string) {
-    // Trang bị NRO: % ST chí mạng & hút sát thương thành Ki (set Frieza 5 món)
-    const gearHit = this.getGearBonus();
-    if (isCrit && gearHit.critDmgPct > 0) dmg = Math.round(dmg * (1 + gearHit.critDmgPct / 100));
-    if (gearHit.kiStealPct > 0 && dmg > 0 && !this.playerDead) {
-      this.state.ki = Math.min(this.state.maxKi, this.state.ki + Math.max(1, Math.round((dmg * gearHit.kiStealPct) / 100)));
+  /** Suy ra bậc cảnh giới (1..12) của quái dựa trên loại quái & hành tinh hiện tại */
+  private getMobPowerTier(mob: MobEntity): number {
+    // Quái Custom Zone mang sẵn bậc sức mạnh từ layout (đúng bậc khu vực)
+    if (typeof mob.powerTier === 'number') return Math.max(1, Math.min(12, Math.round(mob.powerTier)));
+    if (mob.id.startsWith('mob_kame_')) return 1;
+    const themeBase =
+      this.currentTheme === 'mountain' ? 9 :
+      this.currentTheme === 'desert' ? 7 :
+      this.currentTheme === 'namek' ? 5 :
+      this.currentTheme === 'kame' ? 1 : 2;
+    if (mob.isBoss) return Math.min(12, themeBase + 2);
+    return Math.min(12, themeBase + (mob.maxHp >= 900 ? 1 : 0));
+  }
+
+  /** Tạo chữ bay +SM / +TN nổi bật trên màn hình cho người chơi & đệ tử */
+  private spawnPowerGainPopup(
+    wx: number,
+    wz: number,
+    sm: number,
+    tn: number,
+    isDisciple: boolean,
+    isKill: boolean
+  ): void {
+    if (sm > 0) {
+      this.spawnDamage(
+        wx - 0.35,
+        wz - (isDisciple ? 1.15 : 1.45),
+        `+${formatPowerGainCompact(sm)} SM`,
+        isDisciple ? '#38bdf8' : '#fde047',
+        isKill,
+        'sm'
+      );
     }
+    if (tn > 0) {
+      this.spawnDamage(
+        wx + 0.45,
+        wz - (isDisciple ? 0.85 : 1.15),
+        `+${formatPowerGainCompact(tn)} TN`,
+        isDisciple ? '#6ee7b7' : '#4ade80',
+        isKill,
+        'tn'
+      );
+    }
+  }
+
+  private damageMob(
+    mob: MobEntity,
+    dmg: number,
+    isCrit: boolean,
+    color: string,
+    attacker: 'player' | 'disciple' = 'player'
+  ) {
+    if (mob.hp <= 0) return;
+    // Trang bị NRO + Truyền Thụ Võ Đạo (Melee Keystone tắt Crit -> ST chuẩn, Execute <30% HP, Boss ST, Hút máu/Ki)
+    const mbHit = this.getMentorBonuses();
+    if (attacker === 'player') {
+      const gearHit = this.getGearBonus();
+      if (mbHit.keystones.disableCrit) {
+        isCrit = false;
+        const totalCrit = Math.max(0, 22 + gearHit.critPct + mbHit.critPct);
+        const trueBonusPct = totalCrit * mbHit.keystones.critToTrueDmgPctPerCrit;
+        dmg = Math.round(dmg * (1 + trueBonusPct / 100));
+      } else if (isCrit && (gearHit.critDmgPct + mbHit.critDmgPct) > 0) {
+        dmg = Math.round(dmg * (1 + (gearHit.critDmgPct + mbHit.critDmgPct) / 100));
+      }
+      if (mbHit.executeDmgPct > 0 && mob.maxHp > 0 && mob.hp / mob.maxHp < 0.3) {
+        dmg = Math.round(dmg * (1 + mbHit.executeDmgPct / 100));
+      }
+      if (mbHit.bossDmgPct > 0 && mob.isBoss) {
+        dmg = Math.round(dmg * (1 + mbHit.bossDmgPct / 100));
+      }
+      const totalKiSteal = gearHit.kiStealPct + mbHit.kiStealPct;
+      if (totalKiSteal > 0 && dmg > 0 && !this.playerDead) {
+        this.state.ki = Math.min(this.state.maxKi, this.state.ki + Math.max(1, Math.round((dmg * totalKiSteal) / 100)));
+      }
+      if (mbHit.lifeStealPct > 0 && dmg > 0 && !this.playerDead) {
+        const heal = Math.max(1, Math.round(((dmg * mbHit.lifeStealPct) / 100) * (1 + mbHit.healReceivePct / 100)));
+        this.state.hp = Math.min(this.state.maxHp, this.state.hp + heal);
+      }
+    } else if (attacker === 'disciple' && mbHit.discipleLifeStealPct > 0 && dmg > 0) {
+      this.state.discipleHp = Math.min(
+        this.state.discipleMaxHp,
+        this.state.discipleHp + Math.max(1, Math.round((dmg * mbHit.discipleLifeStealPct) / 100))
+      );
+    }
+    const actualDmg = Math.min(mob.hp, Math.max(0, dmg));
     mob.hp = Math.max(0, mob.hp - dmg);
     mob.hitFlash = 0.24;
-    // Nội tại Super Buu khi hợp thể: hút 5% HP theo sát thương chiêu thức
-    const fusionPerk = this.getFusionPerk();
-    if (fusionPerk && fusionPerk.lifestealPct > 0 && dmg > 0 && !this.playerDead) {
-      this.state.hp = Math.min(this.state.maxHp, this.state.hp + Math.max(1, Math.round((dmg * fusionPerk.lifestealPct) / 100)));
+    if (attacker === 'player' && actualDmg > 0) {
+      const hitSkillId = this.lastCombatSkillId ?? this.getSkillForSlot(0)?.id;
+      if (hitSkillId && getSkillProgressionMeta(hitSkillId).hitRequired) {
+        this.grantSkillMastery(hitSkillId);
+      }
     }
-    const kdx = mob.x - this.playerX;
-    const kdz = mob.z - this.playerZ;
+    // Nội tại Super Buu khi hợp thể: hút 5% HP theo sát thương chiêu thức
+    if (attacker === 'player') {
+      const fusionPerk = this.getFusionPerk();
+      if (fusionPerk && fusionPerk.lifestealPct > 0 && dmg > 0 && !this.playerDead) {
+        this.state.hp = Math.min(this.state.maxHp, this.state.hp + Math.max(1, Math.round((dmg * fusionPerk.lifestealPct) / 100)));
+      }
+    }
+    const srcX = attacker === 'disciple' ? this.discipleX : this.playerX;
+    const srcZ = attacker === 'disciple' ? this.discipleZ : this.playerZ;
+    // Khiêu khích quái passive đuổi đánh khi bị đánh trúng trước
+    mob.provokedTimer = 10;
+    // Tự chọn mục tiêu khi người chơi đánh trúng quái mà chưa khóa con nào
+    if (attacker === 'player' && !this.targetedMobId && mob.hp > 0) {
+      this.targetedMobId = mob.id;
+    }
+    if (mob.id === this.targetedMobId) {
+      this.syncSelectedTarget();
+    }
+    const kdx = mob.x - srcX;
+    const kdz = mob.z - srcZ;
     const kd = Math.hypot(kdx, kdz) || 1;
     const kbPower = (mob.isBoss ? 1.4 : isCrit ? 6.0 : 3.6) * (mob.hp <= 0 ? 1.35 : 1.0);
     mob.kbVx = (kdx / kd) * kbPower;
@@ -5871,32 +4234,88 @@ export class World2D {
     if (isCrit && this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 5);
     this.spawnDamage(mob.x, mob.z - (mob.isBoss ? 1.2 : 0.6), isCrit ? `${dmg}!` : `${dmg}`, isCrit ? '#fb923c' : color, isCrit);
 
-    if (mob.hp <= 0) {
-      mob.respawnTimer = mob.isBoss ? 14 : 6;
+    // Tính +SM / +TN theo từng đòn đánh + kết liễu (Preset Hardcore trong powerGainSystem.ts)
+    const isKill = mob.hp <= 0;
+    const activeDisciple = this.getActiveDisciple();
+    const hasActiveDisciple = Boolean(
+      !this.state.fused &&
+      this.state.discipleMode !== 'home' &&
+      activeDisciple &&
+      activeDisciple.unlocked &&
+      this.state.discipleHp > 0
+    );
+    const gainRes = computeHitAndKillPowerGain(
+      {
+        attacker,
+        playerPower: this.state.power,
+        disciplePower: this.state.disciplePower,
+        hasActiveDisciple,
+        mobTier: this.getMobPowerTier(mob),
+        isBoss: mob.isBoss,
+        damageDealt: actualDmg,
+        mobMaxHp: mob.maxHp,
+        poolClaimedRatio: mob.gainPoolClaimed ?? 0,
+        isKill,
+        playerBuffMult: (1 + mbHit.tnsmGainPct / 100) * (mob.isElite ? 3 : 1),
+        isIdleAuto: attacker === 'player' && this.state.autoFarm,
+      },
+      ACTIVE_POWER_GAIN_CONFIG
+    );
+    mob.gainPoolClaimed = gainRes.nextPoolClaimedRatio;
+
+    if (gainRes.masterPowerGain > 0 || gainRes.masterPotentialGain > 0) {
+      this.state.power += gainRes.masterPowerGain;
+      this.state.potential = (this.state.potential ?? 0) + gainRes.masterPotentialGain;
+      this.syncPowerTier();
+      this.spawnPowerGainPopup(
+        this.playerX,
+        this.playerZ,
+        gainRes.masterPowerGain,
+        gainRes.masterPotentialGain,
+        false,
+        isKill
+      );
+    }
+    if (gainRes.disciplePowerGain > 0 || gainRes.disciplePotentialGain > 0) {
+      if (gainRes.disciplePowerGain > 0) this.addDisciplePower(gainRes.disciplePowerGain);
+      this.state.disciplePotential = (this.state.disciplePotential ?? 0) + gainRes.disciplePotentialGain;
+      this.spawnPowerGainPopup(
+        this.discipleX,
+        this.discipleZ,
+        gainRes.disciplePowerGain,
+        gainRes.disciplePotentialGain,
+        true,
+        isKill
+      );
+    }
+    if (
+      gainRes.masterPowerGain > 0 ||
+      gainRes.masterPotentialGain > 0 ||
+      gainRes.disciplePowerGain > 0 ||
+      gainRes.disciplePotentialGain > 0
+    ) {
+      this.onStateChange();
+    }
+    if (isKill) {
+      if (gainRes.carryClamped) {
+        this.spawnDamage(mob.x, mob.z - 1.65, 'GIỚI HẠN VƯỢT BẬC', '#fbbf24', false);
+      } else if (gainRes.reduced) {
+        this.spawnDamage(mob.x, mob.z - 1.5, `Hiệu suất ${Math.round(gainRes.efficiency * 100)}%`, '#94a3b8', false);
+      }
+    }
+
+    if (isKill) {
+      mob.respawnTimer = mob.respawnSec ?? (mob.isBoss ? 14 : 6);
       mob.deathAnimDur = 1.9;
       mob.deathAnimTimer = 1.9;
       mob.attackAnimTimer = 0;
+      mob.activeTelegraph = null;
+      mob.chargeState = null;
       this.spawnDebrisBurst(mob.x, mob.z, 6, ['#e6c88a', '#cbd5e1'], 'smoke', kdx >= 0 ? 1 : -1);
-      const isKameStarter = mob.id.startsWith('mob_kame_');
-      const zeniGain = mob.isBoss ? 120000 : isKameStarter ? 3000 : 12000;
-      const basePowerGain = mob.isBoss ? 35000 : isKameStarter ? 1200 : 4200;
-      // Sức mạnh nhận được tính theo chênh lệch bậc cảnh giới (giảm dần khi đánh quái quá yếu)
-      const mobPowerEst = mob.isBoss ? 5_000_000 : isKameStarter ? 4_000 : 350_000;
-      const gainRes = computeCombatTnAndPowerGain({
-        playerPower: this.state.power,
-        mobPower: mobPowerEst,
-        basePower: basePowerGain,
-        basePotential: basePowerGain,
-        isBoss: mob.isBoss,
-      });
-      const powerGain = gainRes.powerGain;
+      const isKameStarter = mob.id.startsWith('mob_kame_') || mob.zoneId === 'kame_island';
+      const zeniGain = mob.zeniReward ?? (mob.isBoss ? 120000 : isKameStarter ? 3000 : 12000);
       this.state.zeni += zeniGain;
-      this.state.power += powerGain;
       this.state.scouterPower += mob.isBoss ? 120 : isKameStarter ? 5 : 18;
-      this.syncPowerTier();
-      // Đệ tử tích lũy Sức mạnh & tự mở Ô chiêu / lên bậc
-      this.addDisciplePower(Math.max(20, Math.round(powerGain * 0.35)));
-      if (gainRes.reduced) this.spawnDamage(mob.x, mob.z - 1.5, `Hiệu suất ${Math.round(gainRes.efficiency * 100)}%`, '#94a3b8', false);
       if (mob.isBoss) {
         this.state.discipleShardsHeld += 5;
         this.onNotify(`Hạ ${mob.name}! Rơi Túi Chiến Lợi Phẩm (bấm G nhặt)!`, 'Thế giới');
@@ -5932,48 +4351,28 @@ export class World2D {
           }
         }
       }
-      // Drop interactive Ground Loot Bag (Hộp nhặt đồ)!
-      const dropItems: LootEntry[] = [];
-      if (mob.isBoss) {
-        dropItems.push({ id: 'zeni_drop', name: 'Túi Vàng Boss', icon: '🟡', rarity: 'epic', category: 'zeni', count: 45000, desc: 'Zeni rơi từ Boss' });
-        dropItems.push({ id: 'capsule', name: 'Viên Nang Capsule', icon: '💊', rarity: 'epic', category: 'bag', count: 2, desc: 'Mở trong mục Xưởng (K) nhận quà ngẫu nhiên' });
-        dropItems.push({ id: 'copper_ore', name: 'Quặng Đồng', icon: '🪨', rarity: 'uncommon', category: 'material', count: 4, desc: 'Nguyên liệu rèn cường hóa trang bị' });
-        dropItems.push({ id: 'senzu', name: 'Đậu Thần', icon: '🫘', rarity: 'epic', category: 'consumable', count: 1, desc: 'Hồi đầy 100% HP & KI' });
-      } else {
-        dropItems.push({ id: 'zeni_drop', name: 'Xu Zeni', icon: '🟡', rarity: 'common', category: 'zeni', count: 3500 + Math.floor(Math.random() * 2500), desc: 'Tiền tệ Zeni' });
-        if (Math.random() < 0.65) {
-          dropItems.push({ id: 'copper_ore', name: 'Quặng Đồng', icon: '🪨', rarity: 'uncommon', category: 'material', count: 1 + (Math.random() < 0.35 ? 1 : 0), desc: 'Nguyên liệu rèn cường hóa trang bị' });
-        }
-        if (Math.random() < 0.45) {
-          dropItems.push({ id: 'capsule', name: 'Viên Nang Capsule', icon: '💊', rarity: 'rare', category: 'bag', count: 1, desc: 'Mở trong mục Xưởng (K) nhận quà ngẫu nhiên' });
-        } else {
-          dropItems.push({ id: 'hp_pot', name: 'Thuốc Hồi Máu', icon: '🧪', rarity: 'common', category: 'consumable', count: 2, desc: 'Hồi 50% HP' });
-        }
-      }
-      this.lootBags.push({
-        id: `loot_${this.nextLootId++}`,
-        sourceName: mob.name,
-        isBoss: mob.isBoss,
-        x: mob.x + (Math.random() - 0.5) * 0.6,
-        z: mob.z + (Math.random() - 0.5) * 0.4,
-        life: 40,
-        items: dropItems,
-      });
-      if (this.lootBags.length > 10) this.lootBags.shift();
-      // NRO Gear: rơi trang bị ngẫu nhiên theo DROP_TABLES (vào thẳng Túi Đồ + thông báo vàng/tím)
-      this.tryRollGearDrop(mob);
+      // Rơi vật phẩm trên đất theo bảng tỉ lệ cân bằng dropBalance.ts (có phạt lệch bậc + pity Boss + hiệu ứng bung vòng tròn)
+      this.spawnGroundDropsForMob(mob);
       this.onStateChange();
     }
   }
 
-  private spawnDamage(wx: number, wz: number, text: string, color: string, isCrit: boolean) {
+  private spawnDamage(
+    wx: number,
+    wz: number,
+    text: string,
+    color: string,
+    isCrit: boolean,
+    kind: 'dmg' | 'sm' | 'tn' = 'dmg'
+  ) {
     this.floatingDamages.push({
       id: this.nextDmgId++,
       text,
       color,
-      life: 0.9,
+      life: kind === 'dmg' ? 0.9 : 1.15,
       isCrit,
-      wx: wx + (Math.random() - 0.5) * 0.7,
+      kind,
+      wx: wx + (Math.random() - 0.5) * (kind === 'dmg' ? 0.7 : 0.25),
       wz,
       lift: 0,
       x: 0,
@@ -6066,6 +4465,82 @@ export class World2D {
           this.aimingSkill = null;
           this.triggerSkill(slot, { dx, dz }, targetPos);
         } else {
+          // Click trực tiếp vào NPC trên bản đồ để mở Hộp Thoại NPC (trong tầm 7.5m)
+          if (!this.playerDead) {
+            const rect = this.canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            let hitNpc: { id: string; name: string; role: string; x: number; z: number } | null = null;
+            let bestNpcPx = 38;
+            for (const n of this.getAllInteractiveNpcs()) {
+              const np = this.worldToScreen(n.x, n.z);
+              const dPx = Math.hypot(np.x - sx, np.y - 34 - sy);
+              if (dPx < bestNpcPx && Math.hypot(this.playerX - n.x, this.playerZ - n.z) <= 7.5) {
+                bestNpcPx = dPx;
+                hitNpc = n;
+              }
+            }
+            if (hitNpc) {
+              this.openNpcDialogue(hitNpc.id, hitNpc.name, hitNpc.role);
+              return;
+            }
+          }
+          // Click trực tiếp vào vật phẩm rơi trên đất để nhặt ngay (trong tầm 6.8m)
+          if (!this.playerDead && this.lootBags.length > 0) {
+            const rect = this.canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            let hitBag: (typeof this.lootBags)[number] | null = null;
+            let bestPx = 28;
+            for (const lb of this.lootBags) {
+              const lp = this.worldToScreen(lb.x, lb.z);
+              const dPx = Math.hypot(lp.x - sx, lp.y - 12 - sy);
+              if (dPx < bestPx && Math.hypot(this.playerX - lb.x, this.playerZ - lb.z) <= 6.8) {
+                bestPx = dPx;
+                hitBag = lb;
+              }
+            }
+            if (hitBag) {
+              if (hitBag.items.length === 1) {
+                this.takeLootItem(hitBag.id, 0);
+              } else {
+                this.activeLootBagId = hitBag.id;
+                this.sound.click();
+                this.onStateChange();
+              }
+              return;
+            }
+          }
+          // Click chuột trái trực tiếp vào quái/boss trên Canvas để chọn & khóa mục tiêu
+          if (!this.playerDead) {
+            const rect = this.canvas.getBoundingClientRect();
+            const sx = e.clientX - rect.left;
+            const sy = e.clientY - rect.top;
+            let hitMob: MobEntity | null = null;
+            let bestMobPx = Infinity;
+            for (const m of this.mobs) {
+              if (m.hp <= 0) continue;
+              const mp = this.worldToScreen(m.x, m.z);
+              const hitR = (m.isBoss ? 68 : m.isElite ? 52 : 42) * Math.max(0.8, this.pxPerUnit / 26);
+              const dPx = Math.hypot(mp.x - sx, mp.y - (m.isBoss ? 48 : 28) - sy);
+              if (dPx <= hitR && dPx < bestMobPx) {
+                bestMobPx = dPx;
+                hitMob = m;
+              }
+            }
+            if (hitMob) {
+              this.targetedMobId = hitMob.id;
+              this.syncSelectedTarget();
+              this.sound.click();
+              // Nếu quái ở ngoài tầm đánh cận chiến thì chỉ khóa mục tiêu (không đấm gió)
+              if (Math.hypot(hitMob.x - this.playerX, hitMob.z - this.playerZ) > 6.2 || this.state.flying) {
+                return;
+              }
+            } else if (this.targetedMobId && this.state.flying) {
+              this.clearTarget();
+              return;
+            }
+          }
           // Click directly on a nearby intact tree to chop it down with falling-tree animation!
           if (!this.state.flying && !this.playerDead && this.attackCd <= 0) {
             const clickWorldX = this.camX + (e.clientX - this.canvas.width / 2) / this.pxPerUnit;
@@ -6098,6 +4573,7 @@ export class World2D {
   };
 
   private handleKeyDown = (e: KeyboardEvent) => {
+    if ((window as unknown as { __nroRebindingKey?: boolean }).__nroRebindingKey) return;
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     const code = e.code;
@@ -6124,71 +4600,77 @@ export class World2D {
     if (e.repeat) return;
 
     const isNamekRace = this.state.race === 'namek';
-    const earthAimDefs: Record<string, { slot: number; label: string; color: string; glow: string; range: number; halfWidth: number; mode?: 'line' | 'ground' | 'target'; aoeRadius?: number }> = {
-          Digit2: { slot: 1, label: 'KAMEJOKO', color: '#38bdf8', glow: 'rgba(56,189,248,0.32)', range: 20, halfWidth: 0.95 },
-          Digit5: { slot: 4, label: 'QUẢ CẦU KÊNH KHI', color: '#38bdf8', glow: 'rgba(56,189,248,0.28)', range: 18, halfWidth: 8.0, mode: 'ground', aoeRadius: 8.0 },
-          Digit7: { slot: 6, label: 'DỊCH CHUYỂN TỨC THỜI', color: '#38bdf8', glow: 'rgba(56,189,248,0.28)', range: 18, halfWidth: 1.5, mode: 'target' },
-          Digit8: { slot: 7, label: 'THÔI MIÊN', color: '#c084fc', glow: 'rgba(192,132,252,0.30)', range: 16, halfWidth: 1.1 },
-          Digit9: { slot: 8, label: 'SUPER KAMEJOKO', color: '#7dd3fc', glow: 'rgba(125,211,252,0.34)', range: 26, halfWidth: 1.6 },
-        };
-    const friezaAimDefs: Record<string, { slot: number; label: string; color: string; glow: string; range: number; halfWidth: number; mode?: 'line' | 'ground' | 'target'; aoeRadius?: number }> = {
-      Digit2: { slot: 1, label: 'DEATH BEAM', color: '#d946ef', glow: 'rgba(217,70,239,0.34)', range: 24, halfWidth: 0.6 },
-      Digit3: { slot: 2, label: 'ĐĨA TỬ THẦN', color: '#c084fc', glow: 'rgba(192,132,252,0.32)', range: 28, halfWidth: 1.0 },
-      Digit5: { slot: 4, label: 'DEATH BALL', color: '#a855f7', glow: 'rgba(168,85,247,0.30)', range: 16, halfWidth: 7.5, mode: 'ground', aoeRadius: 7.5 },
-      Digit7: { slot: 6, label: 'NIỆM LỰC BÓP NGHẸT', color: '#e879f9', glow: 'rgba(232,121,249,0.30)', range: 18, halfWidth: 1.5, mode: 'target' },
-      Digit8: { slot: 7, label: 'NOVA STRIKE', color: '#f472b6', glow: 'rgba(244,114,182,0.32)', range: 14, halfWidth: 1.8 },
-      Digit9: { slot: 8, label: 'SUPERNOVA', color: '#fb7185', glow: 'rgba(251,113,133,0.32)', range: 18, halfWidth: 10.0, mode: 'ground', aoeRadius: 10.0 },
+    // Nhấn phím số 1..9, 0 theo đúng bố cục 10 ô thanh chiêu tùy chỉnh (hỗ trợ giữ ngắm cho chiêu định hướng / chọn vùng)
+    const digitMap: Record<string, number> = {
+      Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4,
+      Digit6: 5, Digit7: 6, Digit8: 7, Digit9: 8, Digit0: 9,
     };
-    const aimDefs: Record<string, { slot: number; label: string; color: string; glow: string; range: number; halfWidth: number; mode?: 'line' | 'ground' | 'target'; aoeRadius?: number }> = isNamekRace
-      ? {
-          Digit2: { slot: 1, label: 'MASENKO', color: '#facc15', glow: 'rgba(250,204,21,0.32)', range: 22, halfWidth: 0.95 },
-          Digit8: { slot: 7, label: 'SÔ CÔ LA', color: '#f472b6', glow: 'rgba(244,114,182,0.30)', range: 16, halfWidth: 1.1 },
-          KeyY: { slot: 10, label: 'MA PHONG BA', color: '#10b981', glow: 'rgba(16,185,129,0.24)', range: 12, halfWidth: 9.0, mode: 'ground', aoeRadius: 9.0 },
+    const barIdx = digitMap[code];
+    if (typeof barIdx === 'number' && !this.state.activePanel) {
+      const assignedId = this.getHotbarEntry(barIdx);
+      if (!assignedId) return;
+      if (assignedId === 'senzu') {
+        this.eatSenzuBean();
+        return;
+      }
+      const internalSlot = this.getInternalSlotForSkillId(assignedId);
+      const aimBySlot: Record<number, { slot: number; label: string; color: string; glow: string; range: number; halfWidth: number; mode?: 'line' | 'ground' | 'target'; aoeRadius?: number }> = isNamekRace
+        ? {
+            1: { slot: 1, label: 'MASENKO', color: '#facc15', glow: 'rgba(250,204,21,0.32)', range: 22, halfWidth: 0.95 },
+            7: { slot: 7, label: 'SÔ CÔ LA', color: '#f472b6', glow: 'rgba(244,114,182,0.30)', range: 16, halfWidth: 1.1 },
+            10: { slot: 10, label: 'MA PHONG BA', color: '#10b981', glow: 'rgba(16,185,129,0.24)', range: 12, halfWidth: 9.0, mode: 'ground', aoeRadius: 9.0 },
+          }
+        : this.state.race === 'earth'
+        ? {
+            1: { slot: 1, label: 'KAMEJOKO', color: '#38bdf8', glow: 'rgba(56,189,248,0.32)', range: 20, halfWidth: 0.95 },
+            4: { slot: 4, label: 'QUẢ CẦU KÊNH KHI', color: '#38bdf8', glow: 'rgba(56,189,248,0.28)', range: 18, halfWidth: 8.0, mode: 'ground', aoeRadius: 8.0 },
+            6: { slot: 6, label: 'DỊCH CHUYỂN TỨC THỜI', color: '#38bdf8', glow: 'rgba(56,189,248,0.28)', range: 18, halfWidth: 1.5, mode: 'target' },
+            7: { slot: 7, label: 'THÔI MIÊN', color: '#c084fc', glow: 'rgba(192,132,252,0.30)', range: 16, halfWidth: 1.1 },
+            8: { slot: 8, label: 'SUPER KAMEJOKO', color: '#7dd3fc', glow: 'rgba(125,211,252,0.34)', range: 26, halfWidth: 1.6 },
+          }
+        : this.state.race === 'frieza'
+        ? {
+            1: { slot: 1, label: 'DEATH BEAM', color: '#d946ef', glow: 'rgba(217,70,239,0.34)', range: 24, halfWidth: 0.6 },
+            2: { slot: 2, label: 'ĐĨA TỬ THẦN', color: '#c084fc', glow: 'rgba(192,132,252,0.32)', range: 28, halfWidth: 1.0 },
+            4: { slot: 4, label: 'DEATH BALL', color: '#a855f7', glow: 'rgba(168,85,247,0.30)', range: 16, halfWidth: 7.5, mode: 'ground', aoeRadius: 7.5 },
+            6: { slot: 6, label: 'NIỆM LỰC BÓP NGHẸT', color: '#e879f9', glow: 'rgba(232,121,249,0.30)', range: 18, halfWidth: 1.5, mode: 'target' },
+            7: { slot: 7, label: 'NOVA STRIKE', color: '#f472b6', glow: 'rgba(244,114,182,0.32)', range: 14, halfWidth: 1.8 },
+            8: { slot: 8, label: 'SUPERNOVA', color: '#fb7185', glow: 'rgba(251,113,133,0.32)', range: 18, halfWidth: 10.0, mode: 'ground', aoeRadius: 10.0 },
+          }
+        : {
+            0: { slot: 0, label: 'ĐẤM GALICK', color: '#f97316', glow: 'rgba(249,115,22,0.28)', range: 7, halfWidth: 0.9 },
+            1: { slot: 1, label: 'ATOMIC', color: '#c084fc', glow: 'rgba(192,132,252,0.32)', range: 22, halfWidth: 0.95 },
+            6: { slot: 6, label: 'TRÓI', color: '#facc15', glow: 'rgba(250,204,21,0.30)', range: 16, halfWidth: 1.1 },
+            8: { slot: 8, label: 'CADIC LIÊN HOÀN', color: '#f59e0b', glow: 'rgba(245,158,11,0.30)', range: 20, halfWidth: 1.45 },
+          };
+      const aimDef = aimBySlot[internalSlot];
+      if (aimDef && !this.activeBeam) {
+        if (this.state.flying || this.flyLandTimer > 0) {
+          this.notifyCannotAttackWhileFlying();
+          return;
         }
-      : this.state.race === 'earth'
-      ? earthAimDefs
-      : this.state.race === 'frieza'
-      ? friezaAimDefs
-      : {
-          Digit1: { slot: 0, label: 'ĐẤM GALICK', color: '#f97316', glow: 'rgba(249,115,22,0.28)', range: 7, halfWidth: 0.9 },
-          Digit2: { slot: 1, label: 'ATOMIC', color: '#c084fc', glow: 'rgba(192,132,252,0.32)', range: 22, halfWidth: 0.95 },
-          Digit7: { slot: 6, label: 'TRÓI', color: '#facc15', glow: 'rgba(250,204,21,0.30)', range: 16, halfWidth: 1.1 },
-          Digit9: { slot: 8, label: 'CADIC LIÊN HOÀN', color: '#f59e0b', glow: 'rgba(245,158,11,0.30)', range: 20, halfWidth: 1.45 },
-        };
-    const aimDef = aimDefs[code];
-    if (aimDef && !this.state.activePanel && !this.activeBeam) {
-      if (this.state.flying || this.flyLandTimer > 0) {
-        this.notifyCannotAttackWhileFlying();
+        if ((aimDef.mode === 'ground' || aimDef.mode === 'target') && (this.skillCds[aimDef.slot] ?? 0) > 0) {
+          return;
+        }
+        const dir = this.computeAimDir();
+        this.aimingSkill = { code, ...aimDef, dx: dir.dx, dz: dir.dz };
+        this.facingDir = getDir8FromVector(dir.dx, dir.dz);
         return;
       }
-      if ((aimDef.mode === 'ground' || aimDef.mode === 'target') && (this.skillCds[aimDef.slot] ?? 0) > 0) {
-        return;
-      }
-      const dir = this.computeAimDir();
-      this.aimingSkill = { code, ...aimDef, dx: dir.dx, dz: dir.dz };
-      this.facingDir = getDir8FromVector(dir.dx, dir.dz);
+      this.triggerHotbarSlot(barIdx);
       return;
     }
 
-    if (code === 'ShiftLeft' || code === 'ShiftRight') this.triggerDash();
-    if (code === 'KeyE') this.meleeAttack();
-    if (code === 'KeyF') this.toggleFly();
-    if (code === 'KeyN' && !this.state.activePanel) this.toggleNimbus();
-    if (code === 'KeyG' && !this.state.activePanel) this.interactNearestNpc();
+    const kb = this.state.settings.keybinds;
+    if (matchesKeybind(code, kb.dash)) this.triggerDash();
+    if (matchesKeybind(code, kb.attack) && !this.state.activePanel) this.meleeAttack();
+    if (matchesKeybind(code, kb.fly) && !this.state.activePanel) this.toggleFly();
+    if (matchesKeybind(code, kb.nimbus) && !this.state.activePanel) this.toggleNimbus();
+    if (matchesKeybind(code, kb.interact) && !this.state.activePanel) this.interactNearestNpc();
     if (code === 'KeyZ' && !this.state.activePanel) this.activateTransformForm('kaioken');
     if (code === 'KeyC' && !this.state.activePanel) this.activateTransformForm('ssj');
     if (code === 'KeyV' && !this.state.activePanel) this.activateTransformForm('ssg');
     if (code === 'KeyB' && !this.state.activePanel) this.activateTransformForm('ui');
-    if (code === 'Digit1') this.triggerSkill(0);
-    if (code === 'Digit3') this.triggerSkill(2);
-    if (code === 'Digit4') this.triggerSkill(3);
-    if (code === 'Digit5') this.triggerSkill(4);
-    if (code === 'Digit6') this.triggerSkill(5);
-    if (code === 'Digit7') this.triggerSkill(6);
-    if (code === 'Digit8') this.triggerSkill(7);
-    if (code === 'Digit9') this.triggerSkill(8);
-    if (code === 'Digit0') this.triggerSkill(9);
-    if (code === 'KeyY' && !this.state.activePanel) this.triggerSkill(10);
   };
 
   private handleKeyUp = (e: KeyboardEvent) => {
@@ -6349,10 +4831,40 @@ export class World2D {
       }
     }
     for (let i = this.lootBags.length - 1; i >= 0; i--) {
-      this.lootBags[i].life -= dt;
-      if (this.lootBags[i].life <= 0) {
-        if (this.activeLootBagId === this.lootBags[i].id) this.activeLootBagId = null;
+      const lb = this.lootBags[i];
+      lb.life -= dt;
+      if (lb.life <= 0) {
+        if (this.activeLootBagId === lb.id) this.activeLootBagId = null;
         this.lootBags.splice(i, 1);
+        continue;
+      }
+      // Cập nhật quỹ đạo bung nảy vòng cung khi vật phẩm vừa rơi ra
+      if (typeof lb.spawnAge === 'number' && typeof lb.bounceDur === 'number' && lb.spawnAge < lb.bounceDur) {
+        lb.spawnAge = Math.min(lb.bounceDur, lb.spawnAge + dt);
+        const t = Math.max(0, Math.min(1, lb.spawnAge / Math.max(0.05, lb.bounceDur)));
+        const ease = 1 - Math.pow(1 - t, 2);
+        if (typeof lb.startX === 'number' && typeof lb.targetX === 'number') {
+          lb.x = lb.startX + (lb.targetX - lb.startX) * ease;
+        }
+        if (typeof lb.startZ === 'number' && typeof lb.targetZ === 'number') {
+          lb.z = lb.startZ + (lb.targetZ - lb.startZ) * ease;
+        }
+        continue;
+      }
+      // Đi lại gần hoặc bật AutoFarm: tự hút & nhặt thẳng món đơn vào túi đồ chuẩn NRO
+      if (!this.playerDead && lb.items.length === 1) {
+        const dx = this.playerX - lb.x;
+        const dz = this.playerZ - lb.z;
+        const dist = Math.hypot(dx, dz);
+        const allowAuto = this.shouldAutoLootEntry(lb.items[0]);
+        if (this.state.autoFarm && allowAuto && dist > 1.35 && dist <= 5.6) {
+          const pullSpd = 9.5;
+          lb.x += (dx / dist) * pullSpd * dt;
+          lb.z += (dz / dist) * pullSpd * dt;
+        }
+        if (dist <= 1.55 && (!this.state.autoFarm || allowAuto)) {
+          this.takeLootItem(lb.id, 0);
+        }
       }
     }
     if (this.activeLootBagId) {
@@ -6575,36 +5087,132 @@ export class World2D {
     this.pushHudProjections(dt);
   };
 
-  private respawnPlayer() {
+  private respawnPlayer(inPlace = false) {
     this.playerDead = false;
     this.deathTimer = 0;
     this.playerHurtTimer = 0;
-    this.playerX = 0.8;
-    this.playerZ = 56.2;
+    if (!inPlace) {
+      if (this.activeCustomZoneId) {
+        // Thế Giới Mở: hồi sinh tại Đảo Kame (trước Nhà Quy Lão)
+        this.syncEarthZone('kame_island', false);
+        this.playerX = 0;
+        this.playerZ = 4.5;
+        this.discipleX = -2.2;
+        this.discipleZ = 5.5;
+        this.camX = 0;
+        this.camZ = 2.3;
+        this.state.zoneId = 'kame_island';
+      } else {
+        this.playerX = 0.8;
+        this.playerZ = 56.2;
+      }
+    }
     this.state.flying = false;
     this.ridingNimbus = false;
-    this.state.hp = this.state.maxHp;
-    this.state.ki = this.state.maxKi;
+    // Hoàn nguyên buff tạm thời & tính lại đầy đủ chỉ số đồ đang mặc + bậc cảnh giới trước khi hồi đầy HP/KI
+    this.clearTemporaryBuffs();
+    this.ensureEquippedAndTierVitals(true);
     this.sound.pickup();
     this.hitBursts.push({ x: this.playerX, z: this.playerZ, life: 0.45, maxLife: 0.45, ramp: KI_RAMPS.auraGold, seed: Math.random() * 100 });
-    this.onNotify('Đã hồi sinh tại Bờ Biển Đảo Kame (Nhà Quy Lão)!', 'Hệ thống');
+    this.onNotify(
+      inPlace
+        ? `💎 Đã tự động hồi sinh tại chỗ (-${AUTO_REVIVE_DIAMOND_COST} Kim Cương)!`
+        : 'Đã hồi sinh tại Bờ Biển Đảo Kame (Nhà Quy Lão)!',
+      'Hệ thống'
+    );
     this.onStateChange();
   }
 
+  private pickAutoFarmTarget(radiusWorld: number): MobEntity | null {
+    const prioritize = this.autoSettings.prioritizeEliteBoss;
+    let best: MobEntity | null = null;
+    let bestScore = Infinity;
+    for (const m of this.mobs) {
+      if (m.hp <= 0) continue;
+      const d = Math.hypot(m.x - this.playerX, m.z - this.playerZ);
+      if (d > radiusWorld) continue;
+      const tierPenalty = prioritize ? (m.isBoss ? 0 : m.maxHp >= 900 ? 1000 : 2000) : 0;
+      const score = tierPenalty + d;
+      if (score < bestScore) {
+        bestScore = score;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  private getSlotIndexForSkill(skIndex: number, hotkey?: string): number {
+    if (hotkey === 'Y') return 10;
+    if (hotkey && /^[1-9]$/.test(hotkey)) return Number(hotkey) - 1;
+    if (hotkey === '0') return 9;
+    return skIndex;
+  }
+
+  private tryCastAutoSkill(target: MobEntity, dx: number, dz: number, d: number): boolean {
+    const aimDir = { dx: dx / Math.max(0.01, d), dz: dz / Math.max(0.01, d) };
+    const targetPos = { x: target.x, z: target.z };
+    const candidates: { slot: number; priority: number }[] = [];
+    for (let i = 0; i < this.state.skills.length; i++) {
+      const sk = this.state.skills[i];
+      if (!sk || !this.isSkillUsable(sk) || !isSkillUnlockedByPower(sk.id, this.state.power)) continue;
+      if (!this.isAutoSkillEnabled(sk.id)) continue;
+      const slot = this.getSlotIndexForSkill(i, sk.hotkey);
+      if (slot === 9 || slot < 0 || slot > 10) continue;
+      if (slot === 0) continue; // Slot 0 là đòn đánh thường fallback
+      const eff = getSkillEffectiveStats(sk.id, sk.level ?? 1, sk.masteryExp ?? 0, sk.kiCost, sk.cooldown);
+      if (this.state.ki < eff.kiCost) continue;
+      const cd = this.getSkillCooldown(slot);
+      if (cd.rem > 0.05) continue;
+      // Ưu tiên chiêu sát thương/AoE/Ki trước, buff/biến hình sau
+      const prio =
+        sk.category === 'ki' ? 30 + (sk.powerMult ?? 1) * 10 :
+        sk.category === 'melee' ? 20 + (sk.powerMult ?? 1) * 10 :
+        sk.category === 'transform' ? 15 : 10;
+      candidates.push({ slot, priority: prio });
+    }
+    if (candidates.length === 0) return false;
+    candidates.sort((a, b) => b.priority - a.priority);
+    const chosen = candidates[0];
+    this.targetedMobId = target.id;
+    this.moveDirX = aimDir.dx;
+    this.moveDirZ = aimDir.dz;
+    this.facingDir = getDir8FromVector(aimDir.dx, aimDir.dz);
+    this.triggerSkill(chosen.slot, aimDir, targetPos);
+    return true;
+  }
+
   private updatePlayer(dt: number) {
+    const startX = this.playerX;
+    const startZ = this.playerZ;
     if (this.attackCd > 0) this.attackCd -= dt;
     if (this.meleeSlashTimer > 0) this.meleeSlashTimer -= dt;
     if (this.autoFarmAttackCd > 0) this.autoFarmAttackCd -= dt;
+    if (this.autoConsumableCd > 0) this.autoConsumableCd = Math.max(0, this.autoConsumableCd - dt);
     if (this.playerHurtTimer > 0) this.playerHurtTimer = Math.max(0, this.playerHurtTimer - dt);
 
     if (this.playerDead) {
       this.deathTimer += dt;
       this.dashTimer = 0;
+      this.playerMoving = false;
+      this.autoChargingKi = false;
       this.knockbackVx = 0;
       this.knockbackVz = 0;
       this.state.guarding = false;
       this.state.charging = false;
-      if (this.deathTimer >= 4.0) this.respawnPlayer();
+      if (this.state.autoFarm && this.autoSettings.autoReviveDiamond && this.deathTimer >= 0.8) {
+        if (this.state.diamonds >= AUTO_REVIVE_DIAMOND_COST) {
+          this.state.diamonds -= AUTO_REVIVE_DIAMOND_COST;
+          this.respawnPlayer(true);
+        } else {
+          this.onNotify(
+            `⚠️ Không đủ ${AUTO_REVIVE_DIAMOND_COST} Kim Cương để hồi sinh tại chỗ — tự động về Đảo Kame!`,
+            'Hệ thống'
+          );
+          this.respawnPlayer(false);
+        }
+        return;
+      }
+      if (this.deathTimer >= 4.0) this.respawnPlayer(false);
       return;
     }
 
@@ -6672,11 +5280,21 @@ export class World2D {
       if (this.auraTrails[i].life <= 0) this.auraTrails.splice(i, 1);
     }
 
-    const guarding = this.keys.has('KeyQ') && !this.state.activePanel;
+    const kbHold = this.state.settings.keybinds;
+    const isBoundHeld = (bound?: string) => {
+      if (!bound) return false;
+      for (const k of this.keys) if (matchesKeybind(k, bound)) return true;
+      return false;
+    };
+    const guarding = isBoundHeld(kbHold.guard) && !this.state.activePanel;
+    const manualCharging = isBoundHeld(kbHold.charge) && !this.state.activePanel && !this.state.flying;
     const transformingNow = Boolean(this.transformSeq && !this.transformSeq.applied);
     const castingBeam = Boolean(this.activeBeam) || transformingNow;
     this.state.guarding = guarding && !castingBeam;
-    this.state.charging = false;
+    this.state.charging = manualCharging && !guarding && !castingBeam && this.state.ki < this.state.maxKi;
+    if (this.state.charging) {
+      this.state.ki = Math.min(this.state.maxKi, this.state.ki + this.state.maxKi * 0.22 * dt);
+    }
 
     if (castingBeam) {
       // Root character firmly in place while charging & firing Kamehameha / Death Beam
@@ -6700,10 +5318,56 @@ export class World2D {
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iz += 1;
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) ix -= 1;
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) ix += 1;
+      if (Math.abs(this.virtualMoveX) > 0.01 || Math.abs(this.virtualMoveZ) > 0.01) {
+        ix += this.virtualMoveX;
+        iz += this.virtualMoveZ;
+      }
     }
 
-    if (this.state.autoFarm && ix === 0 && iz === 0 && !castingBeam && this.regenTimer <= 0) {
-      const target = this.getNearestMob(this.state.autoFarmRadius);
+    // Tự động hồi HP / KI & gồng Ki khi bật AutoFarm theo Cài đặt Auto
+    if (this.state.autoFarm && !this.playerDead) {
+      const hpPct = (this.state.hp / Math.max(1, this.state.maxHp)) * 100;
+      const kiPct = (this.state.ki / Math.max(1, this.state.maxKi)) * 100;
+      if (this.autoConsumableCd <= 0 && this.autoSettings.hpRecoverPct > 0 && hpPct < this.autoSettings.hpRecoverPct) {
+        const hpIdx = this.state.bag.findIndex((b) => b.id === 'hp_pot' && b.count > 0);
+        if (hpIdx >= 0) {
+          this.useConsumableBagItem(hpIdx);
+          this.autoConsumableCd = 1.25;
+        } else if (hpPct < 25) {
+          const szIdx = this.state.bag.findIndex((b) => b.id === 'senzu' && b.count > 0);
+          if (szIdx >= 0) {
+            this.useConsumableBagItem(szIdx);
+            this.autoConsumableCd = 1.5;
+          }
+        }
+      }
+      if (this.autoSettings.kiRecoverPct > 0 && kiPct < this.autoSettings.kiRecoverPct) {
+        const kiIdx = this.autoConsumableCd <= 0 ? this.state.bag.findIndex((b) => b.id === 'ki_pot' && b.count > 0) : -1;
+        if (kiIdx >= 0) {
+          this.useConsumableBagItem(kiIdx);
+          this.autoConsumableCd = 1.25;
+          this.autoChargingKi = false;
+        } else if (this.autoSettings.autoChargeKi && !castingBeam && this.regenTimer <= 0) {
+          this.autoChargingKi = true;
+        }
+      }
+      if (this.autoChargingKi) {
+        const stopAt = Math.min(92, Math.max(this.autoSettings.kiRecoverPct + 35, 75));
+        if (ix !== 0 || iz !== 0 || castingBeam || kiPct >= stopAt) {
+          this.autoChargingKi = false;
+        } else {
+          this.state.charging = true;
+          this.state.ki = Math.min(this.state.maxKi, this.state.ki + this.state.maxKi * 0.24 * dt);
+        }
+      }
+    } else {
+      this.autoChargingKi = false;
+    }
+
+    if (this.state.autoFarm && ix === 0 && iz === 0 && !castingBeam && this.regenTimer <= 0 && !this.autoChargingKi) {
+      const rangeWorld = Math.max(7.5, this.autoSettings.rangePx / 26);
+      this.state.autoFarmRadius = Math.round(rangeWorld * 10) / 10;
+      const target = this.pickAutoFarmTarget(rangeWorld);
       if (target) {
         const dx = target.x - this.playerX;
         const dz = target.z - this.playerZ;
@@ -6712,9 +5376,9 @@ export class World2D {
           ix = dx / d;
           iz = dz / d;
         } else if (this.autoFarmAttackCd <= 0) {
-          if (this.state.ki >= 24 && Math.random() < 0.45) this.castProjectile('Đạn Ki', '#38bdf8', 14, 1.15, 0.45, 24, 'orb');
-          else this.meleeAttack();
-          this.autoFarmAttackCd = 0.55;
+          const castOk = this.tryCastAutoSkill(target, dx, dz, d);
+          if (!castOk) this.meleeAttack();
+          this.autoFarmAttackCd = castOk ? 0.65 : 0.5;
         }
       }
     }
@@ -6723,7 +5387,13 @@ export class World2D {
       this.dashTimer -= dt;
       this.playerX += this.dashDx * 26 * dt;
       this.playerZ += this.dashDz * 26 * dt;
-    } else if (ix !== 0 || iz !== 0) {
+    } else {
+      if (this.dashCharges < this.dashMaxCharges) {
+        this.dashCharges = Math.min(this.dashMaxCharges, this.dashCharges + dt / this.dashRechargeSec);
+      }
+    }
+    this.playerMoving = this.dashTimer > 0 || ix !== 0 || iz !== 0;
+    if (this.dashTimer <= 0 && (ix !== 0 || iz !== 0)) {
       const len = Math.hypot(ix, iz);
       this.moveDirX = ix / len;
       this.moveDirZ = iz / len;
@@ -6765,34 +5435,43 @@ export class World2D {
       this.facingDir = getDir8FromVector(dir.dx, dir.dz);
     }
 
-    // Skip ground obstacle collisions while flying so Goku & Cân Đẩu Vân soar freely over trees, palms & Kame House!
-    if (!this.state.flying) {
-      this.resolvePlayerCollisions();
+    const customLayout = this.getActiveCustomLayout();
+    if (customLayout) {
+      // Thế Giới Mở Trái Đất: một hệ toạ độ duy nhất, đi bộ kẹt mượt ở bờ biển, bay tự do qua đại dương
+      if (!this.state.flying) {
+        const walked = clampEarthWalkPosition(startX, startZ, this.playerX, this.playerZ);
+        this.playerX = walked.x;
+        this.playerZ = walked.z;
+        const solved = resolveEarthWorldCollisions(this.playerX, this.playerZ, 0.65);
+        this.playerX = solved.x;
+        this.playerZ = solved.z;
+        const re = clampEarthWalkPosition(startX, startZ, this.playerX, this.playerZ);
+        this.playerX = re.x;
+        this.playerZ = re.z;
+      } else {
+        this.playerX = Math.max(-220, Math.min(260, this.playerX));
+        this.playerZ = Math.max(-180, Math.min(220, this.playerZ));
+      }
+      // Vào khu khác khi đi bộ / bay tới: chỉ đồng bộ khu, không tải lại cảnh
+      if (!this.playerDead) {
+        const zid = getEarthZoneAt(this.playerX, this.playerZ);
+        if (zid !== this.activeCustomZoneId) this.syncEarthZone(zid, true);
+      }
+    } else {
+      // Skip ground obstacle collisions while flying so Goku & Cân Đẩu Vân soar freely over props!
+      if (!this.state.flying) this.resolvePlayerCollisions();
+      this.playerX = Math.max(-32, Math.min(32, this.playerX));
+      const minZ = Math.abs(this.playerX) < 1.35 ? -2.3 : -1.7;
+      // Seamless Open World South Coast: walk right up to the shoreline (z=63.2), or fly out over the ocean (z=74)!
+      const shoreZ = 63.2 + Math.sin(this.playerX * 0.22) * 1.15;
+      const maxZ = this.state.flying ? 74 : shoreZ;
+      this.playerZ = Math.max(minZ, Math.min(maxZ, this.playerZ));
     }
-    this.playerX = Math.max(-32, Math.min(32, this.playerX));
-    const minZ = Math.abs(this.playerX) < 1.35 ? -2.3 : -1.7;
-    // Seamless Open World South Coast: walk right up to the shoreline (z=63.2), or fly out over the ocean (z=74)!
-    const shoreZ = 63.2 + Math.sin(this.playerX * 0.22) * 1.15;
-    const maxZ = this.state.flying ? 74 : shoreZ;
-    this.playerZ = Math.max(minZ, Math.min(maxZ, this.playerZ));
 
-    // Seamless Open-World Zone Detection (Hang Rồng <-> Bờ Biển Đảo Kame) with smooth region banner!
+    // Đồng hồ banner khu vực (dùng chung cho cả Thế Giới Mở lẫn cảnh quan gốc)
     if (this.zoneBanner) {
       this.zoneBanner.timer += dt;
       if (this.zoneBanner.timer >= this.zoneBanner.dur) this.zoneBanner = null;
-    }
-    if (this.playerZ >= 38.5 && this.activeRegion !== 'kame-beach') {
-      this.activeRegion = 'kame-beach';
-      this.state.zoneName = 'BỜ BIỂN ĐẢO KAME';
-      this.state.zoneSubtitle = 'Nhà Quy Lão · Bãi Cát Vàng';
-      this.zoneBanner = { title: 'BỜ BIỂN ĐẢO KAME', sub: 'Nhà Quy Lão · Vùng Biển Phía Nam', timer: 0, dur: 2.6 };
-      this.onStateChange();
-    } else if (this.playerZ <= 35.5 && this.activeRegion !== 'hang-rong') {
-      this.activeRegion = 'hang-rong';
-      this.state.zoneName = 'HANG RỒNG';
-      this.state.zoneSubtitle = 'Cửa Bí Cảnh · Đồng Cỏ';
-      this.zoneBanner = { title: 'HANG RỒNG', sub: 'Cửa Bí Cảnh · Đồng Cỏ', timer: 0, dur: 2.4 };
-      this.onStateChange();
     }
 
     this.autoSaveTimer += dt;
@@ -6823,20 +5502,20 @@ export class World2D {
     // 2 passes for smooth sliding around tight corners
     for (let pass = 0; pass < 2; pass++) {
       // Hang Rồng stone mountain flanks (leave center doorway |x| < 1.35 open)
-      pushCircle(-4.6, -1.6, 2.35);
-      pushCircle(4.6, -1.6, 2.35);
-      pushCircle(-2.5, -2.0, 1.05);
-      pushCircle(2.5, -2.0, 1.05);
+        pushCircle(-4.6, -1.6, 2.35);
+        pushCircle(4.6, -1.6, 2.35);
+        pushCircle(-2.5, -2.0, 1.05);
+        pushCircle(2.5, -2.0, 1.05);
 
-      // Solid tree trunks (only while intact; cut/fallen trees can be walked over!)
-      for (const t of this.trees) {
-        if (t.state === 'intact') pushCircle(t.x, t.z, 0.72 * t.scale);
-      }
+        // Solid tree trunks (only while intact; cut/fallen trees can be walked over!)
+        for (const t of this.trees) {
+          if (t.state === 'intact') pushCircle(t.x, t.z, 0.72 * t.scale);
+        }
 
-      // Giant Dragon Bone Tusks & boulder bases along the road
-      for (const tk of this.tusks) {
-        if (!tk.broken) pushCircle(tk.x, tk.z, 1.05);
-      }
+        // Giant Dragon Bone Tusks & boulder bases along the road
+        for (const tk of this.tusks) {
+          if (!tk.broken) pushCircle(tk.x, tk.z, 1.05);
+        }
 
       // Mushroom & mossy boulder clusters
       for (const ms of this.mushrooms) {
@@ -6861,6 +5540,19 @@ export class World2D {
     if (this.discipleAttackAnim > 0) this.discipleAttackAnim -= dt;
     this.discipleAnimTime += dt;
     const d = this.getActiveDisciple();
+    // Đệ tử đang bị hạ gục: nằm xuống, không hành động, đếm ngược hồi sức
+    if (!this.state.fused && this.state.discipleMode !== 'home' && d && d.unlocked && this.state.discipleMaxHp > 0 && this.state.discipleHp <= 0) {
+      this.discipleMoving = false;
+      if (this.discipleDownTimer <= 0) this.discipleDownTimer = 5;
+      this.discipleDownTimer = Math.max(0, this.discipleDownTimer - dt);
+      if (this.discipleDownTimer <= 0) {
+        this.state.discipleHp = Math.max(1, Math.round(this.state.discipleMaxHp * 0.35));
+        this.spawnDamage(this.discipleX, this.discipleZ - 1.4, 'ĐỆ TỬ HỒI SỨC!', '#4ade80', true);
+        this.onNotify(`${d.name} đã tỉnh lại và tiếp tục chiến đấu!`, 'Hệ thống');
+        this.onStateChange();
+      }
+      return;
+    }
     if (this.state.fused || this.state.discipleMode === 'home' || !d || !d.unlocked) {
       this.discipleMoving = false;
       this.state.discipleHungry = false;
@@ -6930,17 +5622,29 @@ export class World2D {
           this.discipleFace = dx >= 0 ? 'right' : 'left';
           const isCrit = Math.random() * 100 < dst.critPct;
           const dmg = Math.max(10, Math.round(dst.atk * 1.15 * (isCrit ? 1.6 : 1)));
-          this.damageMob(target, dmg, isCrit, isCrit ? '#fde047' : sk0?.color || '#fbbf24');
+          this.damageMob(target, dmg, isCrit, isCrit ? '#fde047' : sk0?.color || '#fbbf24', 'disciple');
+          target.aggroDisciple = 4;
           if (isCrit) this.spawnDamage(this.discipleX, this.discipleZ - 1.3, 'CHÍ MẠNG!', '#fde047', true);
         }
       }
     }
-    // Hồi thể lực & KI chậm khi không tung đòn
-    if (this.discipleAttackCd < 2.2) d.stamina = Math.min(d.maxStamina, d.stamina + 1.5 * dt);
-    this.state.discipleKi = Math.min(this.state.discipleMaxKi, this.state.discipleKi + 1.5 * dt);
+    // Hồi thể lực & KI khi không tung đòn (hồi nhanh hơn chút khi đang đói để không đứng đơ lâu)
+    if (this.discipleAttackCd < 2.2) {
+      const staminaRegen = hungry ? 3.5 : 2.0;
+      d.stamina = Math.min(d.maxStamina, d.stamina + staminaRegen * dt);
+    }
+    this.state.discipleKi = Math.min(this.state.discipleMaxKi, this.state.discipleKi + 2.2 * dt);
     this.state.discipleStamina = d.stamina;
     this.state.discipleHungry = d.stamina / Math.max(1, d.maxStamina) < 0.15;
 
+    // Nếu sư phụ bay/dịch chuyển quá xa, tự kéo đệ tử lại sát bên sư phụ
+    if (Math.hypot(this.playerX - this.discipleX, this.playerZ - this.discipleZ) > 26) {
+      this.discipleX = this.playerX - 2.2;
+      this.discipleZ = this.playerZ + 1.0;
+    }
+
+    const prevDx = this.discipleX;
+    const prevDz = this.discipleZ;
     const vx = gx - this.discipleX;
     const vz = gz - this.discipleZ;
     const dist = Math.hypot(vx, vz);
@@ -6954,11 +5658,59 @@ export class World2D {
       this.discipleMoving = false;
       if (this.playerZ > this.discipleZ + 0.4) this.discipleFace = 'down';
     }
+
+    // Va chạm vật thể & bờ biển giống sư phụ khi không bay
+    if (!this.state.flying && this.getActiveCustomLayout()) {
+      const walked = clampEarthWalkPosition(prevDx, prevDz, this.discipleX, this.discipleZ);
+      const solved = resolveEarthWorldCollisions(walked.x, walked.z, 0.58);
+      const clamped = clampEarthWalkPosition(prevDx, prevDz, solved.x, solved.z);
+      this.discipleX = clamped.x;
+      this.discipleZ = clamped.z;
+    }
+  }
+
+  /** Kiểm tra tọa độ (x, z) có nằm trong vùng an toàn quanh NPC đứng hay không */
+  private getNpcSafeZones(): { x: number; z: number; r: number }[] {
+    const zones: { x: number; z: number; r: number }[] = [];
+    if (this.activeCustomZoneId) {
+      for (const zid in EARTH_ZONE_LAYOUTS) {
+        const lz = EARTH_ZONE_LAYOUTS[zid];
+        for (const npc of lz.npcs) {
+          zones.push({ x: npc.x, z: npc.z, r: 6.0 });
+        }
+      }
+    } else {
+      zones.push({ x: this.roshiPos.x, z: this.roshiPos.z, r: 6.5 });
+    }
+    return zones;
   }
 
   private updateMobs(dt: number) {
     const velLerp = 1 - Math.exp(-10 * dt);
     const kbDecay = Math.exp(-10.5 * dt);
+    const dDef = this.getActiveDisciple();
+    const playerFlying = this.state.flying || this.flyLandTimer > 0;
+    const npcSafeZones = this.getNpcSafeZones();
+    const inNpcSafe = (x: number, z: number, extra = 0) => {
+      for (let i = 0; i < npcSafeZones.length; i++) {
+        const sz = npcSafeZones[i];
+        const rr = sz.r + extra;
+        const dx = x - sz.x;
+        const dz = z - sz.z;
+        if (dx * dx + dz * dz <= rr * rr) return true;
+      }
+      return false;
+    };
+    const playerTargetable = !this.playerDead && !playerFlying && !inNpcSafe(this.playerX, this.playerZ);
+    let discipleActive =
+      !this.state.fused &&
+      this.state.discipleMode !== 'home' &&
+      !!dDef &&
+      !!dDef.unlocked &&
+      this.state.discipleMaxHp > 0 &&
+      this.state.discipleHp > 0 &&
+      !playerFlying &&
+      !inNpcSafe(this.discipleX, this.discipleZ);
     for (const m of this.mobs) {
       if (m.hp <= 0) {
         if (m.deathAnimTimer > 0) {
@@ -6973,17 +5725,10 @@ export class World2D {
         }
         m.respawnTimer -= dt;
         if (m.respawnTimer <= 0) {
-          m.hp = m.maxHp;
-          m.x = m.homeX;
-          m.z = m.homeZ;
-          m.vx = 0;
-          m.vz = 0;
-          m.kbVx = 0;
-          m.kbVz = 0;
-          m.animSpeed = 0;
-          m.walkPhase = 0;
-          m.deathAnimTimer = 0;
-          m.stunTimer = 0;
+          const { becameElite } = respawnBestiaryMob(m);
+          if (becameElite) {
+            this.spawnDamage(m.x, m.z - 1.5, '★ SIÊU QUÁI XUẤT HIỆN!', '#facc15', true);
+          }
         }
         continue;
       }
@@ -7015,39 +5760,129 @@ export class World2D {
         m.kbVz = 0;
       }
 
-      const dx = this.playerX - m.x;
-      const dz = this.playerZ - m.z;
-      const d = Math.hypot(dx, dz);
-      let targetVx = 0;
-      let targetVz = 0;
+      if (m.aggroDisciple && m.aggroDisciple > 0) m.aggroDisciple = Math.max(0, m.aggroDisciple - dt);
 
-      if (m.attackAnimTimer > 0.08) {
-        // Planted while swinging/lunging (visual lunge handled smoothly in drawMob)
-        if (Math.abs(dx) > 0.08) m.facingX = dx > 0 ? 1 : -1;
-      } else if (d < 10.5 && d > 2.05) {
-        targetVx = (dx / d) * m.speed;
-        targetVz = (dz / d) * m.speed;
-        if (Math.abs(dx) > 0.12) m.facingX = dx > 0 ? 1 : -1;
-      } else if (d <= 2.25) {
-        if (Math.abs(dx) > 0.12) m.facingX = dx > 0 ? 1 : -1;
-      } else {
-        // Natural patrol cycle: gentle walk -> calm idle breathing pause -> turn & walk back
-        const cycle = (this.animTime + m.patrolPhase) % 7.2;
-        if (cycle < 2.2) {
-          targetVx = 1.05;
-        } else if (cycle >= 3.6 && cycle < 5.8) {
-          targetVx = -1.05;
+      // Chọn mục tiêu: sư phụ hoặc đệ tử (bỏ qua nếu đang bay hoặc đứng trong vùng an toàn quanh NPC)
+      const pdx = this.playerX - m.x;
+      const pdz = this.playerZ - m.z;
+      const pd = playerTargetable ? Math.hypot(pdx, pdz) : Infinity;
+      const ddx = this.discipleX - m.x;
+      const ddz = this.discipleZ - m.z;
+      const dd = discipleActive ? Math.hypot(ddx, ddz) : Infinity;
+      const onDisciple = discipleActive && ((m.aggroDisciple ?? 0) > 0 ? dd < 16 : dd < pd - 0.35);
+      const dx = onDisciple ? ddx : pdx;
+      const dz = onDisciple ? ddz : pdz;
+      const d = onDisciple ? dd : pd;
+      const hasTarget = Number.isFinite(d);
+      const tgtX = onDisciple ? this.discipleX : this.playerX;
+      const tgtZ = onDisciple ? this.discipleZ : this.playerZ;
+
+      const applyIncomingHitToCurrentTarget = (rawDmg: number, label?: string, color = '#ef4444') => {
+        if (onDisciple) {
+          const dmg = Math.max(1, Math.round(rawDmg * 0.8));
+          this.state.discipleHp = Math.max(0, this.state.discipleHp - dmg);
+          this.spawnDamage(this.discipleX, this.discipleZ, label ? `${label} -${dmg}` : `-${dmg}`, '#fb923c', Boolean(label));
+          if (this.state.discipleHp <= 0) {
+            discipleActive = false;
+            this.discipleDownTimer = 8;
+            this.spawnDamage(this.discipleX, this.discipleZ - 1.4, 'ĐỆ TỬ HẠ GỤC!', '#f87171', true);
+            this.onNotify(`💀 ${dDef?.name || 'Đệ tử'} đã bị hạ gục! Sẽ tự hồi sức sau 8 giây.`, 'Hệ thống');
+            this.onStateChange();
+          }
+          return;
         }
-        // Gently pull back toward homeZ if drifted
-        const hz = m.homeZ - m.z;
-        if (Math.abs(hz) > 0.35) targetVz = Math.sign(hz) * Math.min(1.1, Math.abs(hz));
-        if (Math.abs(targetVx) > 0.2) m.facingX = targetVx > 0 ? 1 : -1;
-      }
+        if (this.playerDead || playerFlying) return;
+        const gearDef = this.getGearBonus();
+        const mbDef = this.getMentorBonuses();
+        const totalDodge = mbDef.keystones.disableDodge ? 0 : Math.min(65, gearDef.dodgePct + mbDef.dodgePct);
+        if (totalDodge > 0 && Math.random() * 100 < totalDodge) {
+          this.spawnDamage(this.playerX, this.playerZ, 'NÉ ĐÒN!', '#4ade80', false);
+          return;
+        }
+        if (this.energyShieldTimer > 0) {
+          this.spawnDamage(this.playerX, this.playerZ, 'MIỄN NHIỄM!', '#38bdf8', false);
+          return;
+        }
+        const guardMult = this.state.guarding ? 0.35 : 1;
+        const reducePct = Math.min(85, gearDef.drPct + mbDef.drPct + (m.isBoss ? mbDef.bossDrPct : 0));
+        const finalDmg = Math.max(1, Math.round(rawDmg * guardMult * (1 - reducePct / 100)));
+        this.state.hp = Math.max(0, this.state.hp - finalDmg);
+        this.playerHurtTimer = 0.28;
+        if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, m.isBoss ? 7 : 3.5);
+        this.spawnDamage(this.playerX, this.playerZ - 0.8, label ? `${label} -${finalDmg}` : `-${finalDmg}`, color, Boolean(label));
+        if (this.state.hp <= 0) {
+          this.playerDead = true;
+          this.deathTimer = 0;
+          this.activeBeam = null;
+          this.aimingSkill = null;
+          this.dashTimer = 0;
+          this.state.flying = false;
+          this.clearTemporaryBuffs();
+          this.onNotify('Bạn đã bị hạ gục! Tự động hồi sinh sau 4 giây (hoặc bấm Space).', 'Hệ thống');
+        }
+        this.onStateChange();
+      };
+
+      const aiRes = stepMobBestiaryAi(m, {
+        dt,
+        animTime: this.animTime,
+        hasTarget,
+        onDisciple,
+        targetX: tgtX,
+        targetZ: tgtZ,
+        dx,
+        dz,
+        dist: d,
+        spawnEnemyProjectile: (ep) => {
+          this.enemyProjectiles.push(ep);
+          this.sound.kiBlast();
+        },
+        hitTargetDirect: applyIncomingHitToCurrentTarget,
+        spawnFloatingText: (fx, fz, txt, col, big) => this.spawnDamage(fx, fz, txt, col, Boolean(big)),
+        notify: (msg) => this.onNotify(msg, 'Hệ thống'),
+        isPointSafe: (px, pz) => inNpcSafe(px, pz),
+      });
+      const targetVx = aiRes.targetVx;
+      const targetVz = aiRes.targetVz;
 
       m.vx += (targetVx - m.vx) * velLerp;
       m.vz += (targetVz - m.vz) * velLerp;
       m.x += m.vx * dt;
       m.z += m.vz * dt;
+
+      // Lực tách nhẹ giữa các quái để không bao giờ chồng đè thành một cục
+      const minSep = m.isBoss ? 2.8 : 2.15;
+      for (let j = 0; j < this.mobs.length; j++) {
+        const other = this.mobs[j];
+        if (other === m || other.hp <= 0) continue;
+        const ox = m.x - other.x;
+        const oz = m.z - other.z;
+        const od = Math.hypot(ox, oz);
+        if (od > 0.001 && od < minSep) {
+          const push = ((minSep - od) / minSep) * 3.6 * dt;
+          m.x += (ox / od) * push;
+          m.z += (oz / od) * push;
+        }
+      }
+
+      // Chặn quái không được tiến vào vùng an toàn nơi NPC đứng
+      for (let i = 0; i < npcSafeZones.length; i++) {
+        const sz = npcSafeZones[i];
+        const sx = m.x - sz.x;
+        const szd = m.z - sz.z;
+        const sd = Math.hypot(sx, szd);
+        if (sd < sz.r) {
+          const push = sz.r + 0.15;
+          if (sd > 0.001) {
+            m.x = sz.x + (sx / sd) * push;
+            m.z = sz.z + (szd / sd) * push;
+          } else {
+            m.x = sz.x + push;
+          }
+          m.vx = 0;
+          m.vz = 0;
+        }
+      }
 
       const actualSpd = Math.hypot(m.vx, m.vz);
       m.animSpeed += (actualSpd - m.animSpeed) * velLerp;
@@ -7061,15 +5896,56 @@ export class World2D {
       }
 
       m.attackCd -= dt;
-      if (d < 2.25 && m.attackCd <= 0 && !this.state.flying && !this.playerDead) {
+      if (!aiRes.suppressDefaultMelee && hasTarget && d < 2.25 && m.attackCd <= 0 && (onDisciple || !playerFlying) && !this.playerDead) {
         m.attackCd = m.isBoss ? 1.8 : 2.3;
         m.attackAnimDur = 0.52;
         m.attackAnimTimer = 0.52;
+        const aLen = Math.max(0.1, d);
+        const adx = dx / aLen;
+        const adz = dz / aLen;
+        if (onDisciple) {
+          // Quái đánh trúng đệ tử
+          const dRaw = m.atk ? computeMobIncomingDamage(m, 1) : m.isBoss ? 48 : m.id.startsWith('mob_kame_') ? 8 + Math.floor(Math.random() * 3) : 18;
+          const dmg = Math.max(1, Math.round(dRaw * 0.8));
+          this.state.discipleHp = Math.max(0, this.state.discipleHp - dmg);
+          this.spawnDamage(this.discipleX, this.discipleZ, `-${dmg}`, '#fb923c', false);
+          this.mobSlashes.push({
+            x: m.x + adx * 0.85,
+            z: m.z + adz * 0.85,
+            dx: adx,
+            dz: adz,
+            life: 0.24,
+            maxLife: 0.24,
+            ramp: m.isBoss ? KI_RAMPS.deathBeam : m.spriteKind === 'saibaman' ? KI_RAMPS.auraGreen : KI_RAMPS.clawRed,
+            scale: m.isBoss ? 1.45 : 1.0,
+          });
+          this.hitBursts.push({ x: this.discipleX, z: this.discipleZ, life: 0.24, maxLife: 0.24, ramp: KI_RAMPS.clawRed, seed: Math.random() * 100 });
+          if (this.state.discipleHp <= 0) {
+            discipleActive = false;
+            this.discipleDownTimer = 8;
+            this.spawnDamage(this.discipleX, this.discipleZ - 1.4, 'ĐỆ TỬ HẠ GỤC!', '#f87171', true);
+            this.onNotify(`💀 ${dDef?.name || 'Đệ tử'} đã bị hạ gục! Sẽ tự hồi sức sau 8 giây (hoặc dùng Đậu Thần / Trị thương).`, 'Hệ thống');
+            this.onStateChange();
+          }
+          continue;
+        }
         // Quái tân thủ Bờ Biển Kame đánh nhẹ hơn (8–10 dmg)
-        const raw = m.isBoss ? 48 : m.id.startsWith('mob_kame_') ? 8 + Math.floor(Math.random() * 3) : 18;
-        // Trang bị NRO: % Giảm sát thương nhận (Áo / Quần / set Pikkoro)
-        const gearDr = Math.min(80, this.getGearBonus().drPct);
-        const dmg = Math.max(1, Math.round((this.state.guarding ? Math.round(raw * 0.25) : raw) * (1 - gearDr / 100)));
+        const raw = m.atk ? computeMobIncomingDamage(m, 1) : m.isBoss ? 48 : m.id.startsWith('mob_kame_') ? 8 + Math.floor(Math.random() * 3) : 18;
+        const gearDef = this.getGearBonus();
+        const mbDef = this.getMentorBonuses();
+        // Né tránh (bị tắt nếu đang bật Tank Keystone: Thân Thể Ma Vương)
+        const totalDodge = mbDef.keystones.disableDodge ? 0 : Math.min(65, gearDef.dodgePct + mbDef.dodgePct);
+        if (totalDodge > 0 && Math.random() * 100 < totalDodge) {
+          this.spawnDamage(this.playerX, this.playerZ, 'NÉ ĐÒN!', '#4ade80', false);
+          continue;
+        }
+        // Giảm sát thương: Trang bị + Truyền Thụ + HP thấp (<35%) + Boss DR
+        const isLowHp = this.state.maxHp > 0 && this.state.hp / this.state.maxHp < 0.35;
+        const totalDr = Math.min(
+          85,
+          gearDef.drPct + mbDef.drPct + (isLowHp ? mbDef.lowHpDrPct : 0) + (m.isBoss ? mbDef.bossDrPct : 0)
+        );
+        let dmg = Math.max(1, Math.round((this.state.guarding ? Math.round(raw * 0.25) : raw) * (1 - totalDr / 100)));
         // Khiên năng lượng: miễn nhiễm 100% sát thương từ quái/Boss, hiển thị 'MIỄN NHIỄM!'
         if (this.energyShieldTimer > 0) {
           this.spawnDamage(this.playerX, this.playerZ, 'MIỄN NHIỄM!', '#38bdf8', false);
@@ -7077,14 +5953,30 @@ export class World2D {
           this.onNotify('Khiên năng lượng phản đòn quái! (MIỄN NHIỄM)', 'Hệ thống');
           continue;
         }
+        // Khế Ước Sư Đồ: chuyển % sát thương sang Đệ tử đang ra trận gánh
+        if (mbDef.discipleDmgSharePct > 0 && !this.state.fused && this.state.discipleMode !== 'home' && this.state.discipleHp > 1) {
+          const share = Math.min(this.state.discipleHp - 1, Math.round((dmg * mbDef.discipleDmgSharePct) / 100));
+          if (share > 0) {
+            this.state.discipleHp = Math.max(1, this.state.discipleHp - share);
+            dmg = Math.max(1, dmg - share);
+          }
+        }
+        // Phản sát thương (Tank: Phản Chấn Cương Khí + Khắc Chế Cự Thú) & làm chậm tốc đánh kẻ địch
+        const reflectDmg = Math.round(
+          (this.state.maxHp * mbDef.reflectMaxHpPct) / 100 + (dmg * mbDef.reflectDmgPct) / 100
+        );
+        if (reflectDmg > 0 && m.hp > 0) {
+          m.hp = Math.max(1, m.hp - reflectDmg);
+          this.spawnDamage(m.x, m.z - 0.7, `PHẢN ${reflectDmg}`, '#4ade80', false);
+        }
+        if (mbDef.attackerSlowPct > 0) {
+          m.attackCd *= 1 + mbDef.attackerSlowPct / 100;
+        }
         this.state.hp = Math.max(0, this.state.hp - dmg);
         this.playerHurtDir = m.x >= this.playerX ? 1 : -1;
         this.spawnDamage(this.playerX, this.playerZ, this.state.guarding ? `ĐỠ -${dmg}` : `-${dmg}`, this.state.guarding ? '#38bdf8' : '#f87171', false);
 
         // Spawn PixelFX mob claw slash + player hit/guard impact!
-        const aLen = Math.max(0.1, d);
-        const adx = dx / aLen;
-        const adz = dz / aLen;
         this.mobSlashes.push({
           x: m.x + adx * 0.85,
           z: m.z + adz * 0.85,
@@ -7110,6 +6002,7 @@ export class World2D {
           this.aimingSkill = null;
           this.dashTimer = 0;
           this.state.flying = false;
+          this.clearTemporaryBuffs();
           this.spawnDebrisBurst(this.playerX, this.playerZ, 8, ['#e6c88a', '#cbd5e1'], 'smoke', -this.playerHurtDir);
           if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 7);
           this.onNotify('Bạn đã bị hạ gục! Tự động hồi sinh sau 4 giây (hoặc bấm Space).', 'Hệ thống');
@@ -7129,6 +6022,62 @@ export class World2D {
           this.knockbackVz = (dz / kbLen) * kbSpd;
           this.spawnDebrisBurst(this.playerX, this.playerZ, 4, ['#d6b888', '#cbd5e1'], 'smoke', dx / kbLen);
           if (this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 2.2);
+        }
+      }
+    }
+
+    // Cập nhật đạn Ki / laser do quái `ranged_ki` bắn ra
+    for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
+      const ep = this.enemyProjectiles[i];
+      ep.x += ep.vx * dt;
+      ep.z += ep.vz * dt;
+      ep.life -= dt;
+      if (ep.life <= 0 || inNpcSafe(ep.x, ep.z)) {
+        this.enemyProjectiles.splice(i, 1);
+        continue;
+      }
+      if (playerTargetable && Math.hypot(this.playerX - ep.x, this.playerZ - ep.z) <= ep.radius + 0.75) {
+        this.enemyProjectiles.splice(i, 1);
+        const gearDef = this.getGearBonus();
+        const mbDef = this.getMentorBonuses();
+        const totalDodge = mbDef.keystones.disableDodge ? 0 : Math.min(65, gearDef.dodgePct + mbDef.dodgePct);
+        if (totalDodge > 0 && Math.random() * 100 < totalDodge) {
+          this.spawnDamage(this.playerX, this.playerZ, 'NÉ ĐÒN!', '#4ade80', false);
+          continue;
+        }
+        if (this.energyShieldTimer > 0) {
+          this.spawnDamage(this.playerX, this.playerZ, 'MIỄN NHIỄM!', '#38bdf8', false);
+          continue;
+        }
+        const guardMult = this.state.guarding ? 0.35 : 1;
+        const reducePct = Math.min(85, gearDef.drPct + mbDef.drPct);
+        const dmg = Math.max(1, Math.round(ep.dmg * guardMult * (1 - reducePct / 100)));
+        this.state.hp = Math.max(0, this.state.hp - dmg);
+        this.playerHurtTimer = 0.25;
+        this.spawnDamage(this.playerX, this.playerZ - 0.6, this.state.guarding ? `ĐỠ -${dmg}` : `-${dmg}`, this.state.guarding ? '#38bdf8' : '#f87171', false);
+        if (this.state.hp <= 0) {
+          this.playerDead = true;
+          this.deathTimer = 0;
+          this.activeBeam = null;
+          this.aimingSkill = null;
+          this.dashTimer = 0;
+          this.state.flying = false;
+          this.clearTemporaryBuffs();
+          this.onNotify('Bạn đã bị hạ gục! Tự động hồi sinh sau 4 giây (hoặc bấm Space).', 'Hệ thống');
+        }
+        this.onStateChange();
+        continue;
+      }
+      if (discipleActive && Math.hypot(this.discipleX - ep.x, this.discipleZ - ep.z) <= ep.radius + 0.7) {
+        this.enemyProjectiles.splice(i, 1);
+        const dmg = Math.max(1, Math.round(ep.dmg * 0.8));
+        this.state.discipleHp = Math.max(0, this.state.discipleHp - dmg);
+        this.spawnDamage(this.discipleX, this.discipleZ, `-${dmg}`, '#fb923c', false);
+        if (this.state.discipleHp <= 0) {
+          discipleActive = false;
+          this.discipleDownTimer = 8;
+          this.spawnDamage(this.discipleX, this.discipleZ - 1.4, 'ĐỆ TỬ HẠ GỤC!', '#f87171', true);
+          this.onStateChange();
         }
       }
     }
@@ -7165,7 +6114,8 @@ export class World2D {
             this.onStateChange();
           } else {
             const forceCrit = p.forceCrit || (!p.fromDisciple && Math.random() < 0.22 + this.getGearBonus().critPct / 100 + (this.getFusionPerk()?.critPct ?? 0) / 100);
-            this.damageMob(m, p.dmg, forceCrit, p.color);
+            this.damageMob(m, p.dmg, forceCrit, p.color, p.fromDisciple ? 'disciple' : 'player');
+            if (p.fromDisciple) m.aggroDisciple = 4;
           }
           // Đĩa Tử Thần: cắt xuyên qua nhiều mục tiêu, không dừng lại cho tới khi hết lượt xuyên
           if (p.friezaSaucer) {
@@ -7459,6 +6409,8 @@ export class World2D {
     const h = this.canvas.height;
     const pal = THEMES[this.currentTheme] || THEMES['hang-rong'];
     const mapAssets = getMapAssets();
+    const customLayout = this.getActiveCustomLayout();
+    const zoneCam: ZoneCamera = { x: this.camX, z: this.camZ, pxPerUnit: this.pxPerUnit };
 
     // Resize & clear PixelFX dual buffers at the start of render so cave braziers + burning trees share pfxFront!
     this.pfxBack.resize(w, h);
@@ -7504,6 +6456,10 @@ export class World2D {
 
     const groundTilePx = Math.max(96, Math.round(this.pxPerUnit * 6.5));
 
+    // 1. Mặt đất: Thế Giới Mở Trái Đất (một hệ toạ độ duy nhất); khu gốc giữ cảnh quan cũ
+    if (customLayout) {
+      renderEarthWorldGround(ctx, zoneCam, w, h, this.animTime);
+    } else {
     // 1. Clean, restful seamless 16-bit meadow grass (steady ground lets Goku, trees & VFX pop!)
     tileWorldRect(mapAssets.grass, 0, 0, w, h, groundTilePx, pal.grass1);
     // Subtle theme tint for alternate teleport zones so every zone feels distinct
@@ -7777,6 +6733,7 @@ export class World2D {
 
     // 5. Forged 16-bit Dragon-head Cave Entrance (Hang Rồng)
     this.drawDragonCave(ctx);
+    } // end: nền cảnh quan gốc Hang Rồng (không phải Đảo Kame tách biệt)
 
     // 5b. Crisp 16-bit Bayer-dithered charred scorch craters on the ground
     const scorchImg = mapAssets.scorch;
@@ -7876,7 +6833,7 @@ export class World2D {
       ctx.restore();
     }
 
-    // 6. Forged 8-frame Mushroom & Wildflower clusters + floating spore fireflies
+    // 6. Forged 8-frame Mushroom & Wildflower clusters + floating spore fireflies (cảnh gốc Hang Rồng)
     for (let mi = 0; mi < this.mushrooms.length; mi++) {
       const ms = this.mushrooms[mi];
       if (ms.destroyed) continue;
@@ -8163,7 +7120,7 @@ export class World2D {
 
     // Dramatic subtle blue anime focus vignette while charging Kamehameha
     const isKameCharging = Boolean(this.activeBeam && this.activeBeam.timer < this.activeBeam.chargeDur);
-    if (isKameCharging && this.activeBeam) {
+    if (isKameCharging && this.activeBeam && this.state.settings.lighting && this.state.settings.graphicsPreset !== 'ultralight') {
       const p = Math.min(1, this.activeBeam.timer / this.activeBeam.chargeDur);
       const pp = this.worldToScreen(this.playerX, this.playerZ);
       ctx.save();
@@ -8322,6 +7279,8 @@ export class World2D {
     // Y-sorted render queue (trees, dragon bone tusks, Kame Beach house/palms/props, balls, mobs, disciple, player)
     const drawList: { z: number; draw: () => void }[] = [];
 
+    // Cảnh quan gốc Đảo Kame / Hang Rồng (ẩn khi đang ở Thế Giới Mở Trái Đất)
+    if (!customLayout) {
     // Kame House (iconic pink island cottage with custom-fitted isometric directional ground shadow!)
     drawList.push({
       z: 50.8,
@@ -8461,7 +7420,7 @@ export class World2D {
     }
 
     // Fishing Spots along Kame Beach shoreline!
-    for (const fs of this.fishingSpots) {
+    for (const fs of this.getActiveFishingSpots()) {
       drawList.push({
         z: fs.z,
         draw: () => {
@@ -8505,56 +7464,154 @@ export class World2D {
         },
       });
     }
+    } // end if (!customLayout): cảnh quan bờ biển / Kame House / điểm câu cá
 
-    // Dropped Ground Loot Bags (Hộp/Túi nhặt đồ rớt từ Quái & Boss!)
+    // Vật phẩm rơi trên đất (Ground Loot): hiển thị đúng hình vật phẩm + hào quang phẩm chất + hiệu ứng nảy/nhún
     for (const lb of this.lootBags) {
       drawList.push({
         z: lb.z,
         draw: () => {
           const lp = this.worldToScreen(lb.x, lb.z);
-          if (lp.x < -80 || lp.x > w + 80 || lp.y < -80 || lp.y > h + 80) return;
+          if (lp.x < -80 || lp.x > w + 80 || lp.y < -90 || lp.y > h + 80) return;
+          const entry = lb.items[0];
+          if (!entry) return;
           const s = this.pxPerUnit / 26;
           const dist = Math.hypot(this.playerX - lb.x, this.playerZ - lb.z);
-          const near = dist <= 3.8;
-          const pulse = 0.75 + Math.sin(this.animTime * 6 + lb.x) * 0.25;
-          ctx.save();
-          // Glowing loot beacon halo
-          const grad = ctx.createRadialGradient(lp.x, lp.y - 6 * s, 2, lp.x, lp.y - 6 * s, (lb.isBoss ? 26 : 18) * s);
-          grad.addColorStop(0, lb.isBoss ? `rgba(253, 224, 71, ${(0.72 * pulse).toFixed(2)})` : `rgba(74, 222, 128, ${(0.55 * pulse).toFixed(2)})`);
-          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(lp.x, lp.y - 6 * s, (lb.isBoss ? 26 : 18) * s, 0, Math.PI * 2);
-          ctx.fill();
-          // Hand-drawn 16-bit Loot Chest (Adventurer chest for mobs, Royal Dragon Chest for Boss!)
-          const chImg = lb.isBoss ? mapAssets.chestBoss : mapAssets.chestMob;
-          if (chImg.complete && chImg.naturalWidth > 0) {
-            const chH = (lb.isBoss ? 48 : 38) * s;
-            const chW = chH * (lb.isBoss ? 199 / 207 : 169 / 171);
-            ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(chImg, lp.x - chW / 2, lp.y - chH + 5 * s, chW, chH);
+          const near = dist <= 5.8;
+          const phase = lb.phase ?? (lb.x * 1.7 + lb.z);
+          const rarity = entry.rarity;
+
+          // Độ cao nảy arc lúc vừa rơi ra + nhún nhẹ khi nằm trên đất
+          let arcY = 0;
+          if (typeof lb.spawnAge === 'number' && typeof lb.bounceDur === 'number' && lb.spawnAge < lb.bounceDur) {
+            const t = Math.max(0, Math.min(1, lb.spawnAge / Math.max(0.05, lb.bounceDur)));
+            arcY = Math.sin(t * Math.PI) * (lb.bounceHeight ?? 22) * s;
           }
-          if (near) {
-            const bob = Math.sin(this.animTime * 7) * 2 * s;
-            ctx.textAlign = 'center';
-            ctx.font = `800 ${Math.max(9.5, Math.round(10 * s))}px system-ui, sans-serif`;
-            const pw = 104 * s;
-            ctx.fillStyle = 'rgba(11, 16, 26, 0.92)';
-            ctx.strokeStyle = lb.isBoss ? '#fde047' : '#4ade80';
-            ctx.lineWidth = 1.4;
+          const bob = Math.sin(this.animTime * 3.5 + phase) * 3 * s;
+          const pulse = 0.78 + Math.sin(this.animTime * 4.5 + phase) * 0.22;
+
+          // Màu sắc & hiệu ứng theo phẩm chất (Rarity)
+          const rStyle =
+            rarity === 'legend'
+              ? { main: '#fbbf24', alt: '#f87171', glow: 'rgba(251, 191, 36,', beamH: 64, hasSparkle: true }
+              : rarity === 'epic'
+                ? { main: '#c084fc', alt: '#e879f9', glow: 'rgba(192, 132, 252,', beamH: 44, hasSparkle: false }
+                : rarity === 'rare'
+                  ? { main: '#38bdf8', alt: '#7dd3fc', glow: 'rgba(56, 189, 248,', beamH: 0, hasSparkle: false }
+                  : rarity === 'uncommon'
+                    ? { main: '#4ade80', alt: '#86efac', glow: 'rgba(74, 222, 128,', beamH: 0, hasSparkle: false }
+                    : { main: '#cbd5e1', alt: '#f8fafc', glow: 'rgba(226, 232, 240,', beamH: 0, hasSparkle: false };
+
+          const isLargeItem =
+            entry.category === 'gear' ||
+            Boolean(entry.gearId) ||
+            entry.id.startsWith('dragon_ball') ||
+            entry.id === 'egg_mythic' ||
+            entry.id === 'skh_chest';
+          const iconSize = (isLargeItem ? 34 : 30) * s;
+          const centerY = lp.y - iconSize * 0.55 - arcY + bob;
+
+          ctx.save();
+
+          // 1. Bóng tròn mờ dưới đất
+          const shadowScale = Math.max(0.55, 1 - arcY / (48 * s));
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+          ctx.beginPath();
+          ctx.ellipse(lp.x, lp.y + 2 * s, 12 * s * shadowScale, 5 * s * shadowScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 2. Vòng hào quang phẩm chất trên mặt đất
+          const haloR = (isLargeItem ? 22 : 17) * s;
+          const haloGrad = ctx.createRadialGradient(lp.x, lp.y, 1, lp.x, lp.y, haloR);
+          haloGrad.addColorStop(0, `${rStyle.glow}${(0.52 * pulse).toFixed(2)})`);
+          haloGrad.addColorStop(0.6, `${rStyle.glow}${(0.18 * pulse).toFixed(2)})`);
+          haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = haloGrad;
+          ctx.beginPath();
+          ctx.ellipse(lp.x, lp.y, haloR, haloR * 0.48, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 3. Tia sáng / cột sáng dọc cho đồ Epic & Legend
+          if (rStyle.beamH > 0) {
+            const beamW = (rarity === 'legend' ? 14 : 9) * s;
+            const beamH = rStyle.beamH * s;
+            const beamGrad = ctx.createLinearGradient(lp.x, lp.y, lp.x, lp.y - beamH);
+            beamGrad.addColorStop(0, `${rStyle.glow}${(0.55 * pulse).toFixed(2)})`);
+            beamGrad.addColorStop(0.55, `${rStyle.glow}${(0.18 * pulse).toFixed(2)})`);
+            beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = beamGrad;
+            ctx.fillRect(lp.x - beamW / 2, lp.y - beamH, beamW, beamH);
+          }
+
+          // 4. Vẽ hình vật phẩm thật (hoặc fallback vòng tròn phẩm chất + emoji)
+          const img = this.getGroundDropImage(entry, lb.dropKind);
+          if (img) {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(img, lp.x - iconSize / 2, centerY - iconSize / 2, iconSize, iconSize);
+          } else {
+            const rad = iconSize * 0.45;
+            ctx.fillStyle = 'rgba(11, 16, 26, 0.88)';
+            ctx.strokeStyle = rStyle.main;
+            ctx.lineWidth = 1.8 * s;
             ctx.beginPath();
-            ctx.roundRect(lp.x - pw / 2, lp.y - 38 * s + bob, pw, 19 * s, 3);
+            ctx.arc(lp.x, centerY, rad, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
-            ctx.fillStyle = lb.isBoss ? '#fde047' : '#bbf7d0';
-            ctx.fillText(`[G] Nhặt (${lb.items.length})`, lp.x, lp.y - 25.5 * s + bob);
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = `${Math.round(iconSize * 0.56)}px "Segoe UI Emoji", system-ui, sans-serif`;
+            ctx.fillText(entry.icon || '📦', lp.x, centerY + 1 * s);
+            ctx.textBaseline = 'alphabetic';
           }
+
+          // 5. Hạt lấp lánh nhỏ bay lên cho đồ Legend
+          if (rStyle.hasSparkle) {
+            for (let sp = 0; sp < 3; sp++) {
+              const st = ((this.animTime * 1.4 + phase + sp * 0.33) % 1);
+              const sx = lp.x + Math.sin(this.animTime * 3 + sp * 2.1 + phase) * 11 * s;
+              const sy = lp.y - 6 * s - st * 44 * s;
+              const sa = Math.sin(st * Math.PI);
+              ctx.fillStyle = sp % 2 === 0 ? `rgba(253, 224, 71, ${(sa * 0.9).toFixed(2)})` : `rgba(248, 113, 113, ${(sa * 0.85).toFixed(2)})`;
+              ctx.beginPath();
+              ctx.arc(sx, sy, (1.8 + sa * 1.2) * s, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          // 6. Nhãn tên vật phẩm nhỏ theo màu phẩm chất (hiện khi ở gần HOẶC luôn hiện với đồ rare trở lên)
+          const showLabel = near || rarity === 'rare' || rarity === 'epic' || rarity === 'legend';
+          if (showLabel) {
+            const labelText =
+              entry.category === 'zeni'
+                ? `${entry.count.toLocaleString('vi-VN')} Zeni`
+                : entry.count > 1
+                  ? `${entry.name} x${entry.count}`
+                  : entry.name;
+            ctx.textAlign = 'center';
+            const fontSize = Math.max(9.5, Math.round(10 * s));
+            ctx.font = `800 ${fontSize}px "Be Vietnam Pro", system-ui, sans-serif`;
+            const tw = ctx.measureText(labelText).width;
+            const pw = tw + 12 * s;
+            const ph = 16 * s;
+            const labelY = centerY - iconSize * 0.5 - 8 * s;
+            ctx.fillStyle = 'rgba(7, 11, 20, 0.84)';
+            ctx.strokeStyle = rarity === 'common' ? 'rgba(203, 213, 225, 0.45)' : rStyle.main;
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.roundRect(lp.x - pw / 2, labelY - ph, pw, ph, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = rStyle.main;
+            ctx.fillText(labelText, lp.x, labelY - 4.5 * s);
+          }
+
           ctx.restore();
         },
       });
     }
 
     // NRO-style Cây Đậu Thần right beside Kame House (3 hand-drawn 16-bit growth stages!)
+    // Luôn vẽ (kể cả Thế Giới Mở) vì cây Đậu Thần là điểm tương tác dùng chung toạ độ senzuTreePos.
     drawList.push({
       z: this.senzuTreePos.z,
       draw: () => {
@@ -8626,6 +7683,7 @@ export class World2D {
       },
     });
 
+    if (!customLayout) {
     // Master Roshi NPC standing right in front of Kame House!
     drawList.push({
       z: this.roshiPos.z,
@@ -8645,17 +7703,23 @@ export class World2D {
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(roshiImg, f * cw, 0, cw, ch, rp.x - rw / 2, ry, rw, rh);
-        // NPC Nameplate
-        ctx.textAlign = 'center';
-        ctx.font = `800 ${Math.max(10, Math.round(11 * s))}px system-ui, sans-serif`;
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(2, 6, 23, 0.9)';
-        ctx.strokeText('★ Quy Lão Kame', rp.x, ry - 6 * s);
-        ctx.fillStyle = '#fde047';
-        ctx.fillText('★ Quy Lão Kame', rp.x, ry - 6 * s);
+        // NPC Nameplate (đồng bộ font & màu với toàn bộ NPC Thế Giới Mở)
+        if (this.state.settings.overheadNpcName) {
+          ctx.textAlign = 'center';
+          ctx.font = `700 ${Math.max(11, Math.round(12.5 * s))}px "Be Vietnam Pro", system-ui, sans-serif`;
+          ctx.lineWidth = 3;
+          ctx.lineJoin = 'round';
+          ctx.miterLimit = 2;
+          ctx.strokeStyle = 'rgba(10, 15, 28, 0.92)';
+          ctx.strokeText('Quy Lão Kame', rp.x, ry - 7 * s);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText('Quy Lão Kame', rp.x, ry - 7 * s);
+        }
+        const roshiMarker = this.getNpcQuestMarker('kame_roshi', 'Quy Lão Kame');
+        if (roshiMarker) {
+          drawNpcQuestMarker(ctx, rp.x, ry - 30 * s, roshiMarker, this.animTime, s);
+        }
 
-        // Interact prompt [G] when player is nearby
-        const distP = Math.hypot(this.playerX - this.roshiPos.x, this.playerZ - this.roshiPos.z);
         if (this.roshiBubble) {
           const txt = this.roshiBubble.text;
           ctx.font = `700 ${Math.max(10, Math.round(10.5 * s))}px system-ui, sans-serif`;
@@ -8671,19 +7735,6 @@ export class World2D {
           ctx.stroke();
           ctx.fillStyle = '#fef08a';
           ctx.fillText(txt, rp.x, by + 15.5 * s, tw - 12 * s);
-        } else if (distP <= 4.6) {
-          const bob = Math.sin(this.animTime * 6) * 2.5 * s;
-          ctx.font = `800 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
-          ctx.fillStyle = 'rgba(11, 16, 26, 0.88)';
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 1.4;
-          const pw = 104 * s;
-          ctx.beginPath();
-          ctx.roundRect(rp.x - pw / 2, ry - 36 * s + bob, pw, 20 * s, 3);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#e0f2fe';
-          ctx.fillText('[G] Nói chuyện', rp.x, ry - 22.5 * s + bob);
         }
         ctx.restore();
       },
@@ -8774,6 +7825,7 @@ export class World2D {
       });
     }
 
+    // Cảnh quan Hang Rồng gốc (chỉ khu chưa vẽ lại theo Thế Giới Mở): cây rừng, xương rồng khổng lồ, ngọc rồng ẩn
     for (let ti = 0; ti < this.trees.length; ti++) {
       const t = this.trees[ti];
       drawList.push({ z: t.z, draw: () => this.drawTree(ctx, t, pal, ti) });
@@ -8789,11 +7841,50 @@ export class World2D {
       if (b.collected || Math.hypot(b.x, b.z) > 45) continue;
       drawList.push({ z: b.z, draw: () => this.drawDragonBall(ctx, b.x, b.z, b.star) });
     }
+    } // end if (!customLayout): Cây Đậu Thần / Quy Lão / cua / dừa / trees / tusks / ngọc rồng gốc
+
+    // Thế Giới Mở Trái Đất: vẽ props + NPC của mọi khu giao với khung hình, Y-sort theo z gốc chân
+    if (customLayout) {
+      const propOpts: ZonePropDrawOpts = {
+        playerX: this.playerX,
+        playerZ: this.playerZ,
+        flying: this.state.flying || this.flyLandTimer > 0,
+      };
+      const pad = 8;
+      const halfW = w / (2 * this.pxPerUnit) + pad;
+      const halfH = h / (2 * this.pxPerUnit) + pad;
+      const vMinX = zoneCam.x - halfW;
+      const vMaxX = zoneCam.x + halfW;
+      const vMinZ = zoneCam.z - halfH;
+      const vMaxZ = zoneCam.z + halfH;
+      for (const zid in EARTH_ZONE_LAYOUTS) {
+        const lz = EARTH_ZONE_LAYOUTS[zid];
+        if (lz.bounds.maxX < vMinX || lz.bounds.minX > vMaxX || lz.bounds.maxZ < vMinZ || lz.bounds.minZ > vMaxZ) continue;
+        for (const prop of lz.props) {
+          if (prop.x < vMinX - 6 || prop.x > vMaxX + 6 || prop.z < vMinZ - 2 || prop.z > vMaxZ + 14) continue;
+          drawList.push({ z: prop.z, draw: () => drawZoneProp(ctx, prop, zoneCam, this.animTime, propOpts) });
+        }
+        for (const npc of lz.npcs) {
+          drawList.push({
+            z: npc.z,
+            draw: () =>
+              drawZoneNpc(ctx, npc, zoneCam, this.animTime, {
+                playerX: this.playerX,
+                playerZ: this.playerZ,
+                bubble: npc.sprite === 'roshi' && this.roshiBubble ? this.roshiBubble.text : null,
+                questMarker: this.getNpcQuestMarker(npc.id, npc.name),
+                showName: this.state.settings.overheadNpcName,
+              }),
+          });
+        }
+      }
+    }
     for (const m of this.mobs) {
       if (m.hp <= 0 && m.deathAnimTimer <= 0) continue;
       drawList.push({ z: m.z, draw: () => this.drawMob(ctx, m) });
     }
-    if (!this.state.fused && this.state.discipleMode !== 'home') {
+    const activeDisc = this.getActiveDisciple();
+    if (!this.state.fused && this.state.discipleMode !== 'home' && activeDisc && activeDisc.unlocked) {
       drawList.push({ z: this.discipleZ, draw: () => this.drawDisciple(ctx) });
     }
     for (const sm of this.namekSummons) {
@@ -8810,8 +7901,50 @@ export class World2D {
     const playerSortZ = this.state.flying || this.flyLandTimer > 0 ? 999 : this.playerZ;
     drawList.push({ z: playerSortZ, draw: () => this.drawPlayer(ctx) });
 
+    // Vẽ cảnh báo đỏ trên mặt đất của Boss (telegraph) & AI charger (windup) dưới chân các thực thể
+    const projToScreen = (wx: number, wz: number) => this.worldToScreen(wx, wz);
+    for (const m of this.mobs) {
+      if (m.hp <= 0) continue;
+      if (m.activeTelegraph || (m.chargeState && m.chargeState.phase === 'windup')) {
+        drawMobGroundWarning(ctx, m, projToScreen, this.pxPerUnit);
+      }
+    }
+
     drawList.sort((a, b) => a.z - b.z);
     for (const item of drawList) item.draw();
+
+    // Vẽ đạn Ki / laser của quái `ranged_ki`
+    if (this.enemyProjectiles.length > 0) {
+      const es = this.pxPerUnit / 26;
+      for (const ep of this.enemyProjectiles) {
+        const sp = this.worldToScreen(ep.x, ep.z);
+        ctx.save();
+        if (ep.kind === 'laser') {
+          const ang = Math.atan2(ep.vz, ep.vx);
+          ctx.translate(sp.x, sp.y - 16 * es);
+          ctx.rotate(ang);
+          ctx.fillStyle = ep.color;
+          ctx.fillRect(-10 * es, -2.5 * es, 20 * es, 5 * es);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-8 * es, -1 * es, 16 * es, 2 * es);
+        } else {
+          ctx.fillStyle = ep.color;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y - 16 * es, 6.5 * es, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y - 16 * es, 3.2 * es, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Gợi ý trên mặt nước: "✈ Bấm [F] để bay vượt biển" khi đi bộ đứng gần mép biển
+    if (customLayout) {
+      renderEarthSeaHint(ctx, zoneCam, this.animTime, this.playerX, this.playerZ, this.state.flying);
+    }
 
     // Foreground 3D wrap for Cyan-Blue Ki Charge Aura when holding R (Gồng Ki)!
     if (this.state.charging && !this.activeBeam && this.state.race === 'saiyan' && this.transformForm === 'none' && !this.playerDead) {
@@ -10017,18 +9150,13 @@ export class World2D {
     }
 
     // Nhóm 1B: Hand-drawn 16-bit Parallax Cumulus Clouds drifting gently when Flying!
-    if (this.flightCloudAlpha > 0.01) {
+    if (this.flightCloudAlpha > 0.01 && this.state.settings.graphicsPreset !== 'ultralight') {
       const atmoC = this.getAtmosphereInfo();
       const cloudImgs = [mapAssets.cloud0, mapAssets.cloud1, mapAssets.cloud2];
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      if (atmoC.nightAmt > 0.5) {
-        ctx.filter = 'brightness(0.48) saturate(0.75) hue-rotate(15deg)';
-      } else if (atmoC.sunsetAmt > 0.35) {
-        ctx.filter = 'sepia(0.35) saturate(1.4) brightness(0.95)';
-      } else if (atmoC.storm) {
-        ctx.filter = 'brightness(0.68) saturate(0.65)';
-      }
+      const atmoAlpha =
+        atmoC.nightAmt > 0.5 ? 0.52 : atmoC.storm ? 0.68 : atmoC.sunsetAmt > 0.35 ? 0.84 : 1;
       const parX = -this.camX * this.pxPerUnit * 1.35;
       const parY = -this.camZ * this.pxPerUnit * 1.35;
       const wrapW = w + 380;
@@ -10038,7 +9166,7 @@ export class World2D {
         if (!cim.complete || cim.naturalWidth === 0) continue;
         const sx = ((((c.x + parX) % wrapW) + wrapW) % wrapW) - 190;
         const sy = ((((c.y + parY) % wrapH) + wrapH) % wrapH) - 130;
-        ctx.globalAlpha = c.alpha * this.flightCloudAlpha;
+        ctx.globalAlpha = c.alpha * this.flightCloudAlpha * atmoAlpha;
         ctx.drawImage(cim, Math.round(sx), Math.round(sy), Math.round(c.w), Math.round(c.h));
       }
       ctx.restore();
@@ -10064,7 +9192,7 @@ export class World2D {
 
         // Warm flickering torchlight pools at Hang Rồng entrance & glowing Dragon Balls in darkness!
         const darkMix = Math.max(atmo.nightAmt, atmo.storm ? 0.45 : 0);
-        if (darkMix > 0.12) {
+        if (darkMix > 0.12 && this.state.settings.lighting) {
           ctx.globalCompositeOperation = 'lighter';
           const flick = 0.9 + Math.sin(this.animTime * 9.5) * 0.1;
           for (const tx of [-1.45, 1.45]) {
@@ -10098,12 +9226,14 @@ export class World2D {
       }
 
       // Crisp diagonal pixel rain streaks + splash ripples + subtle lightning flash during Storm!
-      if (atmo.storm) {
+      const rainCount =
+        this.state.settings.graphicsPreset === 'ultralight' ? 0 : this.state.settings.graphicsPreset === 'light' ? 36 : 82;
+      if (atmo.storm && rainCount > 0) {
         ctx.save();
         ctx.strokeStyle = 'rgba(186, 230, 253, 0.42)';
         ctx.lineWidth = 1.2;
         const rainT = this.animTime;
-        for (let i = 0; i < 82; i++) {
+        for (let i = 0; i < rainCount; i++) {
           const seed = i * 97.31;
           const rx = (((seed * 19.7 - rainT * (260 + (i % 4) * 45)) % (w + 120)) + w + 120) % (w + 120) - 60;
           const ry = (((seed * 13.1 + rainT * (620 + (i % 5) * 70)) % (h + 120)) + h + 120) % (h + 120) - 60;
@@ -10287,529 +9417,17 @@ export class World2D {
   }
 
   private drawAimIndicator(ctx: CanvasRenderingContext2D) {
-    if (!this.aimingSkill) return;
-    const aim = this.aimingSkill;
-    const p = this.worldToScreen(this.playerX, this.playerZ);
-    const lenPx = aim.range * this.pxPerUnit;
-    const s = this.pxPerUnit / 26;
-
-    // Target-selection indicator (Dịch Chuyển Tức Thời · phím 7: chọn chính xác 1 mục tiêu trong 18m gần con trỏ)
-    if (aim.mode === 'target') {
-      const cursor = this.getAimWorldPos() ?? { x: this.playerX, z: this.playerZ };
-      let selected: MobEntity | null = null;
-      let bestD = Infinity;
-      ctx.save();
-      const acc = aim.color || '#38bdf8';
-      const accRgb = (al: number) => {
-        const h = acc.replace('#', '');
-        const full = h.length === 3 ? h.split('').map((x) => x + x).join('') : h;
-        const n = parseInt(full, 16) || 0x38bdf8;
-        return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${al})`;
-      };
-      const tDigit = aim.code.replace('Digit', '');
-
-      // Vòng tầm dịch chuyển 18m quanh nhân vật
-      ctx.strokeStyle = accRgb(0.36);
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 8]);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 4 * s, lenPx, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Hiện vòng xanh nhạt dưới các mục tiêu hợp lệ trong tầm 18m & tìm mục tiêu gần chuột nhất
-      for (const m of this.mobs) {
-        if (m.hp <= 0) continue;
-        if (Math.hypot(m.x - this.playerX, m.z - this.playerZ) > aim.range) continue;
-        const mp = this.worldToScreen(m.x, m.z);
-        ctx.strokeStyle = accRgb(0.42);
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(mp.x, mp.y, (m.isBoss ? 40 : 24) * s, (m.isBoss ? 16 : 10) * s, 0, 0, Math.PI * 2);
-        ctx.stroke();
-
-        const dc = Math.hypot(m.x - cursor.x, m.z - cursor.z);
-        if (dc < bestD) {
-          bestD = dc;
-          selected = m;
-        }
-      }
-
-      if (selected) {
-        const sp = this.worldToScreen(selected.x, selected.z);
-        const pulse = 1 + Math.sin(this.animTime * 14) * 0.08;
-        // Đường dịch chuyển chớp xanh từ nhân vật tới mục tiêu đã chọn
-        ctx.strokeStyle = acc;
-        ctx.lineWidth = 2.6;
-        ctx.setLineDash([7, 5]);
-        ctx.lineDashOffset = -this.animTime * 42;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y - 24 * s);
-        ctx.lineTo(sp.x, sp.y - 24 * s);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // Vòng khóa mục tiêu nổi bật + chữ thập
-        const rx = (selected.isBoss ? 48 : 30) * s * pulse;
-        const ry = (selected.isBoss ? 20 : 13) * s * pulse;
-        ctx.fillStyle = accRgb(0.22);
-        ctx.beginPath();
-        ctx.ellipse(sp.x, sp.y, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = acc;
-        ctx.lineWidth = 3.2;
-        ctx.stroke();
-
-        const badge = `${aim.label} → ${selected.name} (Nhả ${tDigit})`;
-        ctx.font = `900 ${Math.max(11, Math.round(12 * s))}px "Segoe UI", system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        const tw = ctx.measureText(badge).width + 18;
-        const bx = sp.x - tw / 2;
-        const by = sp.y - (selected.isBoss ? 120 : 88) * s;
-        ctx.fillStyle = 'rgba(7, 15, 22, 0.88)';
-        ctx.beginPath();
-        ctx.roundRect(bx, by, tw, 22, 6);
-        ctx.fill();
-        ctx.strokeStyle = acc;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.fillStyle = '#fde047';
-        ctx.fillText(badge, sp.x, by + 15);
-      } else {
-        const badge = `${aim.label}: KHÔNG CÓ MỤC TIÊU TRONG ${aim.range}m (Chuột phải hủy)`;
-        ctx.font = `900 ${Math.max(11, Math.round(12 * s))}px "Segoe UI", system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        const tw = ctx.measureText(badge).width + 18;
-        const bx = p.x - tw / 2;
-        const by = p.y - 115 * s;
-        ctx.fillStyle = 'rgba(7, 15, 22, 0.85)';
-        ctx.beginPath();
-        ctx.roundRect(bx, by, tw, 22, 6);
-        ctx.fill();
-        ctx.strokeStyle = acc;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-        ctx.fillStyle = '#bae6fd';
-        ctx.fillText(badge, p.x, by + 15);
-      }
-
-      ctx.restore();
-      return;
-    }
-
-    // Ground-placement AoE indicator (Ma Phong Ba · phím Y hoặc Quả Cầu Kênh Khi · phím 5)
-    if (aim.mode === 'ground') {
-      const isMafuba = aim.slot === 10;
-      const isFrieza = this.state.race === 'frieza';
-      const isSupernova = isFrieza && aim.slot === 8;
-      const aoeR = aim.aoeRadius ?? (isMafuba ? 9.0 : 8.0);
-      const aoePx = aoeR * this.pxPerUnit;
-      const pos = this.computeAimGroundPos(aim.range);
-      const tp = this.worldToScreen(pos.x, pos.z);
-      const strokeMain = isMafuba ? '#34d399' : isSupernova ? '#fb7185' : isFrieza ? '#a855f7' : '#38bdf8';
-      const strokeSoft = isMafuba ? 'rgba(52, 211, 153, 0.34)' : isSupernova ? 'rgba(251, 113, 133, 0.36)' : isFrieza ? 'rgba(168, 85, 247, 0.36)' : 'rgba(56, 189, 248, 0.36)';
-      const fill0 = isMafuba ? 'rgba(16, 185, 129, 0.30)' : isSupernova ? 'rgba(251, 113, 133, 0.30)' : isFrieza ? 'rgba(126, 34, 206, 0.30)' : 'rgba(56, 189, 248, 0.28)';
-      const fillMid = isMafuba ? 'rgba(16, 185, 129, 0.14)' : isSupernova ? 'rgba(249, 115, 22, 0.16)' : isFrieza ? 'rgba(88, 28, 135, 0.18)' : 'rgba(37, 99, 235, 0.14)';
-      const fillEdge = isMafuba ? 'rgba(52, 211, 153, 0.28)' : isSupernova ? 'rgba(251, 113, 133, 0.30)' : isFrieza ? 'rgba(192, 132, 252, 0.30)' : 'rgba(96, 165, 250, 0.30)';
-      const pulseRgb = isMafuba ? '110, 231, 183' : isSupernova ? '251, 146, 60' : isFrieza ? '216, 180, 254' : '147, 197, 253';
-      const accentRing = isMafuba ? 'rgba(250, 204, 21, 0.55)' : isSupernova ? 'rgba(254, 240, 138, 0.65)' : isFrieza ? 'rgba(232, 121, 249, 0.65)' : 'rgba(224, 242, 254, 0.65)';
-
-      ctx.save();
-
-      // 1. Vòng giới hạn tầm đặt / ném quanh nhân vật
-      ctx.strokeStyle = strokeSoft;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 8]);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 4 * s, lenPx, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Đường nối mờ từ nhân vật tới tâm kỹ năng
-      ctx.strokeStyle = strokeSoft;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 6]);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - 4 * s);
-      ctx.lineTo(tp.x, tp.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // 2. Vùng tầm ảnh hưởng AoE quanh con trỏ
-      const grad = ctx.createRadialGradient(tp.x, tp.y, aoePx * 0.08, tp.x, tp.y, aoePx);
-      grad.addColorStop(0, fill0);
-      grad.addColorStop(0.68, fillMid);
-      grad.addColorStop(1, fillEdge);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(tp.x, tp.y, aoePx, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Viền ngoài phát sáng của vùng ảnh hưởng
-      ctx.strokeStyle = strokeMain;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.arc(tp.x, tp.y, aoePx, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // 2 vòng sóng năng lượng (Ma Phong Ba co vào tâm hút; Quả Cầu Kênh Khi lan tỏa sóng nổ ra ngoài)
-      for (let i = 0; i < 2; i++) {
-        const phase = (this.animTime * 0.9 + i * 0.5) % 1;
-        const rWave = isMafuba ? aoePx * (1 - phase) : aoePx * phase;
-        ctx.strokeStyle = `rgba(${pulseRgb}, ${(1 - Math.abs(phase - 0.5) * 2) * 0.65})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(tp.x, tp.y, Math.max(8 * s, rWave), 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Vòng nét đứt xoay nhẹ quanh mép trong
-      ctx.save();
-      ctx.translate(tp.x, tp.y);
-      ctx.rotate(this.animTime * 0.8);
-      ctx.strokeStyle = accentRing;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([10, 12]);
-      ctx.beginPath();
-      ctx.arc(0, 0, aoePx * 0.94, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      // 3. Highlight đỏ các mục tiêu đang nằm trong tầm ảnh hưởng
-      let inRangeCount = 0;
-      for (const m of this.mobs) {
-        if (m.hp <= 0) continue;
-        if (Math.hypot(m.x - pos.x, m.z - pos.z) <= aoeR) {
-          inRangeCount++;
-          const mp = this.worldToScreen(m.x, m.z);
-          const pulse = 1 + Math.sin(this.animTime * 14) * 0.08;
-          ctx.strokeStyle = '#ef4444';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.ellipse(mp.x, mp.y, (m.isBoss ? 44 : 26) * s * pulse, (m.isBoss ? 18 : 11) * s * pulse, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
-
-      // 4. Xem trước hình ảnh đúng của từng chiêu tại tâm đặt/rơi
-      if (isMafuba) {
-        const mImg = getSkillVfxAnimImg('mafuba');
-        if (mImg.complete && mImg.naturalWidth > 0) {
-          const d = 148 * s;
-          ctx.imageSmoothingEnabled = false;
-          drawSmoothStripFrame(ctx, mImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, 0, tp.x - d / 2, tp.y + 10 * s - d * 0.86, d, d, false, 0.78);
-        }
-      } else if (isFrieza) {
-        // Frieza: xem trước Death Ball / Supernova tại tâm ngắm
-        const fImg = getSkillVfxAnimImg(isSupernova ? 'frieza_supernova' : 'frieza_death_ball');
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        if (fImg.complete && fImg.naturalWidth > 0) {
-          const d = 124 * s * (0.94 + Math.sin(this.animTime * 8) * 0.06);
-          ctx.imageSmoothingEnabled = false;
-          drawSmoothStripFrame(ctx, fImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, 1, tp.x - d / 2, tp.y - d / 2, d, d, false, 0.55);
-        }
-        ctx.restore();
-        ctx.strokeStyle = isSupernova ? '#fde68a' : '#e9d5ff';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(tp.x - 14 * s, tp.y);
-        ctx.lineTo(tp.x + 14 * s, tp.y);
-        ctx.moveTo(tp.x, tp.y - 14 * s);
-        ctx.lineTo(tp.x, tp.y + 14 * s);
-        ctx.stroke();
-      } else {
-        // Quả Cầu Kênh Khi: tâm ngắm chữ thập + bóng cầu xanh lam mờ trên điểm rơi
-        const sbImg = getSkillVfxAnimImg('spirit_bomb');
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        if (sbImg.complete && sbImg.naturalWidth > 0) {
-          const d = 112 * s * (0.94 + Math.sin(this.animTime * 8) * 0.06);
-          ctx.imageSmoothingEnabled = false;
-          drawSmoothStripFrame(ctx, sbImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, 1, tp.x - d / 2, tp.y - d / 2, d, d, false, 0.55);
-        }
-        ctx.restore();
-        ctx.strokeStyle = '#e0f2fe';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(tp.x - 14 * s, tp.y);
-        ctx.lineTo(tp.x + 14 * s, tp.y);
-        ctx.moveTo(tp.x, tp.y - 14 * s);
-        ctx.lineTo(tp.x, tp.y + 14 * s);
-        ctx.stroke();
-      }
-
-      // Nhãn hướng dẫn + số mục tiêu trong vùng ảnh hưởng
-      const badge = isMafuba
-        ? (inRangeCount > 0
-            ? `🏺 MA PHONG BA · ${inRangeCount} mục tiêu (Nhả Y đặt)`
-            : `🏺 ĐẶT HŨ MA PHONG BA (Nhả Y · Chuột phải hủy)`)
-        : isFrieza
-        ? (isSupernova
-            ? (inRangeCount > 0
-                ? `🔥 SUPERNOVA · ${inRangeCount} mục tiêu (Nhả 9 giáng)`
-                : `🔥 CHỌN ĐIỂM RƠI SUPERNOVA (Nhả 9 · Chuột phải hủy)`)
-            : (inRangeCount > 0
-                ? `🟣 DEATH BALL · ${inRangeCount} mục tiêu (Nhả 5 ném)`
-                : `🟣 CHỌN ĐIỂM RƠI DEATH BALL (Nhả 5 · Chuột phải hủy)`))
-        : (inRangeCount > 0
-            ? `🔵 QUẢ CẦU KÊNH KHI · ${inRangeCount} mục tiêu (Nhả 5 ném)`
-            : `🔵 CHỌN ĐIỂM RƠI QUẢ CẦU KÊNH KHI (Nhả 5 · Chuột phải hủy)`);
-      ctx.font = `900 ${Math.max(11, Math.round(12 * s))}px "Segoe UI", system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      const tw = ctx.measureText(badge).width + 18;
-      const bx = tp.x - tw / 2;
-      const by = tp.y - aoePx - 28;
-      ctx.fillStyle = 'rgba(7, 15, 22, 0.86)';
-      ctx.beginPath();
-      ctx.roundRect(bx, by, tw, 22, 6);
-      ctx.fill();
-      ctx.strokeStyle = strokeMain;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = inRangeCount > 0 ? '#fde047' : (isMafuba ? '#a7f3d0' : '#bae6fd');
-      ctx.fillText(badge, tp.x, by + 15);
-
-      ctx.restore();
-      return;
-    }
-
-    const halfW = aim.halfWidth * this.pxPerUnit;
-    const ang = Math.atan2(aim.dz, aim.dx);
-
-    ctx.save();
-
-    // Subtle range boundary ring around player (airy hairline tactical ring)
-    ctx.strokeStyle = aim.color;
-    ctx.globalAlpha = 0.14;
-    ctx.lineWidth = 1.3;
-    ctx.setLineDash([6, 8]);
-    ctx.beginPath();
-    ctx.arc(p.x, p.y - 6 * s, lenPx, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Highlight any mobs currently inside the aimed skillshot corridor!
-    ctx.globalAlpha = 0.85;
-    for (const m of this.mobs) {
-      if (m.hp <= 0) continue;
-      const rx = m.x - this.playerX;
-      const rz = m.z - this.playerZ;
-      const along = rx * aim.dx + rz * aim.dz;
-      const perp = Math.abs(-rx * aim.dz + rz * aim.dx);
-      const mobPad = m.isBoss ? 1.5 : 0.9;
-      if (along >= 0 && along <= aim.range && perp <= aim.halfWidth + mobPad) {
-        const mp = this.worldToScreen(m.x, m.z);
-        const pulse = 1 + Math.sin(this.animTime * 14) * 0.08;
-        ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.ellipse(mp.x, mp.y, (m.isBoss ? 44 : 26) * s * pulse, (m.isBoss ? 18 : 11) * s * pulse, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
-
-    // Sleek translucent MOBA/ARPG tactical skillshot corridor (glassy gradient + hairline rails + delicate chevrons + diamond tip)
-    ctx.translate(p.x, p.y - 6 * s);
-    ctx.rotate(ang);
-
-    const startX = 16 * s;
-    const tipLen = Math.min(28 * s, lenPx * 0.14);
-    const bodyLen = Math.max(startX + 10 * s, lenPx - tipLen);
-
-    // 1. Soft airy translucent fill fading smoothly from character toward the tip
-    const fillGrad = ctx.createLinearGradient(startX, 0, lenPx, 0);
-    fillGrad.addColorStop(0, 'rgba(255,255,255,0)');
-    fillGrad.addColorStop(0.18, aim.glow);
-    fillGrad.addColorStop(0.84, aim.glow);
-    fillGrad.addColorStop(1, 'rgba(255,255,255,0.22)');
-    ctx.globalAlpha = 0.42;
-    ctx.fillStyle = fillGrad;
-    ctx.beginPath();
-    ctx.moveTo(startX, -halfW * 0.88);
-    ctx.lineTo(bodyLen, -halfW * 0.88);
-    ctx.lineTo(lenPx, 0);
-    ctx.lineTo(bodyLen, halfW * 0.88);
-    ctx.lineTo(startX, halfW * 0.88);
-    ctx.closePath();
-    ctx.fill();
-
-    // 2. Hairline glowing twin rails + tapered chevron tip (no chunky cartoon arrow border!)
-    const railGrad = ctx.createLinearGradient(startX, 0, lenPx, 0);
-    railGrad.addColorStop(0, 'rgba(255,255,255,0)');
-    railGrad.addColorStop(0.14, aim.color);
-    railGrad.addColorStop(0.88, aim.color);
-    railGrad.addColorStop(1, '#ffffff');
-    ctx.globalAlpha = 0.62;
-    ctx.strokeStyle = railGrad;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(startX, -halfW * 0.88);
-    ctx.lineTo(bodyLen, -halfW * 0.88);
-    ctx.lineTo(lenPx, 0);
-    ctx.lineTo(bodyLen, halfW * 0.88);
-    ctx.lineTo(startX, halfW * 0.88);
-    ctx.stroke();
-
-    // 3. Fine dotted center sightline
-    ctx.globalAlpha = 0.28;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.1;
-    ctx.setLineDash([4 * s, 8 * s]);
-    ctx.lineDashOffset = -this.animTime * 75 * s;
-    ctx.beginPath();
-    ctx.moveTo(startX + 6 * s, 0);
-    ctx.lineTo(lenPx - 10 * s, 0);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 4. Slender flowing energy chevrons (subtle & refined)
-    const spacing = 48 * s;
-    const offset = (this.animTime * 135 * s) % spacing;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (let cx = startX + 14 * s + offset; cx < bodyLen - 4 * s; cx += spacing) {
-      const a = Math.sin(((cx - startX) / Math.max(1, bodyLen - startX)) * Math.PI) * 0.44;
-      if (a <= 0.04) continue;
-      ctx.globalAlpha = a;
-      const cw = Math.min(halfW * 0.48, 13 * s);
-      ctx.beginPath();
-      ctx.moveTo(cx - 8 * s, -cw);
-      ctx.lineTo(cx, 0);
-      ctx.lineTo(cx - 8 * s, cw);
-      ctx.stroke();
-    }
-
-    // 5. Crisp glowing diamond reticle at max range tip
-    ctx.globalAlpha = 0.72;
-    ctx.fillStyle = '#ffffff';
-    const dr = 4.2 * s;
-    ctx.beginPath();
-    ctx.moveTo(lenPx + dr, 0);
-    ctx.lineTo(lenPx, -dr * 0.85);
-    ctx.lineTo(lenPx - dr, 0);
-    ctx.lineTo(lenPx, dr * 0.85);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Clean sleek translucent pill label under feet
-    ctx.save();
-    ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    const label = `${aim.label} · Thả để tung`;
-    const tw = ctx.measureText(label).width + 16;
-    const bx = p.x - tw / 2;
-    const by = p.y + 18 * s;
-    ctx.fillStyle = 'rgba(7, 12, 24, 0.62)';
-    ctx.beginPath();
-    ctx.roundRect(bx, by, tw, 19, 9);
-    ctx.fill();
-    ctx.strokeStyle = aim.color;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(label, p.x, by + 14);
-    ctx.restore();
+    return drawAimIndicatorImpl.call(this, ctx);
   }
-
   private drawDragonCave(ctx: CanvasRenderingContext2D) {
-    const c = this.worldToScreen(0, -1.8);
-    const s = this.pxPerUnit / 26;
-    const caveImg = getMapAssets().cave;
-
-    if (caveImg.complete && caveImg.naturalWidth > 0) {
-      const ch = 365 * s;
-      const cw = ch * (caveImg.naturalWidth / caveImg.naturalHeight);
-      const cx = c.x - cw / 2;
-      const cy = c.y - ch + 26 * s;
-
-      // Ground contact shadow beneath the Dragon Cave boulders
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y + 4 * s, cw * 0.44, 22 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(caveImg, cx, cy, cw, ch);
-
-      // Subtle living emerald glow pulse on the dragon's carved eyes
-      const eyeGlow = 0.28 + Math.sin(this.animTime * 3.2) * 0.14;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `rgba(74, 222, 128, ${eyeGlow})`;
-      for (const ex of [-27, 27]) {
-        ctx.beginPath();
-        ctx.ellipse(c.x + ex * s, cy + ch * 0.42, 15 * s, 9 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Drifting emerald-cyan dragon mist wisps curling out of the dark cave mouth
-      const ps = Math.max(2, Math.round(3 * s));
-      for (let wi = 0; wi < 6; wi++) {
-        const life = (this.animTime * 0.42 + wi * 0.17) % 1;
-        const wx = c.x + Math.sin(life * 5.2 + wi * 1.7) * (12 + life * 16) * s;
-        const wy = c.y - (8 + life * 54) * s;
-        const wa = Math.sin(life * Math.PI) * 0.34;
-        ctx.fillStyle = `rgba(110, 231, 183, ${wa.toFixed(2)})`;
-        const wSize = Math.round((6 + life * 8) * s);
-        ctx.fillRect(Math.floor(wx - wSize / 2), Math.floor(wy), wSize, ps * 2);
-      }
-
-      // Twin PixelFX ancient fire braziers flanking the dragon jaws
-      ctx.globalCompositeOperation = 'source-over';
-      for (const side of [-1, 1]) {
-        const bx = Math.floor(c.x + side * 66 * s);
-        const by = Math.floor(c.y - 10 * s);
-        // Stone brazier stand
-        ctx.fillStyle = '#292524';
-        ctx.fillRect(bx - ps * 2, by - ps * 3, ps * 4, ps * 4);
-        ctx.fillStyle = '#57534e';
-        ctx.fillRect(bx - ps * 2, by - ps * 4, ps * 4, ps);
-        // Authentic PixelFX dual-buffer fire flame
-        this.pfxFront.drawFire(bx, by - ps * 4, 0.72 * s, this.animTime, 100 + side * 13, 1);
-      }
-      ctx.restore();
-      return;
-    }
-
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.scale(s, s);
-    ctx.fillStyle = '#47434b';
-    ctx.fillRect(-150, -160, 300, 160);
-    ctx.restore();
+    return drawDragonCaveImpl.call(this, ctx);
   }
-
   private getOccludedAlpha(key: string, propX: number, propZ: number, halfW: number, behindDepth: number): number {
-    const behind = this.playerZ < propZ && propZ - this.playerZ < behindDepth;
-    const horiz = Math.abs(this.playerX - propX) < halfW;
-    const target = behind && horiz ? 0.38 : 1.0;
-    const cur = this.propAlpha.get(key) ?? 1.0;
-    const next = cur + (target - cur) * 0.18;
-    const clamped = Math.abs(next - target) < 0.005 ? target : next;
-    this.propAlpha.set(key, clamped);
-    return clamped;
+    return getOccludedAlphaImpl.call(this, key, propX, propZ, halfW, behindDepth);
   }
-
   private drawPixelFlame(ctx: CanvasRenderingContext2D, x: number, y: number, ps: number, seed: number) {
-    const flick = Math.floor(this.animTime * 13 + seed * 3.1) % 3;
-    const fh = (4 + flick) * ps;
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
-    ctx.fillStyle = '#ea580c';
-    ctx.fillRect(ix - ps * 2, iy - fh + ps, ps * 4, fh - ps);
-    ctx.fillStyle = '#f97316';
-    ctx.fillRect(ix - ps, iy - fh - ps, ps * 2, fh);
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(ix - ps, iy - fh + ps, ps * 2, Math.max(ps, fh - ps * 2));
-    ctx.fillStyle = '#fef9c3';
-    ctx.fillRect(ix - Math.floor(ps / 2), iy - ps * 2, ps, ps * 2);
+    return drawPixelFlameImpl.call(this, ctx, x, y, ps, seed);
   }
-
-  /** Projects a crisp real-time directional sun-cast silhouette shadow onto the ground (sun at upper-left -> shadow falls bottom-right).
-   *  Feet (y=0) stay 100% anchored to (footX, footY); lifted/flying sprites offset cleanly along the sun ray! */
   private drawSilhouetteShadow(
     ctx: CanvasRenderingContext2D,
     img: CanvasImageSource,
@@ -10826,102 +9444,11 @@ export class World2D {
     liftPx = 0,
     alpha = 0.24
   ) {
-    const sil = getBlackSilhouette(img);
-    if (!sil) return;
-    const sunC = -0.52; // horizontal shear: height above ground shifts shadow to the RIGHT
-    const sunD = -0.28; // vertical projection: flattens silhouette onto the ground sloping slightly DOWN-RIGHT
-    const liftOx = liftPx * 0.52;
-    const liftOy = liftPx * 0.28;
-    ctx.save();
-    ctx.globalAlpha = liftPx > 2 ? alpha * 0.72 : alpha;
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(footX + liftOx, footY + liftOy);
-    ctx.transform(1, 0, sunC, sunD, 0, 0);
-    if (flipX) ctx.scale(-1, 1);
-    ctx.drawImage(sil, sx, sy, sw, sh, -drawW / 2, -drawH + footPad, drawW, drawH);
-    ctx.restore();
+    return drawSilhouetteShadowImpl.call(this, ctx, img, sx, sy, sw, sh, footX, footY, drawW, drawH, footPad, flipX, liftPx, alpha);
   }
-
   private drawDragonTusk(ctx: CanvasRenderingContext2D, tk: TuskProp) {
-    const p = this.worldToScreen(tk.x, tk.z);
-    const s = this.pxPerUnit / 26;
-    const ps = Math.max(2, Math.round(3 * s));
-
-    // Broken tusk: real forged 16-bit mossy boulders + jagged broken ivory stub!
-    if (tk.broken) {
-      const bImg = getMapAssets().tuskBroken;
-      if (bImg.complete && bImg.naturalWidth > 0) {
-        const th = 116 * s;
-        const tw = th * (bImg.naturalWidth / bImg.naturalHeight);
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y + 2 * s, 28 * s, 9 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        if (tk.side < 0) {
-          ctx.translate(p.x, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(bImg, -tw / 2, p.y - th + 8 * s, tw, th);
-        } else {
-          ctx.drawImage(bImg, p.x - tw / 2, p.y - th + 8 * s, tw, th);
-        }
-        ctx.restore();
-      }
-      return;
-    }
-
-    const img = getMapAssets().tusk;
-    if (!img.complete || img.naturalWidth === 0) return;
-    const th = 116 * s;
-    const tw = th * (img.naturalWidth / img.naturalHeight);
-    const alpha = this.getOccludedAlpha(`tusk_${tk.x}_${tk.z}`, tk.x, tk.z, 2.1, 4.4);
-    const shakeX = tk.hitShake > 0 ? Math.sin(this.animTime * 75) * 4 * s * (tk.hitShake / 0.28) : 0;
-
-    this.drawSilhouetteShadow(ctx, img, 0, 0, img.naturalWidth, img.naturalHeight, p.x + shakeX, p.y, tw, th, 8 * s, tk.side < 0, 0, 0.25);
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.imageSmoothingEnabled = false;
-    // Flip left-side tusk so both tusks curve dramatically inward framing the road
-    if (tk.side < 0) {
-      ctx.translate(p.x + shakeX, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(img, -tw / 2, p.y - th + 8 * s, tw, th);
-    } else {
-      ctx.drawImage(img, p.x + shakeX - tw / 2, p.y - th + 8 * s, tw, th);
-    }
-    ctx.restore();
-
-    // Visible crack + flames if damaged/burning
-    if (tk.hp < tk.maxHp) {
-      ctx.strokeStyle = '#1c1917';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(p.x - 5 * s, p.y - 42 * s);
-      ctx.lineTo(p.x + 2 * s, p.y - 32 * s);
-      ctx.lineTo(p.x - 3 * s, p.y - 22 * s);
-      ctx.stroke();
-    }
-    if (tk.burnTimer > 0) {
-      const fInt = Math.min(1, tk.burnTimer / 1.2);
-      this.pfxFront.drawFire(p.x, p.y - 22 * s, 0.85 * s, this.animTime, 200 + tk.z, fInt);
-    }
-
-    // Grounded grass blades + slow rising ancient Ki dust motes around tusk base
-    ctx.fillStyle = '#3b8c32';
-    ctx.fillRect(Math.floor(p.x - 18 * s), Math.floor(p.y - 2 * s), ps, ps * 2);
-    ctx.fillStyle = '#65b849';
-    ctx.fillRect(Math.floor(p.x + 15 * s), Math.floor(p.y - 1 * s), ps, ps + 1);
-    for (let mi = 0; mi < 2; mi++) {
-      const life = (this.animTime * 0.45 + mi * 0.5 + tk.z * 0.1) % 1;
-      const mx = p.x + Math.sin(life * 5 + tk.side + mi * 2) * 14 * s;
-      const my = p.y - (10 + life * 58) * s;
-      const ma = Math.sin(life * Math.PI) * 0.65;
-      ctx.fillStyle = `rgba(186, 230, 253, ${ma.toFixed(2)})`;
-      ctx.fillRect(Math.floor(mx), Math.floor(my), ps, ps);
-    }
+    return drawDragonTuskImpl.call(this, ctx, tk);
   }
-
   private drawPixelLeaf(
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -10932,2491 +9459,38 @@ export class World2D {
     cDark: string,
     alpha: number
   ) {
-    if (alpha <= 0.02) return;
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
-    const p = Math.max(1, Math.round(ps));
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    // 4 crisp 16-bit pixel-art leaf silhouettes (flat, tilted right, edge-on tumble, tilted left)
-    if (rotPhase === 0) {
-      // Tapered horizontal leaf (4x2 px)
-      ctx.fillStyle = cDark;
-      ctx.fillRect(ix - p * 2, iy, p * 4, p);
-      ctx.fillStyle = cMain;
-      ctx.fillRect(ix - p, iy - p, p * 2, p);
-      ctx.fillRect(ix, iy, p, p);
-    } else if (rotPhase === 1) {
-      // Diagonal down-right leaf
-      ctx.fillStyle = cDark;
-      ctx.fillRect(ix - p, iy - p, p * 2, p);
-      ctx.fillRect(ix, iy, p * 2, p);
-      ctx.fillStyle = cMain;
-      ctx.fillRect(ix - p, iy - p, p, p);
-      ctx.fillRect(ix, iy, p, p);
-    } else if (rotPhase === 2) {
-      // Edge-on thin glint during air flip
-      ctx.fillStyle = cMain;
-      ctx.fillRect(ix - p, iy, p * 3, p);
-      ctx.fillStyle = cDark;
-      ctx.fillRect(ix + p, iy, p, p);
-    } else {
-      // Diagonal down-left leaf
-      ctx.fillStyle = cDark;
-      ctx.fillRect(ix, iy - p, p * 2, p);
-      ctx.fillRect(ix - p, iy, p * 2, p);
-      ctx.fillStyle = cMain;
-      ctx.fillRect(ix, iy - p, p, p);
-      ctx.fillRect(ix - p, iy, p, p);
-    }
-    ctx.restore();
+    return drawPixelLeafImpl.call(this, ctx, x, y, ps, rotPhase, cMain, cDark, alpha);
   }
-
   private drawTree(ctx: CanvasRenderingContext2D, t: TreeProp, pal: ThemePalette, idx = 0) {
-    const p = this.worldToScreen(t.x, t.z);
-    const s = (this.pxPerUnit / 26) * t.scale;
-    const psFlame = Math.max(2, Math.round(3 * s));
-
-    // Cut / fallen burning tree state: real forged 16-bit stump + fallen tree lying on the grass & burning!
-    const isPine = (idx & 1) === 1;
-    const mapAssets = getMapAssets();
-    const swayAtlas = isPine ? mapAssets.treePineSway : mapAssets.treeRoundSway;
-    const staticImg = isPine ? mapAssets.treePine : mapAssets.treeRound;
-    const th = (isPine ? 228 : 244) * s;
-
-    if (t.state === 'stump') {
-      const stumpImg = isPine ? mapAssets.treePineStump : mapAssets.treeRoundStump;
-      // 1. Real forged pixel-art stump & roots firmly planted
-      if (stumpImg.complete && stumpImg.naturalWidth > 0) {
-        const tw = th * (stumpImg.naturalWidth / stumpImg.naturalHeight);
-        ctx.fillStyle = 'rgba(0,0,0,0.26)';
-        ctx.beginPath();
-        ctx.ellipse(p.x, p.y + 3 * s, 26 * s, 9 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(stumpImg, p.x - tw / 2, p.y - th + 12 * s, tw, th);
-        ctx.restore();
-      }
-      // 2. Fallen tree trunk & canopy stays lying horizontally on the grass next to its roots until regrowth!
-      const elapsedSinceFall = 22 - t.respawnTimer;
-      if (staticImg.complete && staticImg.naturalWidth > 0) {
-        const tw = th * (staticImg.naturalWidth / staticImg.naturalHeight);
-        const fade = t.respawnTimer > 1.2 ? 1 : Math.max(0, t.respawnTimer / 1.2);
-        // Subtle ground bounce right after landing
-        const bounce = elapsedSinceFall < 0.25 ? Math.sin((elapsedSinceFall / 0.25) * Math.PI) * 0.06 : 0;
-        const lieAng = t.fallDir * (Math.PI * 0.47 - bounce);
-        const pivotY = p.y - 16 * s;
-
-        // Ground shadow beneath the fallen canopy
-        ctx.save();
-        ctx.globalAlpha = 0.26 * fade;
-        ctx.fillStyle = '#000';
-        ctx.beginPath();
-        ctx.ellipse(p.x + t.fallDir * 78 * s, p.y + 4 * s, 72 * s, 22 * s, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // Draw fallen upper tree: bare charred skeleton underneath while green leaves burn away to ash!
-        const burntImg = isPine ? mapAssets.treePineBurnt : mapAssets.treeRoundBurnt;
-        const leafRemain = Math.max(0, 1 - elapsedSinceFall / 1.8);
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.translate(p.x + t.fallDir * 12 * s, pivotY);
-        ctx.rotate(lieAng);
-        const cutFrac = isPine ? 0.84 : 0.80;
-        const drawH = th * cutFrac;
-        if (burntImg.complete && burntImg.naturalWidth > 0) {
-          ctx.globalAlpha = fade;
-          ctx.drawImage(burntImg, 0, 0, burntImg.naturalWidth, Math.floor(burntImg.naturalHeight * cutFrac), -tw / 2, -drawH, tw, drawH);
-        }
-        if (leafRemain > 0.02) {
-          const srcH = Math.floor(staticImg.naturalHeight * cutFrac);
-          ctx.globalAlpha = fade * leafRemain;
-          ctx.drawImage(staticImg, 0, 0, staticImg.naturalWidth, srcH, -tw / 2, -drawH, tw, drawH);
-        }
-        ctx.restore();
-
-        // Compact natural PixelFX flames burning along the bare charred fallen branches!
-        if (t.burnTimer > 0 && fade > 0.2) {
-          const fInt = Math.min(1, t.burnTimer / 1.8) * fade;
-          this.pfxFront.drawFire(p.x + t.fallDir * 38 * s, p.y - 4 * s, 0.72 * s, this.animTime, idx * 7 + 1, fInt);
-          this.pfxFront.drawFire(p.x + t.fallDir * 78 * s, p.y - 8 * s, 0.82 * s, this.animTime, idx * 7 + 2, fInt);
-          this.pfxFront.drawFire(p.x + t.fallDir * 112 * s, p.y - 2 * s, 0.58 * s, this.animTime, idx * 7 + 3, fInt);
-        }
-      }
-      return;
-    }
-
-    if (swayAtlas.complete && swayAtlas.naturalWidth > 0) {
-      const cw = isPine ? 283 : 279;
-      const ch = 378;
-      const frame = Math.floor(this.animTime * 8.5 + idx * 1.9) % 12;
-      const tw = th * (cw / ch);
-      const shakeX = t.hitShake > 0 ? Math.sin(this.animTime * 72) * 5 * s * (t.hitShake / 0.34) : 0;
-
-      // Real directional sun-cast silhouette shadow of the swaying tree canopy & trunk across the meadow!
-      this.drawSilhouetteShadow(ctx, swayAtlas, frame * cw, 0, cw, ch, p.x + shakeX, p.y, tw, th, 8 * s, false, 0, 0.22);
-
-      // Scattered 16-bit pixel fallen leaves resting naturally on the grass under the tree canopy
-      const leafPalette = isPine
-        ? [
-            ['#166534', '#14532d'],
-            ['#22c55e', '#15803d'],
-            ['#4d7c0f', '#365314'],
-            ['#a16207', '#713f12'],
-          ]
-        : [
-            ['#4ade80', '#16a34a'],
-            ['#84cc16', '#4d7c0f'],
-            ['#22c55e', '#15803d'],
-            ['#eab308', '#a16207'],
-          ];
-      const ps = Math.max(1.5, Math.round(2 * s));
-      const leafCount = isPine ? 5 : 7;
-      for (let li = 0; li < leafCount; li++) {
-        // Deterministic organic scatter around tree base
-        const h1 = Math.sin(idx * 17.3 + li * 43.1) * 43758.5453;
-        const h2 = Math.sin(idx * 31.7 + li * 19.9) * 24634.6345;
-        const r1 = h1 - Math.floor(h1);
-        const r2 = h2 - Math.floor(h2);
-        const ang = r1 * Math.PI * 2;
-        const rad = (14 + r2 * (isPine ? 30 : 38)) * s;
-        let lx = p.x + Math.cos(ang) * rad;
-        let ly = p.y + 2 * s + Math.sin(ang) * (rad * 0.36);
-
-        // Subtle wind flutter + rustle if Goku walks close to this fallen leaf
-        const distPlayer = Math.hypot(this.playerX - (t.x + Math.cos(ang) * (rad / this.pxPerUnit)), this.playerZ - (t.z + Math.sin(ang) * (rad * 0.36 / this.pxPerUnit)));
-        if (distPlayer < 1.3) {
-          const kick = (1.3 - distPlayer) / 1.3;
-          lx += Math.sin(this.animTime * 16 + li) * 4 * kick * s;
-          ly -= kick * 5 * s;
-        }
-        const [cMain, cDark] = leafPalette[li % leafPalette.length];
-        this.drawPixelLeaf(ctx, lx, ly, ps, li % 4, cMain, cDark, 0.88);
-      }
-
-      const treeAlpha =
-        t.state === 'falling'
-          ? 1.0
-          : this.getOccludedAlpha(
-              `tree_${idx}`,
-              t.x,
-              t.z,
-              (isPine ? 2.5 : 3.3) * t.scale,
-              (isPine ? 7.2 : 6.6) * t.scale
-            );
-      ctx.save();
-      ctx.globalAlpha = treeAlpha;
-      ctx.imageSmoothingEnabled = false;
-      if (t.state === 'falling') {
-        // Draw real planted stump underneath while upper tree smoothly tips over!
-        const stumpImg = isPine ? mapAssets.treePineStump : mapAssets.treeRoundStump;
-        if (stumpImg.complete && stumpImg.naturalWidth > 0) {
-          const stw = th * (stumpImg.naturalWidth / stumpImg.naturalHeight);
-          ctx.drawImage(stumpImg, p.x - stw / 2, p.y - th + 12 * s, stw, th);
-        }
-        const ang = t.fallDir * (t.fallProgress * t.fallProgress) * (Math.PI * 0.47);
-        const pivotY = p.y - 16 * s;
-        ctx.translate(p.x + t.fallDir * 6 * s * t.fallProgress, pivotY);
-        ctx.rotate(ang);
-        if (staticImg.complete && staticImg.naturalWidth > 0) {
-          const ftw = th * (staticImg.naturalWidth / staticImg.naturalHeight);
-          const cutFrac = isPine ? 0.84 : 0.80;
-          const srcH = Math.floor(staticImg.naturalHeight * cutFrac);
-          const drawH = th * cutFrac;
-          ctx.drawImage(staticImg, 0, 0, staticImg.naturalWidth, srcH, -ftw / 2, -drawH, ftw, drawH);
-        }
-      } else {
-        const burntImg = isPine ? mapAssets.treePineBurnt : mapAssets.treeRoundBurnt;
-        if (t.burnTimer > 0 && burntImg.complete && burntImg.naturalWidth > 0) {
-          // Leaves progressively burn away, revealing the bare charred tree skeleton!
-          const burnProg = Math.min(1, Math.max(0.35, 1 - t.hp / t.maxHp + 0.35));
-          const btw = th * (burntImg.naturalWidth / burntImg.naturalHeight);
-          ctx.drawImage(burntImg, p.x + shakeX - btw / 2, p.y - th + 12 * s, btw, th);
-          const leafAlpha = Math.max(0, 1 - burnProg) * treeAlpha;
-          if (leafAlpha > 0.04) {
-            ctx.save();
-            ctx.globalAlpha = leafAlpha;
-            ctx.drawImage(swayAtlas, frame * cw, 0, cw, ch, p.x + shakeX - tw / 2, p.y - th + 12 * s, tw, th);
-            ctx.restore();
-          }
-        } else {
-          ctx.drawImage(swayAtlas, frame * cw, 0, cw, ch, p.x + shakeX - tw / 2, p.y - th + 12 * s, tw, th);
-        }
-      }
-
-      // Natural PixelFX dual-buffer flames licking around burning branches!
-      if (t.burnTimer > 0 && t.state === 'intact') {
-        const fInt = Math.min(1, t.burnTimer / 1.4);
-        this.pfxFront.drawFire(p.x + shakeX - 18 * s, p.y - 76 * s, 0.68 * s, this.animTime, idx * 11 + 1, fInt);
-        this.pfxFront.drawFire(p.x + shakeX + 16 * s, p.y - 98 * s, 0.74 * s, this.animTime, idx * 11 + 2, fInt);
-        this.pfxFront.drawFire(p.x + shakeX, p.y - 44 * s, 0.62 * s, this.animTime, idx * 11 + 3, fInt);
-      }
-
-      // Pixel grass blades wrapping over roots so tree looks planted in the earth
-      const gps = Math.max(2, Math.round(3 * s));
-      ctx.fillStyle = '#2d7a2d';
-      ctx.fillRect(Math.floor(p.x - 18 * s), Math.floor(p.y - 1 * s), gps, gps * 2);
-      ctx.fillStyle = '#5ab846';
-      ctx.fillRect(Math.floor(p.x + 15 * s), Math.floor(p.y), gps, gps * 2);
-
-      // Realistic gliding & tumbling falling leaves (2 staggered leaves per tree, with ground shadow + landing settle!)
-      const fallLeaves = isPine ? 1 : 2;
-      for (let fl = 0; fl < fallLeaves; fl++) {
-        const cycle = (this.animTime * (0.15 + fl * 0.03) + idx * 0.37 + fl * 0.53) % 1;
-        // 0.00 -> 0.68: gliding & rocking down from canopy; 0.68 -> 0.92: resting on grass; 0.92 -> 1.00: fading
-        const seedX = Math.sin(idx * 11.3 + fl * 29.7) * 32;
-        const startH = (isPine ? 152 : 145) + (fl * 18);
-        const landY = p.y + (4 + fl * 5 + Math.cos(idx + fl) * 4) * s;
-
-        if (cycle < 0.68) {
-          const u = cycle / 0.68;
-          // Smooth pendulum glide: drifts right with breeze + rocks back & forth horizontally
-          const driftX = seedX + u * 34 + Math.sin(u * Math.PI * 3.5 + idx + fl) * (12 * (1 - u * 0.35));
-          // Slightly slower vertical drop at each horizontal turning point (authentic leaf air-resistance!)
-          const fallProg = u + Math.sin(u * Math.PI * 7 + idx) * 0.018 * (1 - u);
-          const curY = landY - Math.max(0, 1 - fallProg) * startH * s;
-          const curX = p.x + driftX * s;
-
-          // Tiny ground shadow darkening as the leaf nears the grass
-          const shAlpha = Math.max(0, (u - 0.15) * 0.35);
-          if (shAlpha > 0.02) {
-            ctx.fillStyle = `rgba(0, 0, 0, ${shAlpha.toFixed(2)})`;
-            ctx.fillRect(Math.floor(curX - ps), Math.floor(landY), ps * 2, Math.max(1, Math.round(ps * 0.7)));
-          }
-
-          // Tumbling 4-phase leaf orientation synced with pendulum swing
-          const rotPhase = Math.floor((u * 10 + fl * 2) % 4);
-          const fadeIn = Math.min(1, u * 6);
-          const [cMain, cDark] = leafPalette[(idx + fl) % leafPalette.length];
-          this.drawPixelLeaf(ctx, curX, curY, ps * 1.15, rotPhase, cMain, cDark, fadeIn);
-        } else {
-          // Landed on the ground under the tree -> rests calmly then fades out smoothly
-          const endDrift = seedX + 34 + Math.sin(Math.PI * 3.5 + idx + fl) * (12 * 0.65);
-          const curX = p.x + endDrift * s;
-          const fadeOut = cycle < 0.90 ? 0.9 : Math.max(0, (1 - cycle) / 0.10) * 0.9;
-          const [cMain, cDark] = leafPalette[(idx + fl) % leafPalette.length];
-          this.drawPixelLeaf(ctx, curX, landY, ps * 1.1, 0, cMain, cDark, fadeOut);
-        }
-      }
-      ctx.restore();
-      return;
-    }
-
-    if (staticImg.complete && staticImg.naturalWidth > 0) {
-      const th = (isPine ? 156 : 142) * s;
-      const tw = th * (staticImg.naturalWidth / staticImg.naturalHeight);
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 2 * s, (isPine ? 30 : 38) * s, 11 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(staticImg, p.x - tw / 2, p.y - th + 8 * s, tw, th);
-      ctx.restore();
-      return;
-    }
-
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.scale(s, s);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 34, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.trunk;
-    ctx.fillRect(-8, -28, 16, 30);
-    ctx.fillStyle = pal.leaf1;
-    ctx.beginPath();
-    ctx.arc(0, -48, 36, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = pal.leaf2;
-    ctx.beginPath();
-    ctx.arc(-6, -58, 25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    return drawTreeImpl.call(this, ctx, t, pal, idx);
   }
-
   private drawDragonBall(ctx: CanvasRenderingContext2D, x: number, z: number, star: number) {
-    const p = this.worldToScreen(x, z);
-    const bob = Math.sin(this.animTime * 4 + star) * 5;
-    ctx.save();
-    ctx.shadowColor = '#fbbf24';
-    ctx.shadowBlur = 18;
-    ctx.fillStyle = 'rgba(251,191,36,0.22)';
-    ctx.fillRect(p.x - 10, p.y - 110, 20, 110);
-    ctx.fillStyle = '#ff8800';
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y - 14 + bob, 13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#dc2626';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${star}★`, p.x, p.y - 10 + bob);
-    ctx.restore();
+    return drawDragonBallImpl.call(this, ctx, x, z, star);
   }
-
   private drawMob(ctx: CanvasRenderingContext2D, m: MobEntity) {
-    const p = this.worldToScreen(m.x, m.z);
-    const s = this.pxPerUnit / 26;
-    // Niệm Lực Bóp Nghẹt (Frieza): nhấc bổng quái lên khỏi mặt đất
-    if (m.liftY && m.liftY > 0) p.y -= m.liftY * s;
-
-    // Quái bị biến thành kẹo Sô cô la 16-bit (chocolate_anim.png: khói hồng -> kẹo lắc lư & nhảy!)
-    if (m.hp > 0 && m.chocolateTimer && m.chocolateTimer > 0) {
-      const cImg = getSkillVfxAnimImg('chocolate');
-      const sz = (m.isBoss ? 86 : 56) * s;
-      const elapsed = Math.max(0, 4.5 - m.chocolateTimer);
-      const col = elapsed < 0.22 ? 0 : elapsed < 0.44 ? 1 : 2 + (Math.floor(this.animTime * 5) % 2);
-      ctx.save();
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 2 * s, sz * 0.36, sz * 0.14, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (cImg.complete && cImg.naturalWidth > 0) {
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(cImg, col * SKILL_VFX_ANIM_SIZE, 0, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, p.x - sz / 2, p.y - sz * 0.88, sz, sz);
-      }
-      ctx.restore();
-      return;
-    }
-
-    // Forged 16-bit Pixel-Art Mobs (smooth breathing, speed-synced gait, 3-phase lunge, recoil & collapse!)
-    if (m.spriteKind) {
-      const def = MOB_SPRITE_DEFS[m.spriteKind];
-      const sp = getMobSprites(m.spriteKind);
-      const useAct = m.hp <= 0 || m.hitFlash > 0 || m.attackAnimTimer > 0;
-      const img = useAct ? sp.act : sp.walk;
-      if (img.complete && img.naturalWidth > 0) {
-        const cw = useAct ? def.acw : def.wcw;
-        const ch = useAct ? def.ach : def.wch;
-        let col = 0;
-        let alpha = 1;
-        let offX = 0;
-        let offY = 0;
-        let sx = 1;
-        let sy = 1;
-        let rot = 0; // local rotation (positive = lean forward in facing direction)
-        let bright = 1;
-        let shadowScale = 1;
-
-        if (m.hp <= 0) {
-          const elapsed = Math.max(0, m.deathAnimDur - m.deathAnimTimer);
-          if (elapsed < 0.24) {
-            // Stage 1: Stagger & tip backward before hitting the ground
-            const t = elapsed / 0.24;
-            const easeIn = t * t;
-            col = 2;
-            rot = -0.48 * easeIn;
-            offX = -6 * s * easeIn;
-            offY = 4 * s * easeIn;
-            sx = 1 + 0.05 * easeIn;
-            sy = 1 - 0.06 * easeIn;
-            shadowScale = 1 + 0.2 * easeIn;
-          } else {
-            // Stage 2: Land flat on ground with soft squash bounce, then gentle fade
-            col = 3;
-            const landT = Math.min(1, (elapsed - 0.24) / 0.18);
-            const bounce = Math.sin(landT * Math.PI) * (1 - landT);
-            sx = 1 + 0.12 * bounce;
-            sy = 1 - 0.14 * bounce;
-            shadowScale = 1.42;
-            alpha = m.deathAnimTimer < 0.45 ? Math.max(0, m.deathAnimTimer / 0.45) : 1;
-          }
-        } else if (m.hitFlash > 0) {
-          // Smooth ease-out hurt recoil (no strobe!)
-          const u = Math.min(1, m.hitFlash / 0.24);
-          const ease = u * u;
-          col = 2;
-          offX = -5 * s * ease;
-          rot = -0.14 * ease;
-          sx = 1 + 0.07 * ease;
-          sy = 1 - 0.07 * ease;
-          bright = 1 + 0.48 * u;
-        } else if (m.attackAnimTimer > 0) {
-          // 3-phase combat animation: Anticipation coil -> Strike lunge -> Recovery
-          const prog = 1 - m.attackAnimTimer / Math.max(0.01, m.attackAnimDur);
-          if (prog < 0.36) {
-            const t = prog / 0.36;
-            const ease = 1 - (1 - t) * (1 - t);
-            col = 0;
-            offX = -5.5 * s * ease;
-            rot = -0.075 * ease;
-            sx = 1 + 0.05 * ease;
-            sy = 1 - 0.06 * ease;
-          } else if (prog < 0.72) {
-            const t = (prog - 0.36) / 0.36;
-            const lunge = Math.sin(t * Math.PI);
-            col = 1;
-            offX = 11 * s * lunge;
-            offY = -2.5 * s * lunge;
-            rot = 0.085 * lunge;
-            sx = 1 + 0.07 * lunge;
-            sy = 1 - 0.05 * lunge;
-            shadowScale = 1.08;
-          } else {
-            const t = (prog - 0.72) / 0.28;
-            const ease = 1 - t;
-            col = 1;
-            offX = 2.5 * s * ease;
-            rot = 0.03 * ease;
-          }
-        } else if (m.moving) {
-          // Speed-synced 4-frame stride + gentle foot-anchored bounce & lean
-          const spdRatio = Math.min(1, m.animSpeed / Math.max(0.5, m.speed));
-          col = Math.floor(m.walkPhase) % 4;
-          const strideBounce = Math.abs(Math.sin(m.walkPhase * Math.PI));
-          offY = -strideBounce * (1.8 + 1.4 * spdRatio) * s;
-          rot = (0.025 + 0.03 * spdRatio);
-          sx = 1 + (strideBounce - 0.5) * 0.025;
-          sy = 1 - (strideBounce - 0.5) * 0.025;
-          shadowScale = 1 - strideBounce * 0.07;
-        } else {
-          // Alive idle breathing anchored at the feet
-          col = 0;
-          const breath = Math.sin(this.animTime * 2.8 + m.patrolPhase);
-          sy = 1 + breath * 0.026;
-          sx = 1 - breath * 0.016;
-        }
-
-        const sh = def.height * s;
-        const sw = sh * (cw / ch);
-        const footPad = (10 / ch) * sh;
-        const faceSign = m.facingX < 0 ? -1 : 1;
-
-        // Real directional sun-cast silhouette shadow of the mob (matches walking, lunging, hurt, KO!)
-        this.drawSilhouetteShadow(
-          ctx,
-          img,
-          col * cw,
-          0,
-          cw,
-          ch,
-          p.x + offX * faceSign * 0.5,
-          p.y,
-          sw * sx,
-          sh * sy,
-          footPad,
-          m.facingX < 0,
-          Math.max(0, -offY),
-          0.25 * alpha
-        );
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.imageSmoothingEnabled = false;
-        if (bright > 1.02) {
-          ctx.filter = `brightness(${bright.toFixed(2)})`;
-        }
-        // Foot-root transform: translate to ground anchor, flip, apply local offset/tilt/squash
-        ctx.translate(p.x, p.y);
-        ctx.scale(faceSign, 1);
-        ctx.translate(offX, offY);
-        if (Math.abs(rot) > 0.001) ctx.rotate(rot);
-        ctx.scale(sx, sy);
-        ctx.drawImage(img, col * cw, 0, cw, ch, -sw / 2, -sh + footPad, sw, sh);
-        ctx.restore();
-        // Phân tách rõ 3 hiệu ứng khống chế trên quái/boss:
-        // 1) Thôi Miên (Earth Skill 8) -> trăng tím & Zzz bay trên đầu (hypnosis_sleep_anim.png)
-        // 2) Choáng / Mù Thái Dương Hạ San (Earth Skill 3) -> vòng sao vàng xoay trên đầu (solar_stun_anim.png)
-        // 3) Trói Xayda (Saiyan Skill 7) -> vòng xích vàng siết thân (bind_anim.png)
-        if (m.hp > 0 && m.hypnosisTimer && m.hypnosisTimer > 0) {
-          const slpImg = getSkillVfxAnimImg('hypnosis_sleep');
-          if (slpImg.complete && slpImg.naturalWidth > 0) {
-            const sd = Math.max(sw * 0.92, 68 * s);
-            const sf = (this.animTime * 6.5) % 4;
-            const sAlpha = m.hypnosisTimer < 0.6 ? 0.5 + Math.sin(this.animTime * 20) * 0.35 : 0.95;
-            const headY = p.y - sh * 0.96 - sd * 0.35;
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            ctx.globalCompositeOperation = 'source-over';
-            drawSmoothStripFrame(ctx, slpImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, sf, p.x - sd / 2, headY, sd, sd, true, sAlpha * 0.82);
-            ctx.globalCompositeOperation = 'lighter';
-            drawSmoothStripFrame(ctx, slpImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, sf, p.x - sd / 2, headY, sd, sd, true, sAlpha * 0.65);
-            ctx.restore();
-          }
-        } else if (m.hp > 0 && ((m.solarBlindTimer && m.solarBlindTimer > 0) || (m.stunTimer > 0 && this.state.race === 'earth'))) {
-          const stImg = getSkillVfxAnimImg('solar_stun');
-          if (stImg.complete && stImg.naturalWidth > 0) {
-            const sd = Math.max(sw * 0.95, 66 * s);
-            const sf = (this.animTime * 10) % 4;
-            const rem = Math.max(m.solarBlindTimer ?? 0, m.stunTimer);
-            const sAlpha = rem < 0.5 ? 0.5 + Math.sin(this.animTime * 24) * 0.35 : 0.96;
-            const headY = p.y - sh * 0.98 - sd * 0.36;
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            ctx.globalCompositeOperation = 'source-over';
-            drawSmoothStripFrame(ctx, stImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, sf, p.x - sd / 2, headY, sd, sd, true, sAlpha * 0.85);
-            ctx.globalCompositeOperation = 'lighter';
-            drawSmoothStripFrame(ctx, stImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, sf, p.x - sd / 2, headY, sd, sd, true, sAlpha * 0.72);
-            ctx.restore();
-          }
-        } else if (m.hp > 0 && m.stunTimer > 0 && this.state.race === 'saiyan') {
-          const bindImg = getSkillVfxAnimImg('bind');
-          if (bindImg.complete && bindImg.naturalWidth > 0) {
-            const elapsed = Math.max(0, 4.5 - m.stunTimer);
-            const bFloat = elapsed < 0.28 ? (elapsed / 0.28) * 2 : 2 + ((this.animTime * 4.5) % 2);
-            const bd = Math.max(sw, sh) * 1.08;
-            const bAlpha = m.stunTimer < 0.6 ? 0.55 + Math.sin(this.animTime * 24) * 0.35 : 0.92;
-            ctx.save();
-            ctx.globalCompositeOperation = 'lighter';
-            drawSmoothStripFrame(ctx, bindImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, bFloat, p.x - bd / 2, p.y - sh * 0.48 - bd / 2, bd, bd, elapsed >= 0.28, bAlpha);
-            ctx.restore();
-          }
-        }
-        return;
-      }
-    }
-
-    if (m.hp <= 0) return;
-    const r = (m.isBoss ? 38 : 22) * s;
-    const bob = Math.sin(this.animTime * 4 + m.homeX) * 3;
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4, r * 0.95, r * 0.38, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : m.color;
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(p.x - r * 0.78, p.y - r * 1.55 + bob, r * 1.56, r * 1.48, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    // Eyes
-    ctx.fillStyle = m.isBoss ? '#fde047' : '#ff2222';
-    ctx.fillRect(p.x - r * 0.36, p.y - r * 1.15 + bob, r * 0.24, r * 0.16);
-    ctx.fillRect(p.x + r * 0.12, p.y - r * 1.15 + bob, r * 0.24, r * 0.16);
-
-    if (m.isBoss) {
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.moveTo(p.x - 14, p.y - r * 1.55 + bob);
-      ctx.lineTo(p.x, p.y - r * 2.15 + bob);
-      ctx.lineTo(p.x + 14, p.y - r * 1.55 + bob);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
+    return drawMobImpl.call(this, ctx, m);
   }
-
   private drawNamekSummon(
     ctx: CanvasRenderingContext2D,
     sm: { kind: 'tambourine' | 'cymbal'; x: number; z: number; hp: number; maxHp: number; life: number; hatchTimer: number; hatchDur: number; dirRow: number; moving: boolean; attackTimer: number }
   ) {
-    const p = this.worldToScreen(sm.x, sm.z);
-    const s = this.pxPerUnit / 26;
-    const isT = sm.kind === 'tambourine';
-    if (sm.hatchTimer > 0) {
-      const hImg = getSummonSprite(isT ? 'tambourine_hatch' : 'cymbal_hatch');
-      if (hImg.complete && hImg.naturalWidth > 0) {
-        const frames = 13;
-        const fw = Math.round(hImg.naturalWidth / frames);
-        const fh = hImg.naturalHeight;
-        const prog = Math.min(0.999, 1 - sm.hatchTimer / Math.max(0.01, sm.hatchDur));
-        const col = Math.floor(prog * frames);
-        const dh = (isT ? 114 : 124) * s;
-        const dw = dh * (fw / fh);
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(hImg, col * fw, 0, fw, fh, p.x - dw / 2, p.y - dh + 6 * s, dw, dh);
-        ctx.restore();
-      }
-      return;
-    }
-    const cw = isT ? 88 : 120;
-    const ch = cw;
-    const imgKey: SummonSpriteKey =
-      sm.attackTimer > 0
-        ? isT ? 'tambourine_attack' : 'cymbal_attack'
-        : sm.moving
-        ? isT ? 'tambourine_walk' : 'cymbal_walk'
-        : isT ? 'tambourine_walk' : 'cymbal_idle'; // Tambourine luôn vỗ cánh bay lơ lửng trên không!
-    const img = getSummonSprite(imgKey);
-    if (!img.complete || img.naturalWidth <= 0) return;
-    const cols = Math.max(1, Math.floor(img.naturalWidth / cw));
-    const col = cols === 1 ? 0 : Math.floor(this.animTime * (sm.attackTimer > 0 ? 15 : isT ? 12 : 10)) % cols;
-    const dh = (isT ? 122 : 132) * s;
-    const dw = dh;
-    const flyLift = isT ? (18 + Math.sin(this.animTime * 6.5) * 5) * s : 0;
-    this.drawSilhouetteShadow(ctx, img, col * cw, sm.dirRow * ch, cw, ch, p.x, p.y, dw, dh, 8 * s, false, flyLift, isT ? 0.2 : 0.25);
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, col * cw, sm.dirRow * ch, cw, ch, p.x - dw / 2, p.y - dh + 8 * s - flyLift, dw, dh);
-    // Thanh HP + tên trên đầu Tambourine / Cymbal
-    const barW = 52 * s;
-    const barH = 5.5 * s;
-    const barX = p.x - barW / 2;
-    const barY = p.y - dh - 4 * s - flyLift;
-    const hpPct = Math.max(0, Math.min(1, sm.hp / Math.max(1, sm.maxHp)));
-    ctx.font = `800 ${Math.max(9, Math.round(10 * s))}px 'Segoe UI', sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#070b14';
-    const lbl = `${isT ? 'Tambourine' : 'Cymbal'} (${Math.ceil(sm.life)}s)`;
-    ctx.strokeText(lbl, p.x, barY - 4 * s);
-    ctx.fillStyle = isT ? '#bef264' : '#5eead4';
-    ctx.fillText(lbl, p.x, barY - 4 * s);
-    ctx.fillStyle = 'rgba(7, 11, 20, 0.85)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-    ctx.fillStyle = '#22c55e';
-    ctx.fillRect(barX, barY, barW * hpPct, barH);
-    ctx.restore();
+    return drawNamekSummonImpl.call(this, ctx, sm);
   }
-
   private drawNamekClone(
     ctx: CanvasRenderingContext2D,
     cl: { x: number; z: number; life: number; facingX: number; facingZ: number; moving: boolean; attackTimer: number }
   ) {
-    const p = this.worldToScreen(cl.x, cl.z);
-    const s = this.pxPerUnit / 26;
-    let key: NamekSheetKey = 'down';
-    let flipX = false;
-    let col = 0;
-    if (cl.attackTimer > 0) {
-      key = 'action';
-      flipX = cl.facingX < -0.05;
-      col = 1 + (Math.floor(this.animTime * 14) % 2);
-    } else if (Math.abs(cl.facingX) > Math.abs(cl.facingZ)) {
-      key = 'right';
-      flipX = cl.facingX < 0;
-      col = cl.moving ? Math.floor(this.animTime * 10) % 4 : 0;
-    } else {
-      key = cl.facingZ < 0 ? 'up' : 'down';
-      col = cl.moving ? Math.floor(this.animTime * 10) % 4 : 0;
-    }
-    const def = NAMEK_SPRITE_SHEETS[key];
-    const img = getNamekSprite(key);
-    if (!img.complete || img.naturalWidth <= 0) return;
-    const dh = 96 * s;
-    const dw = dh * (def.cw / def.ch);
-    ctx.save();
-    ctx.globalAlpha = cl.life < 1.5 ? Math.max(0.2, (cl.life / 1.5) * 0.72) : 0.72;
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(p.x, p.y);
-    if (flipX) ctx.scale(-1, 1);
-    ctx.drawImage(img, col * def.cw, 0, def.cw, def.ch, -dw / 2, -dh + 6 * s, dw, dh);
-    ctx.restore();
+    return drawNamekCloneImpl.call(this, ctx, cl);
   }
-
-  /** Vẽ người chơi online khác: đúng sprite 16-bit theo tộc, bóng silhouette, tên xanh ngọc + thanh HP */
   private drawRemotePlayer(ctx: CanvasRenderingContext2D, rp: RemotePlayerView) {
-    const p = this.worldToScreen(rp.x, rp.z);
-    const s = this.pxPerUnit / 26;
-    const lift = rp.flying ? 34 * s : 0;
-    const drawY = p.y - lift;
-    const faceLeft = rp.facingDir === 'left' || rp.facingDir === 'front_left' || rp.facingDir === 'back_left';
-    const facingFront = rp.facingDir === 'front' || rp.facingDir === 'front_left' || rp.facingDir === 'front_right';
-    const facingBack = rp.facingDir === 'back' || rp.facingDir === 'back_left' || rp.facingDir === 'back_right';
-    const hanging = rp.moving || rp.flying;
-    const castFrame = rp.castTimer > 0 ? Math.min(2, 1 + Math.floor((1 - rp.castTimer / Math.max(0.01, rp.castDur)) * 2)) : 0;
-    const scaleMul = rp.apeActive ? 1.5 : rp.giantNamek ? 1.45 : 1;
-
-    let img: HTMLImageElement | null = null;
-    let sx = 0;
-    let sw0 = 0;
-    let sh0 = 0;
-    let flip = false;
-    let drawH = 100 * s;
-    let drawW = drawH;
-    let footPad = 6 * s;
-
-    if (rp.race === 'namek') {
-      const key: NamekSheetKey = rp.castTimer > 0
-        ? 'action'
-        : facingFront
-        ? 'down'
-        : facingBack
-        ? 'up'
-        : 'right';
-      const def = NAMEK_SPRITE_SHEETS[key];
-      img = getNamekSprite(key);
-      sw0 = def.cw;
-      sh0 = def.ch;
-      sx = (rp.castTimer > 0 ? castFrame : hanging ? Math.floor(rp.walkPhase * 4.5) % 4 : 0) * def.cw;
-      flip = key === 'right' ? faceLeft : rp.castTimer > 0 ? faceLeft : false;
-      drawH = 102 * s * scaleMul;
-      drawW = drawH * (def.cw / def.ch);
-      footPad = (8 / def.ch) * drawH;
-    } else if (rp.race === 'earth') {
-      const key: EarthSheetKey = rp.castTimer > 0
-        ? 'action'
-        : facingFront
-        ? 'walk_down'
-        : facingBack
-        ? 'walk_up'
-        : 'walk_right';
-      const def = EARTH_SPRITE_SHEETS[key];
-      img = getEarthSprite(key);
-      sw0 = def.cw;
-      sh0 = def.ch;
-      sx = (rp.castTimer > 0 ? castFrame : hanging ? Math.floor(rp.walkPhase * 4.5) % def.frames : 0) * def.cw;
-      flip = key === 'walk_right' || rp.castTimer > 0 ? faceLeft : false;
-      drawH = 102 * s * scaleMul;
-      drawW = drawH * (def.cw / def.ch);
-      footPad = (8 / def.ch) * drawH;
-    } else if (rp.race === 'frieza') {
-      // Frieza: 8 frame đi/idle + action khi tung chiêu (fallback idle nếu sheet chưa tải xong)
-      const wantKey: FriezaSheetKey = rp.castTimer > 0
-        ? 'action'
-        : hanging
-        ? facingFront
-          ? 'walk_down'
-          : facingBack
-          ? 'walk_up'
-          : 'walk_right'
-        : 'idle';
-      const resolved = getFriezaSheetOrIdle(wantKey);
-      const def = FRIEZA_SPRITE_SHEETS[resolved.key];
-      img = resolved.img;
-      sw0 = def.cw;
-      sh0 = def.ch;
-      sx = (resolved.key === 'idle' ? 0 : (rp.castTimer > 0 ? castFrame : Math.floor(rp.walkPhase * 4.5)) % def.frames) * def.cw;
-      flip = resolved.key === 'walk_right' || (rp.castTimer > 0 && faceLeft) ? faceLeft : resolved.key === 'walk_down' || resolved.key === 'walk_up' ? false : resolved.key === 'idle' ? faceLeft : false;
-      drawH = 106 * s * scaleMul;
-      drawW = drawH * (def.cw / def.ch);
-      footPad = (8 / def.ch) * drawH;
-    } else {
-      const meta = GOKU_WALK_ROWS[rp.facingDir as (typeof DIR8_NAMES)[number]] || GOKU_WALK_ROWS.front;
-      const sheet = GOKU_WALK_SHEETS[meta.sheet];
-      const gImg = getGokuWalkV2(meta.sheet);
-      img = gImg;
-      sw0 = sheet.cw;
-      sh0 = sheet.ch;
-      sx = (rp.castTimer > 0 ? 1 : hanging ? Math.floor(rp.walkPhase * 4.5) % 4 : 1) * sheet.cw;
-      flip = Boolean(meta.flipX);
-      drawH = 104 * s * scaleMul * (meta.scale / 0.9);
-      drawW = drawH * (sheet.cw / sheet.ch) * (meta.scaleX ?? 1);
-      footPad = (12 / sheet.ch) * drawH;
-    }
-
-    if (img && img.complete && img.naturalWidth > 0) {
-      this.drawSilhouetteShadow(ctx, img, sx, 0, sw0, sh0, p.x, drawY, drawW, drawH, footPad, flip, lift, 0.25);
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      if (rp.transformForm === 'golden') {
-        // Golden Frieza remote: ánh kim vàng rực
-        const gGlow = (6 + Math.sin(this.animTime * 10) * 2).toFixed(1);
-        ctx.filter = `sepia(0.88) saturate(3.2) hue-rotate(8deg) brightness(1.12) drop-shadow(0 0 ${gGlow}px rgba(250,204,21,0.9))`;
-      } else if (rp.transformForm && rp.transformForm !== 'none') {
-        ctx.filter = rp.transformForm === 'kaioken' ? 'brightness(1.15) sepia(0.6) hue-rotate(-45deg) saturate(2.4)' : 'brightness(1.15) saturate(1.2)';
-      } else if (rp.apeActive) {
-        ctx.filter = 'sepia(0.5) saturate(1.5) brightness(1.05)';
-      }
-      const sy0 = drawY - drawH + footPad;
-      if (flip) {
-        ctx.translate(p.x, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(img, sx, 0, sw0, sh0, -drawW / 2, sy0, drawW, drawH);
-      } else {
-        ctx.drawImage(img, sx, 0, sw0, sh0, p.x - drawW / 2, sy0, drawW, drawH);
-      }
-      ctx.restore();
-    } else {
-      // Fallback chấm tròn màu tộc khi chưa có sprite
-      ctx.save();
-      ctx.fillStyle = rp.race === 'namek' ? '#4ade80' : rp.race === 'earth' ? '#a855f7' : '#f59e0b';
-      ctx.beginPath();
-      ctx.arc(p.x, drawY - 40 * s, 16 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Tên nhân vật màu xanh ngọc + thanh HP trên đầu
-    const topY = drawY - drawH * (rp.apeActive || rp.giantNamek ? 0.98 : 0.9) - 10 * s;
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.font = `800 ${Math.max(10, Math.round(12 * s))}px system-ui, sans-serif`;
-    ctx.lineWidth = Math.max(2.5, 3.5 * s);
-    ctx.strokeStyle = 'rgba(8, 20, 30, 0.92)';
-    ctx.strokeText(rp.playerName, p.x, topY);
-    ctx.fillStyle = '#2dd4bf';
-    ctx.fillText(rp.playerName, p.x, topY);
-    // Thanh HP
-    const barW = 46 * s;
-    const barH = Math.max(4, 5 * s);
-    const barX = p.x - barW / 2;
-    const barY = topY + 3 * s;
-    const hpRatio = Math.max(0, Math.min(1, rp.hp / Math.max(1, rp.maxHp)));
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.8)';
-    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
-    ctx.fillStyle = hpRatio > 0.5 ? '#22c55e' : hpRatio > 0.25 ? '#facc15' : '#ef4444';
-    ctx.fillRect(barX, barY, barW * hpRatio, barH);
-    ctx.strokeStyle = 'rgba(45, 212, 191, 0.65)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(barX - 1, barY - 1, barW + 2, barH + 2);
-    ctx.restore();
+    return drawRemotePlayerImpl.call(this, ctx, rp);
   }
-
   private drawDisciple(ctx: CanvasRenderingContext2D) {
-    const p = this.worldToScreen(this.discipleX, this.discipleZ);
-    const s = this.pxPerUnit / 26;
-    const d = this.getActiveDisciple();
-    const spriteKey = d?.sprite || (d?.faction && d.faction !== 'majin' ? d.faction : 'earth');
-    ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 4 * s, 21 * s, 8.5 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    const flyingFollow = this.state.flying || this.flyLandTimer > 0;
-    const attacking = this.discipleAttackAnim > 0 || this.discipleAttackCd > 2.25;
-    let sheet: DiscipleSheetName;
-    let flip = false;
-    if (attacking || flyingFollow) {
-      sheet = 'combat';
-    } else if (this.discipleFace === 'up') {
-      sheet = 'walk_up';
-    } else if (this.discipleFace === 'left') {
-      sheet = 'walk_right';
-      flip = true;
-    } else if (this.discipleFace === 'right') {
-      sheet = 'walk_right';
-    } else {
-      sheet = 'walk_down';
-    }
-    let frame: number;
-    if (sheet === 'combat') {
-      frame = attacking ? Math.floor(this.discipleAnimTime * 10) % 2 : 2 + (Math.floor(this.discipleAnimTime * 6) % 2);
-    } else {
-      frame = this.discipleMoving ? Math.floor(this.discipleAnimTime * 9) % 4 : 0;
-    }
-    const img = getDiscipleSprite(spriteKey, sheet);
-    const lift = flyingFollow ? 30 * s : 0;
-    if (img.complete && img.naturalWidth > 0) {
-      // Scale nhỏ hơn sư phụ (~0.82x) cho dễ phân biệt
-      const sh = 78 * s;
-      const sw = sh;
-      const dy = p.y - sh + 4 * s - lift;
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      if (flip) {
-        ctx.translate(p.x, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(img, frame * 128, 0, 128, 128, -sw / 2, dy, sw, sh);
-      } else {
-        ctx.drawImage(img, frame * 128, 0, 128, 128, p.x - sw / 2, dy, sw, sh);
-      }
-      ctx.restore();
-    } else {
-      // Fallback avatar tròn tĩnh nếu sprite chưa tải xong
-      const fallback = getPortraitImg(d?.portrait || getDisciplePortraitSrc(spriteKey));
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 28 * s, 22 * s, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      if (fallback.complete) ctx.drawImage(fallback, p.x - 22 * s, p.y - 50 * s, 44 * s, 44 * s);
-      ctx.restore();
-      ctx.strokeStyle = d?.color || '#fb923c';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 28 * s, 22 * s, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Bong bóng thoại vui khi thể lực đệ tử < 15%
-    if (this.state.discipleHungry && !this.state.fused) {
-      const msg = 'Sư phụ ơi cho con ăn đậu thần đi...';
-      const fs = Math.max(10, Math.round(10.5 * s));
-      ctx.save();
-      ctx.font = `bold ${fs}px "Segoe UI", system-ui, sans-serif`;
-      const tw = ctx.measureText(msg).width;
-      const bw = tw + 18;
-      const bh = fs + 12;
-      const bx = p.x - bw / 2;
-      const by = p.y - 78 * s - lift - bh - 10;
-      ctx.fillStyle = 'rgba(255,255,255,0.96)';
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, bw, bh, 8);
-      else ctx.rect(bx, by, bw, bh);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(p.x - 6, by + bh - 1);
-      ctx.lineTo(p.x, by + bh + 8);
-      ctx.lineTo(p.x + 6, by + bh - 1);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(255,255,255,0.96)';
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#1e293b';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(msg, p.x, by + bh / 2 + 0.5);
-      ctx.restore();
-    }
+    return drawDiscipleImpl.call(this, ctx);
   }
-
   private drawPlayer(ctx: CanvasRenderingContext2D) {
-    const p = this.worldToScreen(this.playerX, this.playerZ);
-    const s = this.pxPerUnit / 26;
-    const isMoving = Math.abs(this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0) +
-      Math.abs(this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) +
-      Math.abs(this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) +
-      Math.abs(this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0) > 0;
-    const flyLift = this.flyLiftCur;
-    const isAirborneVisual = this.state.flying || this.flyLandTimer > 0;
-    // Planted feet for real multi-frame sprites (zero floating when idle or walking!)
-    const walkBob =
-      this.state.race === 'saiyan' || this.state.race === 'namek' || this.state.race === 'earth' || this.state.race === 'frieza' || isAirborneVisual
-        ? 0
-        : isMoving
-        ? Math.abs(Math.sin(this.animTime * 11)) * 3
-        : 0;
-    const race = RACES[this.state.race];
-
-    // ---- BIẾN KHỈ KHỔNG LỒ: quá trình hóa khỉ (ape_transform.png) -> Khỉ Đột 8 chiêu / đi bộ (~158 * s) ----
-    if (this.apeTimer > 0 && !this.playerDead) {
-      const faceLeft = this.apeSkillAnim
-        ? this.apeSkillAnim.flipX
-        : this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left';
-      const apeFootY = p.y - flyLift * s;
-
-      // Pha 1: Animation 4 frame Goku lớn dần hóa Khỉ Đột (0.82s cross-fade mượt!)
-      if (this.apeTransformTimer > 0) {
-        const tfImg = getApeSpriteImg('transform');
-        if (tfImg.complete && tfImg.naturalWidth > 0) {
-          const prog = Math.min(0.999, 1 - this.apeTransformTimer / 0.82);
-          const fFloat = prog * 3.99;
-          const col = Math.floor(fFloat);
-          const tfH = 158 * s;
-          const tfW = tfH * (APE_TRANSFORM_FW / APE_TRANSFORM_FH);
-          const tfY = apeFootY - tfH + (6 / APE_TRANSFORM_FH) * tfH;
-          const sq = 1 + Math.sin(prog * Math.PI * 3) * 0.035;
-          this.drawSilhouetteShadow(ctx, tfImg, col * APE_TRANSFORM_FW, 0, APE_TRANSFORM_FW, APE_TRANSFORM_FH, p.x, p.y, tfW, tfH, (6 / APE_TRANSFORM_FH) * tfH, faceLeft, flyLift * s, 0.28);
-          ctx.save();
-          ctx.imageSmoothingEnabled = false;
-          ctx.translate(p.x, apeFootY);
-          ctx.scale((faceLeft ? -1 : 1) * (2 - sq), sq);
-          drawSmoothStripFrame(ctx, tfImg, APE_TRANSFORM_FW, APE_TRANSFORM_FH, 4, fFloat, -tfW / 2, tfY - apeFootY, tfW, tfH, false, 1);
-          ctx.restore();
-          this.drawPlayerBuffFx(ctx, p.x, apeFootY, s, tfH * (0.55 + prog * 0.45));
-          return;
-        }
-      }
-
-      // Pha 2: 8 dải animation Khỉ Đột tung chiêu riêng (ape_galick..ape_cadic) hoặc đi bộ / đánh thường
-      let apeImg: HTMLImageElement;
-      let cw: number;
-      let ch: number;
-      let fFloat: number;
-      let loopAnim = true;
-      let castProg = 0;
-      if (this.apeSkillAnim) {
-        const def = APE_SKILL_SHEETS[this.apeSkillAnim.key];
-        const skImg = getApeSkillImg(this.apeSkillAnim.key);
-        if (skImg.complete && skImg.naturalWidth > 0) {
-          apeImg = skImg;
-          cw = def.cw;
-          ch = def.ch;
-          castProg = Math.min(0.999, this.apeSkillAnim.timer / Math.max(0.01, this.apeSkillAnim.dur));
-          loopAnim = this.apeSkillAnim.key === 'cadic' && this.barrageShotsLeft > 0;
-          fFloat = this.apeSkillAnim.key === 'bind'
-            ? (this.apeSkillAnim.timer < 0.28 ? (this.apeSkillAnim.timer / 0.28) * 2 : 2 + ((this.animTime * 3.5) % 2))
-            : this.apeSkillAnim.key === 'regen'
-            ? (this.apeSkillAnim.timer < 0.18
-                ? this.apeSkillAnim.timer / 0.18
-                : this.apeSkillAnim.timer < this.apeSkillAnim.dur - 0.28
-                ? 1
-                : 1 + ((this.apeSkillAnim.timer - (this.apeSkillAnim.dur - 0.28)) / 0.28) * 2)
-            : loopAnim ? castProg * 4 : castProg * 3.99;
-        } else {
-          // Không bao giờ rơi về sprite Goku thường khi ảnh skill Khỉ đang giải mã!
-          apeImg = getApeSpriteImg('walk');
-          cw = APE_WALK_FW;
-          ch = APE_WALK_FH;
-          fFloat = (this.animTime * 6) % APE_FRAMES;
-        }
-      } else {
-        // Khi không dùng skill: đi bộ 8-frame arcade (ape_walk.png) siêu mượt 10.5 fps!
-        apeImg = getApeSpriteImg('walk');
-        cw = APE_WALK_FW;
-        ch = APE_WALK_FH;
-        const totalFrames = Math.max(1, Math.floor((apeImg.naturalWidth || cw * APE_WALK_FRAMES) / cw));
-        fFloat = isMoving ? (this.animTime * 10.5) % totalFrames : 0;
-        if (isMoving && !isAirborneVisual) {
-          const stepHalf = Math.floor(fFloat / 4);
-          if (stepHalf !== this.apeLastStepHalf) {
-            this.apeLastStepHalf = stepHalf;
-            this.apeStomps.push({ x: this.playerX, z: this.playerZ, timer: 0, dur: 0.42 });
-            if (this.apeStomps.length > 8) this.apeStomps.shift();
-          }
-        } else {
-          this.apeLastStepHalf = -1;
-        }
-      }
-      if (!apeImg.complete || apeImg.naturalWidth <= 0) {
-        apeImg = getApeSpriteImg('walk');
-        cw = APE_WALK_FW;
-        ch = APE_WALK_FH;
-        fFloat = 0;
-      }
-      if (apeImg.complete && apeImg.naturalWidth > 0) {
-        const frameCount = this.apeSkillAnim ? APE_FRAMES : APE_WALK_FRAMES;
-        const col = Math.max(0, Math.min(frameCount - 1, Math.floor(fFloat)));
-        const apeH = 102 * s * this.apeVisualScale;
-        const apeW = apeH * (cw / ch);
-        const apeY = apeFootY - apeH + (10 / ch) * apeH;
-        const pad = (10 / ch) * apeH;
-        const sq = this.apeSkillAnim ? 1 + Math.sin(castProg * Math.PI) * 0.045 : 1;
-        const stompBob = 0;
-
-        // Bóng đổ thật + thân Khỉ Đột (cross-fade mượt + squash-stretch bám chân)
-        ctx.save();
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(p.x, apeFootY + 2 * s, apeW * 0.36, apeH * 0.10, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        this.drawSilhouetteShadow(ctx, apeImg, col * cw, 0, cw, ch, p.x, p.y, apeW, apeH, pad, faceLeft, flyLift * s, 0.28);
-
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        if (this.playerHurtTimer > 0) {
-          ctx.filter = 'brightness(1.35)';
-        }
-        ctx.translate(p.x, apeFootY + stompBob);
-        ctx.scale((faceLeft ? -1 : 1) * (2 - sq), sq);
-        if (this.apeSkillAnim) {
-          drawSmoothStripFrame(ctx, apeImg, cw, ch, frameCount, fFloat, -apeW / 2, apeY - apeFootY, apeW, apeH, loopAnim, 1);
-        } else {
-          // 8-frame walk vẽ thẳng sắc nét từng frame (không cross-fade gây bóng mờ giật!)
-          ctx.drawImage(apeImg, col * cw, 0, cw, ch, -apeW / 2, apeY - apeFootY, apeW, apeH);
-        }
-        ctx.restore();
-
-        // Hào quang Khỉ Đột (đỏ cam) + Khiên năng lượng + Tái tạo + Huýt sáo
-        this.drawPlayerBuffFx(ctx, p.x, apeFootY, s, apeH);
-        return;
-      }
-      return;
-    }
-
-    // Non-sprite fallback races keep oval shadow; Saiyan, Namek, Trái Đất và Frieza dùng bóng silhouette chuẩn theo pose!
-    if (this.state.race !== 'saiyan' && !((this.state.race === 'namek' || this.state.race === 'earth' || this.state.race === 'frieza') && !this.playerDead)) {
-      ctx.fillStyle = 'rgba(0,0,0,0.38)';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 1 * s, 26 * s, 9 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Ki Aura is now rendered crisply via PixelFX back-buffer layer before Y-sorted draw
-
-    // Expanding ground Ki launch ring on takeoff!
-    if (this.flyLaunchRing) {
-      const rp = 1 - this.flyLaunchRing.life / this.flyLaunchRing.maxLife;
-      const lp = this.worldToScreen(this.flyLaunchRing.x, this.flyLaunchRing.z);
-      ctx.save();
-      ctx.strokeStyle = `rgba(186, 230, 253, ${((1 - rp) * 0.72).toFixed(2)})`;
-      ctx.lineWidth = Math.max(1.2, (2.6 - rp * 1.6) * s);
-      ctx.beginPath();
-      ctx.ellipse(lp.x, lp.y + 1 * s, (12 + rp * 34) * s, (4.5 + rp * 12) * s, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Render fading anime high-speed flight afterimage ghosts (di ảnh mờ mờ) behind Goku!
-    if (this.flyAfterimages.length > 0) {
-      for (const gh of this.flyAfterimages) {
-        const gp = this.worldToScreen(gh.x, gh.z);
-        const u = Math.max(0, gh.life / gh.maxLife);
-        const alpha = u * u * 0.44;
-        const gy = gp.y - gh.lift * s - gh.dh + gh.footPad;
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.globalAlpha = alpha;
-        if (gh.filter) ctx.filter = gh.filter;
-        if (gh.lean !== 0) {
-          ctx.translate(gp.x, gp.y - gh.lift * s);
-          ctx.rotate(gh.lean);
-          ctx.translate(-gp.x, -(gp.y - gh.lift * s));
-        }
-        if (gh.flip) {
-          ctx.translate(gp.x, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(gh.img, gh.sx, gh.sy, gh.sw, gh.sh, -gh.dw / 2, gy, gh.dw, gh.dh);
-        } else {
-          ctx.drawImage(gh.img, gh.sx, gh.sy, gh.sw, gh.sh, gp.x - gh.dw / 2, gy, gh.dw, gh.dh);
-        }
-        ctx.restore();
-      }
-    }
-
-    const drawY = p.y - flyLift * s - walkBob * s;
-
-    if (this.state.race === 'saiyan') {
-      // Crisp glowing aura rim outline hugging Goku's silhouette whenever transformed!
-      const formRimFilter = (() => {
-        if (this.transformForm === 'none' || this.playerDead) return '';
-        const def = TRANSFORM_DEFS[this.transformForm];
-        const glowR = (4.5 + Math.sin(this.animTime * 6.5) * 1.8).toFixed(1);
-        return `drop-shadow(1px 0 0 ${def.color}) drop-shadow(-1px 0 0 ${def.color}) drop-shadow(0 1px 0 ${def.color}) drop-shadow(0 -1px 0 ${def.color}) drop-shadow(0 0 ${glowR}px ${def.glow})`;
-      })();
-
-      const customHurtDef = this.transformForm !== 'none' ? FORM_HURT_SHEETS[this.transformForm] : undefined;
-      const customHurtImg = customHurtDef ? getFormWalkImg(customHurtDef.src) : null;
-      const useCustomHurt = Boolean(customHurtDef && customHurtImg && customHurtImg.complete && customHurtImg.naturalWidth > 0);
-      const hurtAtlas = getGokuHurtAtlas();
-      if ((this.playerDead || this.playerHurtTimer > 0) && (useCustomHurt || (hurtAtlas.complete && hurtAtlas.naturalWidth > 0))) {
-        const hW = useCustomHurt ? customHurtDef!.cw : GOKU_HURT_W;
-        const hH = useCustomHurt ? customHurtDef!.ch : GOKU_HURT_H;
-        const hurtSrc: CanvasImageSource = useCustomHurt
-          ? customHurtImg!
-          : getTransformedGokuSprite(hurtAtlas, GOKU_HURT_W, GOKU_HURT_H, this.transformForm);
-        const scaleH = (this.state.fused ? 114 : 102) * s;
-        const hh = scaleH * (useCustomHurt ? customHurtDef!.scale : 0.935);
-        const hw = hh * (hW / hH);
-        const hy = drawY - hh + (12 / hH) * hh;
-        let hCol = 0;
-        let recoilSx = 1;
-        let recoilSy = 1;
-        let bright = 1;
-        if (this.playerDead) {
-          hCol = this.deathTimer < 0.14 ? 0 : this.deathTimer < 0.32 ? 1 : this.deathTimer < 0.52 ? 2 : 3;
-        } else {
-          const prog = 1 - Math.max(0, this.playerHurtTimer / Math.max(0.01, this.playerHurtDur));
-          // Smooth ease-out squash & recovery (zero harsh jitter or 28Hz strobe!)
-          const impact = Math.pow(1 - prog, 2);
-          recoilSx = 1 + 0.07 * impact;
-          recoilSy = 1 - 0.06 * impact;
-          bright = prog < 0.38 ? 1 + (1 - prog / 0.38) * 0.42 : 1;
-        }
-        const flipHurt = this.playerHurtDir < 0;
-        this.drawSilhouetteShadow(ctx, hurtSrc, hCol * hW, 0, hW, hH, p.x, p.y, hw * recoilSx, hh * recoilSy, (12 / hH) * hh, flipHurt, flyLift * s, 0.25);
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        const hurtFilter = [formRimFilter, bright > 1.02 ? `brightness(${bright.toFixed(2)})` : ''].filter(Boolean).join(' ');
-        if (hurtFilter) ctx.filter = hurtFilter;
-        // Pivot squash/recoil around boot baseline drawY so feet slide smoothly without jumping
-        if (recoilSx !== 1 || recoilSy !== 1) {
-          ctx.translate(p.x, drawY);
-          ctx.scale(recoilSx, recoilSy);
-          ctx.translate(-p.x, -drawY);
-        }
-        if (flipHurt) {
-          ctx.translate(p.x, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(hurtSrc, hCol * hW, 0, hW, hH, -hw / 2, hy, hw, hh);
-        } else {
-          ctx.drawImage(hurtSrc, hCol * hW, 0, hW, hH, p.x - hw / 2, hy, hw, hh);
-        }
-        ctx.restore();
-        return;
-      }
-      const scaleH = (this.state.fused ? 114 : 102) * s;
-      const baseFootY = drawY;
-      let flipX = false;
-
-      // 7 Animation dáng Goku tung chiêu Xayda (cross-fade mượt + squash-stretch bám chân!)
-      if (this.skillCastAnim && !isAirborneVisual && !this.transformSeq && !this.activeBeam) {
-        const def = GOKU_SKILL_CAST_SHEETS[this.skillCastAnim.key];
-        const rawCastImg = getGokuSkillCastImg(this.skillCastAnim.key);
-        if (rawCastImg.complete && rawCastImg.naturalWidth > 0) {
-          const castSrc = getTransformedGokuSprite(rawCastImg, def.cw, def.ch, this.transformForm);
-          const prog = Math.min(0.999, this.skillCastAnim.timer / Math.max(0.01, this.skillCastAnim.dur));
-          const loopCast = this.skillCastAnim.key === 'cadic' && this.barrageShotsLeft > 0;
-          const fFloat = this.skillCastAnim.key === 'bind'
-            ? (this.skillCastAnim.timer < 0.28 ? (this.skillCastAnim.timer / 0.28) * 2 : 2 + ((this.animTime * 3.5) % 2))
-            : this.skillCastAnim.key === 'regen'
-            ? (this.skillCastAnim.timer < 0.18
-                ? this.skillCastAnim.timer / 0.18
-                : this.skillCastAnim.timer < this.skillCastAnim.dur - 0.28
-                ? 1
-                : 1 + ((this.skillCastAnim.timer - (this.skillCastAnim.dur - 0.28)) / 0.28) * 2)
-            : loopCast ? prog * 4 : prog * 3.99;
-          const col = Math.min(3, Math.floor(fFloat));
-          const chH = scaleH * 0.96;
-          const chW = chH * (def.cw / def.ch);
-          const footPad = (6 / def.ch) * chH;
-          const cy = baseFootY - chH + footPad;
-          const sq = 1 + Math.sin(prog * Math.PI) * 0.045;
-          this.drawSilhouetteShadow(ctx, castSrc, col * def.cw, 0, def.cw, def.ch, p.x, p.y, chW, chH, footPad, this.skillCastAnim.flipX, flyLift * s, 0.25);
-          ctx.save();
-          ctx.imageSmoothingEnabled = false;
-          if (formRimFilter) ctx.filter = formRimFilter;
-          ctx.translate(p.x, baseFootY);
-          ctx.scale((this.skillCastAnim.flipX ? -1 : 1) * (2 - sq), sq);
-          drawSmoothStripFrame(ctx, castSrc, def.cw, def.ch, 4, fFloat, -chW / 2, cy - baseFootY, chW, chH, loopCast, 1);
-          ctx.restore();
-          this.drawPlayerBuffFx(ctx, p.x, baseFootY, s, chH);
-          return;
-        }
-      }
-
-      // Dedicated 4-frame Power-Up Stance during transformation charge & smooth burst transition!
-      if (this.transformSeq) {
-        const seq = this.transformSeq;
-        const postT = seq.applied ? seq.timer - seq.chargeDur : -1;
-        if (!seq.applied || postT < 0.24) {
-          const puAtlas = getGokuPowerupAtlas();
-          if (puAtlas.complete && puAtlas.naturalWidth > 0) {
-            let puCol = 0;
-            let puNextCol = 0;
-            let puBlend = 0;
-            let puSx = 1;
-            let puSy = 1;
-            let puOx = 0;
-            let puOy = 0;
-            let puBright = 1;
-
-            if (!seq.applied) {
-              const prog = Math.min(1, seq.timer / seq.chargeDur);
-              // Smooth progressive power-up curve with soft cross-fade between poses 0 -> 1 -> 2
-              if (prog < 0.30) {
-                const t = prog / 0.30;
-                const ease = 1 - Math.pow(1 - t, 2);
-                puCol = 0;
-                puSy = 1 - 0.055 * ease;
-                puSx = 1 + 0.05 * ease;
-              } else if (prog < 0.38) {
-                puCol = 0; puNextCol = 1; puBlend = (prog - 0.30) / 0.08;
-                puSy = 0.955; puSx = 1.045;
-              } else if (prog < 0.66) {
-                const t = (prog - 0.38) / 0.28;
-                puCol = 1;
-                puSy = 0.96 + 0.025 * Math.sin(t * Math.PI);
-                puSx = 1.04 - 0.02 * Math.sin(t * Math.PI);
-                puBright = 1 + 0.14 * t;
-              } else if (prog < 0.74) {
-                puCol = 1; puNextCol = 2; puBlend = (prog - 0.66) / 0.08;
-                puSy = 0.99; puSx = 1.01;
-                puBright = 1.15;
-              } else {
-                const t = (prog - 0.74) / 0.26;
-                puCol = 2;
-                puSy = 1 + 0.045 * t;
-                puSx = 1 - 0.025 * t;
-                puBright = 1.15 + 0.42 * (t * t);
-              }
-              const vib = (0.35 + prog * 1.15) * s;
-              puOx = Math.sin(this.animTime * 46) * vib;
-              puOy = Math.cos(this.animTime * 38) * vib * 0.3;
-            } else {
-              // Smooth explosive release pose right after flash, easing cleanly into transformed idle!
-              puCol = 3;
-              const u = Math.min(1, postT / 0.24);
-              const easeOut = 1 - Math.pow(1 - u, 2);
-              puSy = 1.06 - 0.06 * easeOut;
-              puSx = 0.96 + 0.04 * easeOut;
-              puBright = 1 + 0.45 * (1 - easeOut);
-            }
-
-            const puSrc = seq.applied
-              ? getTransformedGokuSprite(puAtlas, GOKU_POWERUP_W, GOKU_POWERUP_H, this.transformForm)
-              : puAtlas;
-            const ph = scaleH * 0.96;
-            const pw = ph * (GOKU_POWERUP_W / GOKU_POWERUP_H);
-            const py = baseFootY - ph + (12 / GOKU_POWERUP_H) * ph;
-            this.drawSilhouetteShadow(ctx, puSrc, puCol * GOKU_POWERUP_W, 0, GOKU_POWERUP_W, GOKU_POWERUP_H, p.x + puOx, p.y, pw * puSx, ph * puSy, (12 / GOKU_POWERUP_H) * ph, false, flyLift * s, 0.25);
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            // Warm backlit energy rim-light from the surrounding aura illuminates Goku's body & edges!
-            const seqDef = TRANSFORM_DEFS[seq.targetForm];
-            const chargeRim = !seq.applied
-              ? `drop-shadow(0 0 2px #ffffff) drop-shadow(0 0 8px ${seqDef.glow}) saturate(1.12)`
-              : formRimFilter;
-            const puFilter = [
-              chargeRim,
-              puBright > 1.02 ? `brightness(${puBright.toFixed(2)})` : '',
-            ].filter(Boolean).join(' ');
-            if (puFilter) ctx.filter = puFilter;
-            ctx.translate(p.x + puOx, baseFootY + puOy);
-            ctx.scale(puSx, puSy);
-            ctx.translate(-p.x, -baseFootY);
-            if (puBlend > 0.01 && puNextCol !== puCol) {
-              ctx.globalAlpha = 1 - puBlend * 0.65;
-              ctx.drawImage(puSrc, puCol * GOKU_POWERUP_W, 0, GOKU_POWERUP_W, GOKU_POWERUP_H, p.x - pw / 2, py, pw, ph);
-              ctx.globalAlpha = puBlend;
-              ctx.drawImage(puSrc, puNextCol * GOKU_POWERUP_W, 0, GOKU_POWERUP_W, GOKU_POWERUP_H, p.x - pw / 2, py, pw, ph);
-            } else {
-              ctx.drawImage(puSrc, puCol * GOKU_POWERUP_W, 0, GOKU_POWERUP_W, GOKU_POWERUP_H, p.x - pw / 2, py, pw, ph);
-            }
-            ctx.restore();
-            return;
-          }
-        }
-      }
-
-      // 4-direction V2 Melee Punch Combo (uses dedicated transformed melee sheets when available!)
-      if (this.meleeSlashTimer > 0 && !this.activeBeam) {
-        const mKey: GokuMeleeKey =
-          Math.abs(this.meleeDirX) >= Math.abs(this.meleeDirZ) * 0.85
-            ? 'right'
-            : this.meleeDirZ < 0
-            ? 'back'
-            : 'front';
-        const customMeleeDef = this.transformForm !== 'none' ? FORM_MELEE_SHEETS[this.transformForm]?.[mKey] : undefined;
-        const customMeleeImg = customMeleeDef ? getFormWalkImg(customMeleeDef.src) : null;
-        const useCustomMelee = Boolean(customMeleeDef && customMeleeImg && customMeleeImg.complete && customMeleeImg.naturalWidth > 0);
-        const mSheet = useCustomMelee ? customMeleeDef! : GOKU_MELEE_SHEETS[mKey];
-        const mAtlas = useCustomMelee ? customMeleeImg! : getGokuMeleeV2(mKey);
-        if (mAtlas.complete && mAtlas.naturalWidth > 0) {
-          const mSrc: CanvasImageSource = useCustomMelee
-            ? mAtlas
-            : getTransformedGokuSprite(mAtlas, mSheet.cw, mSheet.ch, this.transformForm);
-          const prog = 1 - Math.max(0, this.meleeSlashTimer / Math.max(0.01, this.meleeSlashDur));
-          const mCol = prog < 0.22 ? 0 : this.comboStep + 1;
-          const mh = scaleH * mSheet.scale;
-          const mw = mh * (mSheet.cw / mSheet.ch);
-          const my = baseFootY - mh + (12 / mSheet.ch) * mh;
-          const mFlip = mKey === 'right' && this.meleeDirX < -0.1;
-          this.drawSilhouetteShadow(ctx, mSrc, mCol * mSheet.cw, 0, mSheet.cw, mSheet.ch, p.x, p.y, mw, mh, (12 / mSheet.ch) * mh, mFlip, flyLift * s, 0.25);
-          ctx.save();
-          ctx.imageSmoothingEnabled = false;
-          if (formRimFilter) ctx.filter = formRimFilter;
-          if (mFlip) {
-            ctx.translate(p.x, 0);
-            ctx.scale(-1, 1);
-            ctx.drawImage(mSrc, mCol * mSheet.cw, 0, mSheet.cw, mSheet.ch, -mw / 2, my, mw, mh);
-          } else {
-            ctx.drawImage(mSrc, mCol * mSheet.cw, 0, mSheet.cw, mSheet.ch, p.x - mw / 2, my, mw, mh);
-          }
-          ctx.restore();
-          return;
-        }
-      }
-
-      {
-        let kameImg: HTMLImageElement | null = null;
-        let kameCol = -1; // >= 0 when using a 4-frame transformed Kamehameha atlas
-        let kameCanvasW = 381;
-        let kameCanvasH = 504;
-        let kameScale = 0.892;
-        const customKameSet = this.transformForm !== 'none' ? FORM_KAME_SHEETS[this.transformForm] : undefined;
-
-        // Smooth 4-phase Kamehameha transition (Wind-up -> Charge -> Fire Lunge -> Stand-up Recovery)
-        // Pivoted around (p.x, baseFootY) so boots stay 100% glued to the ground!
-        let animSx = 1;
-        let animSy = 1;
-        let animOx = 0;
-        let animOy = 0;
-        let showWindupIdle = false;
-
-        if (this.activeBeam) {
-          const ab = this.activeBeam;
-          const t = ab.timer;
-          const charging = t < ab.chargeDur;
-          const dirSign = Math.abs(ab.dx) >= 0.45 ? (ab.dx < 0 ? -1 : 1) : 0;
-          const kp = getGokuKameSprites();
-
-          if (t < 0.06) {
-            // Phase 1a: Anticipation crouch while still in V2 upright idle
-            showWindupIdle = true;
-            const u = t / 0.06;
-            const e = u * u;
-            animSy = 1 - 0.11 * e;
-            animSx = 1 + 0.09 * e;
-            animOx = -3.2 * s * dirSign * e;
-          } else {
-            if (Math.abs(ab.dx) < 0.45) {
-              flipX = false;
-              const ckUd = customKameSet?.ud;
-              const ckUdImg = ckUd ? getFormWalkImg(ckUd.src) : null;
-              if (ckUd && ckUdImg && ckUdImg.complete && ckUdImg.naturalWidth > 0) {
-                kameCanvasW = ckUd.cw;
-                kameCanvasH = ckUd.ch;
-                kameScale = ckUd.scale;
-                kameImg = ckUdImg;
-                kameCol = ab.dz < 0 ? (charging ? 2 : 3) : (charging ? 0 : 1);
-              } else {
-                kameCanvasW = 336;
-                kameCanvasH = 480;
-                kameScale = 0.890;
-                kameImg = ab.dz < 0
-                  ? (charging ? kp.backC : kp.backF)
-                  : (charging ? kp.frontC : kp.frontF);
-              }
-            } else {
-              flipX = ab.dx < -0.1;
-              const ckSide = customKameSet?.side;
-              const ckSideImg = ckSide ? getFormWalkImg(ckSide.src) : null;
-              if (ckSide && ckSideImg && ckSideImg.complete && ckSideImg.naturalWidth > 0) {
-                kameCanvasW = ckSide.cw;
-                kameCanvasH = ckSide.ch;
-                kameScale = ckSide.scale;
-                kameImg = ckSideImg;
-                if (charging) {
-                  kameCol = t < ab.chargeDur * 0.48 ? 0 : 1;
-                } else {
-                  const fireT = t - ab.chargeDur;
-                  kameCol = fireT < 0.085 ? 2 : 3;
-                }
-              } else {
-                kameCanvasW = 287;
-                kameCanvasH = 375;
-                kameScale = 0.910;
-                if (charging) {
-                  kameImg = t < ab.chargeDur * 0.48 ? kp.side0 : kp.side1;
-                } else {
-                  const fireT = t - ab.chargeDur;
-                  kameImg = fireT < 0.085 ? kp.side2 : kp.side3;
-                }
-              }
-            }
-
-            if (t < 0.16) {
-              // Phase 1b: Stance-plant squash & settle into Kame charge pose
-              const u = (t - 0.06) / 0.10;
-              const easeOut = 1 - (1 - u) * (1 - u);
-              animSy = 0.88 + 0.12 * easeOut;
-              animSx = 1.10 - 0.10 * easeOut;
-              animOx = -2.4 * s * dirSign * (1 - easeOut);
-            } else if (charging) {
-              // Phase 2: Charging tension crouch + subtle power tremor
-              const cp = Math.min(1, (t - 0.16) / Math.max(0.01, ab.chargeDur - 0.16));
-              animSy = 1 - 0.035 * cp;
-              animSx = 1 + 0.035 * cp;
-              const vib = cp * cp * 1.2 * s;
-              animOx = Math.sin(t * 68) * vib;
-              animOy = Math.cos(t * 53) * vib * 0.5;
-            } else {
-              // Phase 3: Explosive forward lunge on release + sustained beam recoil tremor
-              const fireT = t - ab.chargeDur;
-              if (fireT < 0.12) {
-                const lunge = 1 - fireT / 0.12;
-                const e = lunge * lunge;
-                animOx = 6.0 * s * dirSign * e;
-                animOy = (Math.abs(ab.dx) < 0.45 ? (ab.dz < 0 ? -3.5 : 3.5) : 0) * s * e;
-                animSx = 1 + 0.08 * e;
-                animSy = 1 - 0.06 * e;
-              } else {
-                const fadeFrac = Math.max(0, 1 - Math.max(0, fireT - ab.fireDur) / Math.max(0.01, ab.fadeDur));
-                const vib = 0.9 * s * fadeFrac;
-                animOx = Math.sin(t * 78) * vib;
-                animOy = Math.cos(t * 64) * vib * 0.6;
-              }
-            }
-          }
-        } else if (this.kameRecover) {
-          // Phase 4: Smooth follow-through & stand back up to V2 idle
-          const kr = this.kameRecover;
-          const u = Math.min(1, kr.timer / kr.dur);
-          if (u < 0.45) {
-            // Still in fire pose easing back upright
-            const f = u / 0.45;
-            const kp = getGokuKameSprites();
-            if (Math.abs(kr.dx) < 0.45) {
-              flipX = false;
-              const ckUd = customKameSet?.ud;
-              const ckUdImg = ckUd ? getFormWalkImg(ckUd.src) : null;
-              if (ckUd && ckUdImg && ckUdImg.complete && ckUdImg.naturalWidth > 0) {
-                kameCanvasW = ckUd.cw;
-                kameCanvasH = ckUd.ch;
-                kameScale = ckUd.scale;
-                kameImg = ckUdImg;
-                kameCol = kr.dz < 0 ? 3 : 1;
-              } else {
-                kameCanvasW = 336;
-                kameCanvasH = 480;
-                kameScale = 0.890;
-                kameImg = kr.dz < 0 ? kp.backF : kp.frontF;
-              }
-            } else {
-              flipX = kr.dx < -0.1;
-              const ckSide = customKameSet?.side;
-              const ckSideImg = ckSide ? getFormWalkImg(ckSide.src) : null;
-              if (ckSide && ckSideImg && ckSideImg.complete && ckSideImg.naturalWidth > 0) {
-                kameCanvasW = ckSide.cw;
-                kameCanvasH = ckSide.ch;
-                kameScale = ckSide.scale;
-                kameImg = ckSideImg;
-                kameCol = f < 0.65 ? 2 : 0;
-              } else {
-                kameCanvasW = 287;
-                kameCanvasH = 375;
-                kameScale = 0.910;
-                kameImg = f < 0.65 ? kp.side2 : kp.side0;
-              }
-            }
-            animSy = 0.96 + 0.07 * f;
-            animSx = 1.04 - 0.06 * f;
-          } else {
-            // Settle into V2 idle smoothly
-            const f = (u - 0.45) / 0.55;
-            const easeOut = 1 - (1 - f) * (1 - f);
-            animSy = 1.03 - 0.03 * easeOut;
-            animSx = 0.98 + 0.02 * easeOut;
-          }
-        }
-
-        // Exact scale match to V2 standing/walking Goku (h_r≈0.945..0.950 -> 0.890..0.892)
-        // Align foot baseline identically so feet never jump when entering/exiting Kamehameha
-        const kameH = scaleH * kameScale;
-        const kameW = kameH * (kameCanvasW / kameCanvasH);
-        const kameY = baseFootY - kameH + (12 / kameCanvasH) * kameH;
-
-        // Dedicated 8-direction V2 sprites for BOTH idle (col 1 upright) & walk (cols 0..3)
-        // Keeps Goku tall and 100% seamless with zero chibi-to-tall jump when starting/stopping
-        const useGokuV2 = (!this.activeBeam || showWindupIdle) && !kameImg && this.meleeSlashTimer <= 0;
-        const walkMeta = GOKU_WALK_ROWS[this.facingDir] || GOKU_WALK_ROWS.front;
-        const walkSheet = GOKU_WALK_SHEETS[walkMeta.sheet];
-        const walkAtlas = getGokuWalkV2(walkMeta.sheet);
-        const v2Ready = useGokuV2 && walkAtlas.complete && walkAtlas.naturalWidth > 0;
-
-        // Intense power-up crouch & tremor during transformation charge!
-        if (this.transformSeq && !this.transformSeq.applied) {
-          const cp = Math.min(1, this.transformSeq.timer / this.transformSeq.chargeDur);
-          animSy = 1 - 0.06 * cp;
-          animSx = 1 + 0.06 * cp;
-          const vib = (0.8 + cp * 2.1) * s;
-          animOx += Math.sin(this.animTime * 72) * vib;
-          animOy += Math.cos(this.animTime * 58) * vib * 0.4;
-        }
-
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        // Cast cyan/magenta energy bounce light onto Goku's arms & face while charging/firing Kamehameha!
-        const beamLightFilter = this.activeBeam
-          ? this.activeBeam.color === '#d946ef'
-            ? 'drop-shadow(0 0 6px #f0abfc) brightness(1.08)'
-            : 'drop-shadow(0 0 6px #7dd3fc) brightness(1.08)'
-          : '';
-        const finalGokuFilter = [formRimFilter, beamLightFilter].filter(Boolean).join(' ');
-        if (finalGokuFilter) ctx.filter = finalGokuFilter;
-        // Apply foot-anchored squash/stretch/lunge/tremor around (p.x, baseFootY)
-        if (animSx !== 1 || animSy !== 1 || animOx !== 0 || animOy !== 0) {
-          ctx.translate(p.x + animOx, baseFootY + animOy);
-          ctx.scale(animSx, animSy);
-          ctx.translate(-p.x, -baseFootY);
-        }
-        if (kameImg && kameImg.complete && kameImg.naturalWidth > 0) {
-          const kameSrc: CanvasImageSource =
-            kameCol >= 0
-              ? kameImg
-              : getTransformedGokuSprite(kameImg, kameImg.naturalWidth, kameImg.naturalHeight, this.transformForm);
-          // Cast real directional silhouette shadow of Goku's Kamehameha stance BEFORE applying Goku's glow/transform!
-          ctx.restore();
-          this.drawSilhouetteShadow(
-            ctx,
-            kameSrc,
-            kameCol >= 0 ? kameCol * kameCanvasW : 0,
-            0,
-            kameCol >= 0 ? kameCanvasW : kameImg.naturalWidth,
-            kameCol >= 0 ? kameCanvasH : kameImg.naturalHeight,
-            p.x + animOx,
-            p.y,
-            kameW * animSx,
-            kameH * animSy,
-            (12 / kameCanvasH) * kameH,
-            flipX,
-            flyLift * s,
-            0.25
-          );
-          ctx.save();
-          ctx.imageSmoothingEnabled = false;
-          if (finalGokuFilter) ctx.filter = finalGokuFilter;
-          if (animSx !== 1 || animSy !== 1 || animOx !== 0 || animOy !== 0) {
-            ctx.translate(p.x + animOx, baseFootY + animOy);
-            ctx.scale(animSx, animSy);
-            ctx.translate(-p.x, -baseFootY);
-          }
-          if (flipX) {
-            ctx.translate(p.x, 0);
-            ctx.scale(-1, 1);
-            if (kameCol >= 0) {
-              ctx.drawImage(kameSrc, kameCol * kameCanvasW, 0, kameCanvasW, kameCanvasH, -kameW / 2, kameY, kameW, kameH);
-            } else {
-              ctx.drawImage(kameSrc, -kameW / 2, kameY, kameW, kameH);
-            }
-          } else if (kameCol >= 0) {
-            ctx.drawImage(kameSrc, kameCol * kameCanvasW, 0, kameCanvasW, kameCanvasH, p.x - kameW / 2, kameY, kameW, kameH);
-          } else {
-            ctx.drawImage(kameSrc, p.x - kameW / 2, kameY, kameW, kameH);
-          }
-        } else if (v2Ready) {
-          // Use dedicated hand-drawn 8-direction transformation sprite sheets whenever available!
-          const formDir: FormDirKey =
-            this.facingDir === 'front' ? 'front' :
-            this.facingDir === 'back' ? 'back' :
-            this.facingDir === 'front_right' || this.facingDir === 'front_left' ? 'front_right' :
-            this.facingDir === 'back_right' || this.facingDir === 'back_left' ? 'back_right' :
-            'right';
-          const formMap = this.transformForm !== 'none' ? FORM_WALK_SHEETS[this.transformForm] : undefined;
-          const customFormSheet = formMap?.[formDir] ?? (formDir !== 'front' && formDir !== 'back' ? formMap?.right : undefined);
-          const customFormImg = customFormSheet ? getFormWalkImg(customFormSheet.src) : null;
-          const isWalkingNow =
-            isMoving && !this.state.flying && !showWindupIdle && !(this.transformSeq && !this.transformSeq.applied);
-
-          if ((this.fishingState || this.fishCelebrateTimer > 0) && getMapAssets().gokuFish.complete && getMapAssets().gokuFish.naturalWidth > 0) {
-            const fishImg = getMapAssets().gokuFish;
-            const fcw = 253;
-            const fch = 343;
-            const isBite = this.fishingState?.phase === 'bite';
-            const isCeleb = this.fishCelebrateTimer > 0;
-            const fCol = isCeleb ? 3 : isBite ? 2 : 0;
-            const fSrc = getTransformedGokuSprite(fishImg, fcw, fch, this.transformForm);
-            const fh = scaleH * 1.02;
-            const fw = fh * (fcw / fch);
-            // Smooth 60fps breathing sway when waiting, rapid micro-tug on bite, happy hop on catch!
-            let fSx = 1;
-            let fSy = 1;
-            let fOx = 0;
-            let fOy = 0;
-            if (isCeleb) {
-              const cp = 1 - this.fishCelebrateTimer / 0.85;
-              const hop = Math.sin(Math.min(1, cp * 2.2) * Math.PI);
-              fOy = -hop * 9 * s;
-              fSx = 1 - 0.05 * hop;
-              fSy = 1 + 0.07 * hop;
-            } else if (isBite) {
-              fOx = Math.sin(this.animTime * 44) * 1.6 * s;
-              fOy = Math.abs(Math.sin(this.animTime * 22)) * 1.4 * s;
-              fSx = 1.03;
-              fSy = 0.97;
-            } else {
-              const br = Math.sin(this.animTime * 2.4);
-              fSy = 1 + br * 0.018;
-              fSx = 1 - br * 0.01;
-            }
-            const fy = baseFootY - fh + 8 * s + fOy;
-            ctx.restore();
-            this.drawSilhouetteShadow(ctx, fSrc, fCol * fcw, 0, fcw, fch, p.x + fOx, p.y, fw * fSx, fh * fSy, 8 * s, false, Math.max(0, -fOy), 0.25);
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            if (finalGokuFilter) ctx.filter = finalGokuFilter;
-            ctx.translate(p.x + fOx, baseFootY + fOy);
-            ctx.scale(fSx, fSy);
-            ctx.translate(-(p.x + fOx), -(baseFootY + fOy));
-            ctx.drawImage(fSrc, fCol * fcw, 0, fcw, fch, p.x + fOx - fw * 0.42, fy, fw, fh);
-          } else if (isAirborneVisual) {
-            // Dedicated 8-direction flying + Cân Đẩu Vân mount + silky takeoff/landing + hover!
-            const faceLeft = this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left';
-            if (this.ridingNimbus) {
-              const nimImg = getMapAssets().nimbus;
-              const hovDef = GOKU_FLY_SHEETS.hover;
-              const hovImg = getGokuFlySheet('hover');
-              // Silky 60fps cross-blended 4-frame Nimbus cloud + gentle aerodynamic banking!
-              const fRaw = this.animTime * 6.5;
-              const f0 = Math.floor(fRaw) % 4;
-              const f1 = (f0 + 1) % 4;
-              const frac = fRaw - Math.floor(fRaw);
-              const nimH = 44 * s;
-              const nimW = nimH * (225 / 121);
-              const fh = scaleH * hovDef.scale * 0.92;
-              const fw = fh * (hovDef.cw / hovDef.ch);
-              const breath = 1 + Math.sin(this.animTime * 3.8) * 0.012;
-              const gokuLagY = Math.sin(this.animTime * 3.6 - 0.6) * 1.4 * s;
-              const gokuY = baseFootY - fh + 6 * s + gokuLagY;
-              const nimY = baseFootY - nimH * 0.42;
-              // Soft ground shadow far below matching normal flight altitude
-              ctx.restore();
-              ctx.save();
-              ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-              ctx.beginPath();
-              ctx.ellipse(p.x + 12 * s, p.y + 3 * s, nimW * 0.40, nimH * 0.20, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-              ctx.save();
-              ctx.imageSmoothingEnabled = false;
-              ctx.translate(p.x, baseFootY);
-              ctx.rotate(this.nimLeanCur);
-              ctx.translate(-p.x, -baseFootY);
-              // Draw 60fps cross-blended Golden Nimbus Cloud under Goku's feet
-              if (nimImg.complete && nimImg.naturalWidth > 0) {
-                ctx.save();
-                if (faceLeft) {
-                  ctx.translate(p.x, 0);
-                  ctx.scale(-1, 1);
-                  ctx.globalAlpha = 1 - frac * 0.45;
-                  ctx.drawImage(nimImg, f0 * 225, 0, 225, 121, -nimW / 2, nimY, nimW, nimH);
-                  ctx.globalAlpha = frac * 0.72;
-                  ctx.drawImage(nimImg, f1 * 225, 0, 225, 121, -nimW / 2, nimY, nimW, nimH);
-                } else {
-                  ctx.globalAlpha = 1 - frac * 0.45;
-                  ctx.drawImage(nimImg, f0 * 225, 0, 225, 121, p.x - nimW / 2, nimY, nimW, nimH);
-                  ctx.globalAlpha = frac * 0.72;
-                  ctx.drawImage(nimImg, f1 * 225, 0, 225, 121, p.x - nimW / 2, nimY, nimW, nimH);
-                }
-                ctx.restore();
-              }
-              // Draw Goku standing smoothly on top of Nimbus (no 4fps frame pop!)
-              if (hovImg.complete && hovImg.naturalWidth > 0) {
-                const gSrc = getTransformedGokuSprite(hovImg, hovDef.cw, hovDef.ch, this.transformForm);
-                // Record subtle golden afterimage ghosts while riding Cân Đẩu Vân at speed
-                if (isMoving && this.flyLiftCur > 8 && this.flyAfterimageTimer <= 0) {
-                  this.flyAfterimageTimer = 0.048;
-                  const ghostFilter = 'brightness(1.22) sepia(0.45) saturate(1.9)';
-                  if (nimImg.complete && nimImg.naturalWidth > 0) {
-                    this.flyAfterimages.push({
-                      x: this.playerX,
-                      z: this.playerZ,
-                      lift: this.flyLiftCur,
-                      img: nimImg,
-                      sx: f0 * 225,
-                      sy: 0,
-                      sw: 225,
-                      sh: 121,
-                      dw: nimW,
-                      dh: nimH,
-                      footPad: nimH * 0.58,
-                      flip: faceLeft,
-                      lean: this.nimLeanCur,
-                      life: 0.24,
-                      maxLife: 0.24,
-                      filter: ghostFilter,
-                    });
-                  }
-                  this.flyAfterimages.push({
-                    x: this.playerX,
-                    z: this.playerZ,
-                    lift: this.flyLiftCur,
-                    img: gSrc,
-                    sx: 0,
-                    sy: 0,
-                    sw: hovDef.cw,
-                    sh: hovDef.ch,
-                    dw: fw,
-                    dh: fh,
-                    footPad: 6 * s,
-                    flip: faceLeft,
-                    lean: this.nimLeanCur,
-                    life: 0.24,
-                    maxLife: 0.24,
-                    filter: ghostFilter,
-                  });
-                  if (this.flyAfterimages.length > 14) this.flyAfterimages.splice(0, 2);
-                }
-                if (finalGokuFilter) ctx.filter = finalGokuFilter;
-                ctx.save();
-                ctx.translate(p.x, baseFootY);
-                ctx.scale(1, breath);
-                ctx.translate(-p.x, -baseFootY);
-                if (faceLeft) {
-                  ctx.translate(p.x, 0);
-                  ctx.scale(-1, 1);
-                  ctx.drawImage(gSrc, 0, 0, hovDef.cw, hovDef.ch, -fw / 2, gokuY, fw, fh);
-                } else {
-                  ctx.drawImage(gSrc, 0, 0, hovDef.cw, hovDef.ch, p.x - fw / 2, gokuY, fw, fh);
-                }
-                ctx.restore();
-              }
-            } else {
-            let flyKey: GokuFlySheetKey = 'hover';
-            let flyFlip = false;
-            let fCol = 0;
-            let flySx = 1;
-            let flySy = 1;
-            if (this.flyLandTimer > 0) {
-              // Smooth landing descent: frame 1 hovering down -> frame 2 soft knee cushion
-              const lp = 1 - this.flyLandTimer / this.flyLandDur;
-              flyKey = 'hover';
-              flyFlip = faceLeft;
-              fCol = lp < 0.58 ? 1 : 2;
-              if (lp >= 0.58) {
-                const c = Math.sin(((lp - 0.58) / 0.42) * Math.PI);
-                flySx = 1 + 0.08 * c;
-                flySy = 1 - 0.07 * c;
-              }
-            } else if (this.flyTakeoffTimer > 0) {
-              // 3-phase silky takeoff: crouch squash -> upward leap stretch -> graceful settle
-              const elapsed = this.flyTakeoffDur - this.flyTakeoffTimer;
-              flyKey = 'hover';
-              flyFlip = faceLeft;
-              if (elapsed < 0.13) {
-                const u = elapsed / 0.13;
-                fCol = 2;
-                flySx = 1 + 0.09 * Math.sin(u * Math.PI * 0.5);
-                flySy = 1 - 0.09 * Math.sin(u * Math.PI * 0.5);
-              } else if (elapsed < 0.36) {
-                const u = (elapsed - 0.13) / 0.23;
-                const bell = Math.sin(u * Math.PI);
-                fCol = 3;
-                flySx = 1 - 0.08 * bell;
-                flySy = 1 + 0.10 * bell;
-              } else {
-                const u = (elapsed - 0.36) / 0.20;
-                fCol = u < 0.5 ? 1 : 0;
-                const settle = 1 - u;
-                flySx = 1 + 0.03 * settle;
-                flySy = 1 - 0.03 * settle;
-              }
-            } else if (!isMoving) {
-              flyKey = 'hover';
-              flyFlip = faceLeft;
-              // Đứng lơ lửng: giữ vững Frame 0, thỉnh thoảng (~2.8s) gió thoảng 1 nhịp ngắn để sống động không bị đơ!
-              const hc = this.animTime % 2.8;
-              fCol = hc > 2.45 ? 1 : 0;
-            } else {
-              // Bay di chuyển: giữ dáng khí động học vững chắc, chỉ phất gió/áo nhẹ theo nhịp thưa (~2.0s) tạo điểm nhấn!
-              const fc = this.animTime % 2.0;
-              fCol = fc < 1.50 ? 0 : fc < 1.75 ? 1 : 2;
-              if (this.facingDir === 'front') {
-                flyKey = 'front';
-              } else if (this.facingDir === 'back') {
-                flyKey = 'back';
-              } else if (this.facingDir === 'front_right') {
-                flyKey = 'front_right';
-              } else if (this.facingDir === 'front_left') {
-                flyKey = 'front_right';
-                flyFlip = true;
-              } else if (this.facingDir === 'back_right') {
-                flyKey = 'back_right';
-              } else if (this.facingDir === 'back_left') {
-                flyKey = 'back_right';
-                flyFlip = true;
-              } else if (this.facingDir === 'left') {
-                flyKey = 'right';
-                flyFlip = true;
-              } else {
-                flyKey = 'right';
-              }
-            }
-            const flyDef = GOKU_FLY_SHEETS[flyKey];
-            const flyImg = getGokuFlySheet(flyKey);
-            if (flyImg.complete && flyImg.naturalWidth > 0) {
-              const flySrc = getTransformedGokuSprite(flyImg, flyDef.cw, flyDef.ch, this.transformForm);
-              const fh = scaleH * flyDef.scale;
-              const fw = fh * (flyDef.cw / flyDef.ch);
-              const footPad = flyKey === 'hover' ? (10 / flyDef.ch) * fh : -14 * s;
-              const fy = baseFootY - fh + footPad;
-              const totSx = animSx * flySx;
-              const totSy = animSy * flySy;
-              // Chỉ bật vệt bóng mờ dư ảnh khi Xayda đang Biến hình (SSJ / Kaioken / SSG / UI); bay thường dùng vệt gió nhẹ đồng bộ cả 4 tộc!
-              if (isMoving && this.state.flying && this.flyLiftCur > 8 && this.transformForm !== 'none' && this.flyAfterimageTimer <= 0) {
-                this.flyAfterimageTimer = 0.05;
-                const ghostFilter =
-                  this.transformForm === 'ssj' ? 'brightness(1.28) sepia(0.55) saturate(2.2)'
-                  : this.transformForm === 'kaioken' ? 'brightness(1.15) sepia(0.6) hue-rotate(-45deg) saturate(2.4)'
-                  : this.transformForm === 'ssg' ? 'brightness(1.18) sepia(0.55) hue-rotate(-30deg) saturate(2.2)'
-                  : 'brightness(1.35) saturate(0.25)';
-                this.flyAfterimages.push({
-                  x: this.playerX,
-                  z: this.playerZ,
-                  lift: this.flyLiftCur,
-                  img: flySrc,
-                  sx: fCol * flyDef.cw,
-                  sy: 0,
-                  sw: flyDef.cw,
-                  sh: flyDef.ch,
-                  dw: fw,
-                  dh: fh,
-                  footPad,
-                  flip: flyFlip,
-                  lean: 0,
-                  life: 0.24,
-                  maxLife: 0.24,
-                  filter: ghostFilter,
-                });
-                if (this.flyAfterimages.length > 7) this.flyAfterimages.shift();
-              } else if (isMoving && this.state.flying && !this.ridingNimbus) {
-                // Vệt gió mảnh nhẹ nhàng khi Xayda bay thường (đồng bộ 4 hành tinh)
-                const moveAng = Math.atan2(this.moveDirZ, this.moveDirX);
-                ctx.save();
-                ctx.translate(p.x, fy + fh * 0.5);
-                ctx.rotate(moveAng);
-                ctx.strokeStyle = 'rgba(56, 189, 248, 0.40)';
-                ctx.lineWidth = Math.max(2, 2.5 * s);
-                ctx.lineCap = 'round';
-                for (let wi = -1; wi <= 1; wi++) {
-                  const wLen = (34 + ((this.animTime * 90 + wi * 17) % 22)) * s;
-                  const wy = wi * 14 * s;
-                  ctx.beginPath();
-                  ctx.moveTo(-18 * s, wy);
-                  ctx.lineTo(-18 * s - wLen, wy);
-                  ctx.stroke();
-                }
-                ctx.restore();
-              }
-              ctx.restore();
-              this.drawSilhouetteShadow(ctx, flySrc, fCol * flyDef.cw, 0, flyDef.cw, flyDef.ch, p.x + animOx, p.y, fw * totSx, fh * totSy, footPad, flyFlip, flyLift * s, 0.22);
-              ctx.save();
-              ctx.imageSmoothingEnabled = false;
-              if (finalGokuFilter) ctx.filter = finalGokuFilter;
-              if (totSx !== 1 || totSy !== 1 || animOx !== 0 || animOy !== 0) {
-                ctx.translate(p.x + animOx, baseFootY + animOy);
-                ctx.scale(totSx, totSy);
-                ctx.translate(-p.x, -baseFootY);
-              }
-              if (flyFlip) {
-                ctx.translate(p.x, 0);
-                ctx.scale(-1, 1);
-                ctx.drawImage(flySrc, fCol * flyDef.cw, 0, flyDef.cw, flyDef.ch, -fw / 2, fy, fw, fh);
-              } else {
-                ctx.drawImage(flySrc, fCol * flyDef.cw, 0, flyDef.cw, flyDef.ch, p.x - fw / 2, fy, fw, fh);
-              }
-            }
-            }
-          } else if (customFormSheet && customFormImg && customFormImg.complete && customFormImg.naturalWidth > 0) {
-            const wCol = isWalkingNow ? Math.floor(this.animTime * 9) % 4 : customFormSheet.idleCol;
-            const cw = customFormSheet.cw;
-            const ch = customFormSheet.ch;
-            const wh = scaleH * customFormSheet.scale;
-            const ww = wh * (cw / ch);
-            const wy = baseFootY - wh + (12 / ch) * wh;
-            const flipCustom =
-              this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left';
-            ctx.restore();
-            this.drawSilhouetteShadow(ctx, customFormImg, wCol * cw, 0, cw, ch, p.x + animOx, p.y, ww * animSx, wh * animSy, (12 / ch) * wh, flipCustom, flyLift * s, 0.25);
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            if (finalGokuFilter) ctx.filter = finalGokuFilter;
-            if (animSx !== 1 || animSy !== 1 || animOx !== 0 || animOy !== 0) {
-              ctx.translate(p.x + animOx, baseFootY + animOy);
-              ctx.scale(animSx, animSy);
-              ctx.translate(-p.x, -baseFootY);
-            }
-            if (flipCustom) {
-              ctx.translate(p.x, 0);
-              ctx.scale(-1, 1);
-              ctx.drawImage(customFormImg, wCol * cw, 0, cw, ch, -ww / 2, wy, ww, wh);
-            } else {
-              ctx.drawImage(customFormImg, wCol * cw, 0, cw, ch, p.x - ww / 2, wy, ww, wh);
-            }
-          } else {
-            const wCol = isWalkingNow ? Math.floor(this.animTime * 9) % 4 : 1;
-            const cw = walkSheet.cw;
-            const ch = walkSheet.ch;
-            const walkSrc = getTransformedGokuSprite(walkAtlas, cw, ch, this.transformForm);
-            const wh = scaleH * walkMeta.scale;
-            const ww = wh * (cw / ch) * (walkMeta.scaleX ?? 1);
-            const wy = baseFootY - wh + (12 / ch) * wh;
-            ctx.restore();
-            this.drawSilhouetteShadow(ctx, walkSrc, wCol * cw, 0, cw, ch, p.x + animOx, p.y, ww * animSx, wh * animSy, (12 / ch) * wh, Boolean(walkMeta.flipX), flyLift * s, 0.25);
-            ctx.save();
-            ctx.imageSmoothingEnabled = false;
-            if (finalGokuFilter) ctx.filter = finalGokuFilter;
-            if (animSx !== 1 || animSy !== 1 || animOx !== 0 || animOy !== 0) {
-              ctx.translate(p.x + animOx, baseFootY + animOy);
-              ctx.scale(animSx, animSy);
-              ctx.translate(-p.x, -baseFootY);
-            }
-            if (walkMeta.flipX) {
-              ctx.translate(p.x, 0);
-              ctx.scale(-1, 1);
-              ctx.drawImage(walkSrc, wCol * cw, 0, cw, ch, -ww / 2, wy, ww, wh);
-            } else {
-              ctx.drawImage(walkSrc, wCol * cw, 0, cw, ch, p.x - ww / 2, wy, ww, wh);
-            }
-          }
-        }
-        ctx.restore();
-      }
-    } else if (this.state.race === 'namek' && !this.playerDead) {
-      // ---- Chiến binh Namek 16-bit thật: bay 4 hướng khi bật F + đi bộ / đánh / 4 dáng tung chiêu ----
-      if (isAirborneVisual && this.drawRaceFlight(ctx, 'namek', p.x, p.y, drawY, s * this.giantNamekScale, isMoving, flyLift, this.giantNamekTimer > 0 ? `drop-shadow(1.5px 0 0 #4ade80) drop-shadow(-1.5px 0 0 #4ade80) drop-shadow(0 0 ${(5 + Math.sin(this.animTime * 7) * 2).toFixed(1)}px rgba(74,222,128,0.88))` : '')) {
-        this.drawPlayerBuffFx(ctx, p.x, drawY, s, 102 * s * this.giantNamekScale);
-        return;
-      }
-      const flipSide = this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left';
-      let sheetKey: NamekSheetKey;
-      let col = 0;
-      let flip = false;
-      if (this.giantNamekTransformTimer > 0) {
-        // Quá trình Khổng lồ hóa 4-frame (namek/giant_transform.png)
-        sheetKey = 'giant_transform';
-        const prog = Math.min(0.999, 1 - this.giantNamekTransformTimer / 0.72);
-        col = Math.floor(prog * 4);
-        flip = flipSide;
-      } else if (this.flurryLeft > 0) {
-        // Chuỗi Đấm Liên Hoàn 4-frame tốc độ cao (namek/flurry.png)
-        sheetKey = 'flurry';
-        col = Math.floor(this.animTime * 16) % 4;
-        flip = this.flurryDir.dx < -0.05;
-      } else if (this.namekCastAnim) {
-        // 4 dáng tung chưởng/phép Namek (Masenko, Trị thương, Sô cô la, Ma Phong Ba)
-        sheetKey = this.namekCastAnim.key;
-        const prog = Math.min(0.999, this.namekCastAnim.timer / Math.max(0.01, this.namekCastAnim.dur));
-        col = Math.floor(prog * 4);
-        flip = this.namekCastAnim.flipX;
-      } else if (this.playerHurtTimer > 0) {
-        // Trúng đòn: action frame 3
-        sheetKey = 'action';
-        col = 3;
-        flip = this.playerHurtDir < 0;
-      } else if (this.meleeSlashTimer > 0) {
-        // Đánh cận chiến: action frame 1 (đấm) -> frame 2 (đá)
-        sheetKey = 'action';
-        const prog = 1 - Math.max(0, this.meleeSlashTimer / Math.max(0.01, this.meleeSlashDur));
-        col = prog < 0.5 ? 1 : 2;
-        flip = this.meleeDirX < -0.05;
-      } else {
-        if (this.facingDir === 'front') {
-          sheetKey = 'down';
-          col = isMoving ? Math.floor(this.animTime * 9) % NAMEK_SHEET_FRAMES : 0;
-        } else if (this.facingDir === 'back') {
-          sheetKey = 'up';
-          col = isMoving ? Math.floor(this.animTime * 9) % NAMEK_SHEET_FRAMES : 0;
-        } else {
-          // Đứng im quay ngang dùng dáng thủ thế vững chắc (action frame 0), khi di chuyển mới dùng right!
-          sheetKey = isMoving ? 'right' : 'action';
-          col = isMoving ? Math.floor(this.animTime * 9) % NAMEK_SHEET_FRAMES : 0;
-          flip = flipSide;
-        }
-      }
-      const def = NAMEK_SPRITE_SHEETS[sheetKey];
-      const img = getNamekSprite(sheetKey);
-      if (img.complete && img.naturalWidth > 0) {
-        const cw = def.cw;
-        const ch = def.ch;
-        const sh = 102 * s * this.giantNamekScale;
-        const sw = sh * (cw / ch);
-        const footPad = (8 / ch) * sh;
-        const sy = drawY - sh + footPad;
-        this.drawSilhouetteShadow(ctx, img, col * cw, 0, cw, ch, p.x, p.y, sw, sh, footPad, flip, flyLift * s, 0.25);
-        ctx.save();
-        if (this.giantNamekTimer > 0) {
-          const gGlow = (5 + Math.sin(this.animTime * 7) * 2).toFixed(1);
-          ctx.filter = `drop-shadow(1.5px 0 0 #4ade80) drop-shadow(-1.5px 0 0 #4ade80) drop-shadow(0 1.5px 0 #4ade80) drop-shadow(0 -1.5px 0 #4ade80) drop-shadow(0 0 ${gGlow}px rgba(74,222,128,0.88))`;
-        }
-        ctx.imageSmoothingEnabled = false;
-        if (this.playerHurtTimer > 0) ctx.filter = 'brightness(1.3)';
-        if (flip) {
-          ctx.translate(p.x, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(img, col * cw, 0, cw, ch, -sw / 2, sy, sw, sh);
-        } else {
-          ctx.drawImage(img, col * cw, 0, cw, ch, p.x - sw / 2, sy, sw, sh);
-        }
-        ctx.restore();
-      }
-    } else if (this.state.race === 'earth') {
-      // ---- Chiến binh Trái Đất 16-bit: bay 4 hướng khi bật F + đi bộ / đánh / hurt / 6 dáng tung chiêu ----
-      if (isAirborneVisual && !this.playerDead && this.drawRaceFlight(ctx, 'earth', p.x, p.y, drawY, s, isMoving, flyLift, this.earthKaiokenTimer > 0 ? `drop-shadow(1.5px 0 0 #ef4444) drop-shadow(-1.5px 0 0 #ef4444) drop-shadow(0 0 ${(6 + Math.sin(this.animTime * 10) * 2).toFixed(1)}px rgba(239,68,68,0.9))` : '')) {
-        this.drawPlayerBuffFx(ctx, p.x, drawY, s, 102 * s);
-        return;
-      }
-      const flipSide = this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left';
-      let sheetKey: EarthSheetKey | null = null;
-      let col = 0;
-      let flip = false;
-      if (this.earthCastAnim) {
-        sheetKey = this.earthCastAnim.key;
-        const def = EARTH_SPRITE_SHEETS[sheetKey];
-        const prog = Math.min(0.999, this.earthCastAnim.timer / Math.max(0.01, this.earthCastAnim.dur));
-        if (sheetKey === 'cast_spirit_bomb' && this.earthSpiritBomb) {
-          // Đồng bộ 100% khung hình nhân vật với các pha Quả Cầu Kênh Khi:
-          // 0..25% giơ tay lên (frame 0) -> 25..84% gồng tụ lực (frame 1) -> 84..100% lấy đà kéo tay (frame 2) -> vừa ném (frame 3)!
-          if (!this.earthSpiritBomb.launched) {
-            const spP = Math.min(1, this.earthSpiritBomb.timer / Math.max(0.01, this.earthSpiritBomb.chargeDur));
-            col = spP < 0.25 ? 0 : spP < 0.84 ? 1 : 2;
-          } else {
-            col = 3;
-          }
-        } else {
-          col = Math.floor(prog * def.frames);
-        }
-        flip = this.earthCastAnim.flipX;
-      } else if (this.playerHurtTimer > 0) {
-        // Bị dính đòn & giật lùi: chạy mượt 4 frame hurt.png (nhăn mặt ngả sau -> trượt chân -> chống đỡ -> đứng dậy)
-        sheetKey = 'hurt';
-        const hProg = 1 - Math.max(0, this.playerHurtTimer / Math.max(0.01, this.playerHurtDur));
-        col = Math.min(3, Math.floor(hProg * 4));
-        flip = this.playerHurtDir > 0;
-      } else if (this.meleeSlashTimer > 0) {
-        // Đấm Dragon: đòn đấm nhanh (frame 1 -> 2) và đòn kết đá cao (frame 3) ở nhịp combo
-        sheetKey = 'action';
-        const prog = 1 - Math.max(0, this.meleeSlashTimer / Math.max(0.01, this.meleeSlashDur));
-        col = prog < 0.35 ? 1 : this.comboStep % 3 === 2 ? 3 : 2;
-        flip = this.meleeDirX < -0.05;
-      } else {
-        if (this.facingDir === 'front') {
-          sheetKey = 'walk_down';
-          col = isMoving ? Math.floor(this.animTime * 9) % 4 : 0;
-        } else if (this.facingDir === 'back') {
-          sheetKey = 'walk_up';
-          col = isMoving ? Math.floor(this.animTime * 9) % 4 : 0;
-        } else {
-          // Đứng im quay ngang dùng dáng thủ thế vững chắc (action frame 0), khi chạy mới dùng walk_right!
-          sheetKey = isMoving ? 'walk_right' : 'action';
-          col = isMoving ? Math.floor(this.animTime * 9) % 4 : 0;
-          flip = flipSide;
-        }
-      }
-      const sheetDef = EARTH_SPRITE_SHEETS[sheetKey];
-      const sheetImg = getEarthSprite(sheetKey);
-      if (sheetImg.complete && sheetImg.naturalWidth > 0) {
-        const cw = sheetDef.cw;
-        const ch = sheetDef.ch;
-        const sh = 102 * s;
-        const sw = sh * (cw / ch);
-        const footPad = (8 / ch) * sh;
-        // Bay lơ lửng lên không trung mượt mà khi đang tụ & ném Quả Cầu Kênh Khi!
-        let sbLift = 0;
-        if (this.earthCastAnim && this.earthCastAnim.key === 'cast_spirit_bomb') {
-          const tp = Math.min(1, this.earthCastAnim.timer / Math.max(0.01, this.earthCastAnim.dur));
-          if (tp < 0.72) {
-            sbLift = (16 + Math.sin(Math.min(1, tp / 0.55) * Math.PI * 0.5) * 32) * s + Math.sin(this.animTime * 9) * 3 * s;
-          } else {
-            sbLift = 48 * s * Math.max(0, 1 - (tp - 0.72) / 0.28);
-          }
-        }
-        const sy = drawY - sbLift - sh + footPad;
-        this.drawSilhouetteShadow(ctx, sheetImg, col * cw, 0, cw, ch, p.x, p.y, sw, sh, footPad, flip, flyLift * s + sbLift, 0.25);
-        ctx.save();
-        if (this.earthKaiokenTimer > 0) {
-          const kGlow = (6 + Math.sin(this.animTime * 10) * 2).toFixed(1);
-          ctx.filter = `drop-shadow(1.5px 0 0 #ef4444) drop-shadow(-1.5px 0 0 #ef4444) drop-shadow(0 1.5px 0 #ef4444) drop-shadow(0 -1.5px 0 #ef4444) drop-shadow(0 0 ${kGlow}px rgba(239,68,68,0.9))`;
-        }
-        ctx.imageSmoothingEnabled = false;
-        if (this.playerHurtTimer > 0 && this.earthKaiokenTimer <= 0) ctx.filter = 'brightness(1.3)';
-        if (flip) {
-          ctx.translate(p.x, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(sheetImg, col * cw, 0, cw, ch, -sw / 2, sy, sw, sh);
-        } else {
-          ctx.drawImage(sheetImg, col * cw, 0, cw, ch, p.x - sw / 2, sy, sw, sh);
-        }
-        ctx.restore();
-      } else {
-        // Fallback khi chưa có ảnh sprite Trái Đất
-        const sprites = getEarthSprites();
-        const img = sprites[this.facingDir] || sprites.front;
-        const sh = (this.state.fused ? 108 : this.state.transformed ? 102 : 96) * s;
-        const sw = sh * (256 / 306);
-        if (img && img.complete && img.naturalWidth > 0) {
-          ctx.drawImage(img, p.x - sw / 2, drawY - sh + 8 * s, sw, sh);
-        }
-      }
-    } else if (this.state.race === 'frieza') {
-      // ---- Hoàng Đế Vũ Trụ Frieza 16-bit: bay 4 hướng (cả dạng gốc & Golden!) + 8-frame 4 hướng + action/hurt/tung chiêu ----
-      const isGolden = this.friezaGoldenTimer > 0;
-      if (isAirborneVisual && !this.playerDead) {
-        if (isGolden) {
-          const gImg = getSkillVfxAnimImg('frieza_golden_aura');
-          if (gImg.complete && gImg.naturalWidth > 0) {
-            const gd = 165 * s;
-            const gf = (this.animTime * 11) % 4;
-            ctx.save();
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.imageSmoothingEnabled = false;
-            drawSmoothStripFrame(ctx, gImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, gf, p.x - gd / 2, drawY - gd * 0.78, gd, gd, true, 0.85);
-            ctx.restore();
-          }
-        }
-        if (this.drawRaceFlight(ctx, isGolden ? 'frieza_golden' : 'frieza', p.x, p.y, drawY, s, isMoving, flyLift, isGolden ? `drop-shadow(0 0 ${(6 + Math.sin(this.animTime * 10) * 2).toFixed(1)}px rgba(250,204,21,0.85))` : '')) {
-          this.drawPlayerBuffFx(ctx, p.x, drawY, s, 104 * s);
-          return;
-        }
-      }
-      const flipSide = this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left';
-      let desiredKey: FriezaSheetKey = 'walk_down';
-      let col = 0;
-      let flip = false;
-      if (this.friezaCastAnim) {
-        desiredKey = this.friezaCastAnim.key;
-        const def = FRIEZA_SPRITE_SHEETS[desiredKey];
-        const prog = Math.min(0.999, this.friezaCastAnim.timer / Math.max(0.01, this.friezaCastAnim.dur));
-        col = Math.min(def.frames - 1, Math.floor(prog * def.frames));
-        flip = this.friezaCastAnim.flipX;
-      } else if (this.playerHurtTimer > 0) {
-        desiredKey = 'hurt';
-        const hProg = 1 - Math.max(0, this.playerHurtTimer / Math.max(0.01, this.playerHurtDur));
-        col = Math.min(3, Math.floor(hProg * 4));
-        flip = this.playerHurtDir > 0;
-      } else if (this.meleeSlashTimer > 0) {
-        desiredKey = 'action';
-        const prog = 1 - Math.max(0, this.meleeSlashTimer / Math.max(0.01, this.meleeSlashDur));
-        col = prog < 0.35 ? 1 : this.comboStep % 3 === 2 ? 3 : 2;
-        flip = this.meleeDirX < -0.05;
-      } else if (isMoving) {
-        if (this.facingDir === 'front') desiredKey = 'walk_down';
-        else if (this.facingDir === 'back') desiredKey = 'walk_up';
-        else {
-          desiredKey = 'walk_right';
-          flip = flipSide;
-        }
-        col = Math.floor(this.animTime * 11) % 8;
-      } else {
-        if (this.facingDir === 'front') {
-          desiredKey = 'walk_down';
-          col = 0;
-        } else if (this.facingDir === 'back') {
-          desiredKey = 'walk_up';
-          col = 0;
-        } else {
-          // Đứng im quay ngang dùng dáng khoanh tay ngạo nghễ (action frame 0)
-          desiredKey = 'action';
-          col = 0;
-          flip = flipSide;
-        }
-      }
-      const { key: resolvedKey, img: fImg } = getFriezaSheetOrIdle(desiredKey, isGolden);
-      const fDef = FRIEZA_SPRITE_SHEETS[resolvedKey];
-      const safeCol = Math.min(fDef.frames - 1, col);
-      if (fImg.complete && fImg.naturalWidth > 0) {
-        const cw = fDef.cw;
-        const ch = fDef.ch;
-        const sh = 104 * s;
-        const sw = sh * (cw / ch);
-        const footPad = (6 / ch) * sh;
-        let skyLift = 0;
-        if (this.friezaCastAnim && this.friezaCastAnim.key === 'cast_sky') {
-          const tp = Math.min(1, this.friezaCastAnim.timer / Math.max(0.01, this.friezaCastAnim.dur));
-          skyLift = (18 + Math.sin(Math.min(1, tp / 0.5) * Math.PI * 0.5) * 34) * s * (tp > 0.78 ? Math.max(0, 1 - (tp - 0.78) / 0.22) : 1);
-        }
-        const sy = drawY - skyLift - sh + footPad;
-        this.drawSilhouetteShadow(ctx, fImg, safeCol * cw, 0, cw, ch, p.x, p.y, sw, sh, footPad, flip, flyLift * s + skyLift, 0.25);
-
-        // Hào quang Golden Frieza phía sau chân nhân vật
-        if (isGolden) {
-          const gImg = getSkillVfxAnimImg('frieza_golden_aura');
-          if (gImg.complete && gImg.naturalWidth > 0) {
-            const gd = 165 * s;
-            const gf = (this.animTime * 11) % 4;
-            ctx.save();
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.imageSmoothingEnabled = false;
-            drawSmoothStripFrame(ctx, gImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, gf, p.x - gd / 2, drawY - skyLift - gd * 0.82, gd, gd, true, 0.88);
-            ctx.restore();
-          }
-        }
-
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        if (isGolden) {
-          // Dùng bộ sprite Golden Frieza vàng-tím thật, chỉ thêm hào quang viền vàng nhẹ (KHÔNG tô sepia đè lên giáp tím!)
-          const gGlow = (6 + Math.sin(this.animTime * 10) * 2).toFixed(1);
-          ctx.filter = `drop-shadow(0 0 ${gGlow}px rgba(250,204,21,0.85))`;
-        } else if (this.playerHurtTimer > 0) {
-          ctx.filter = 'brightness(1.32)';
-        }
-        if (flip) {
-          ctx.translate(p.x, 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(fImg, safeCol * cw, 0, cw, ch, -sw / 2, sy, sw, sh);
-        } else {
-          ctx.drawImage(fImg, safeCol * cw, 0, cw, ch, p.x - sw / 2, sy, sw, sh);
-        }
-        ctx.restore();
-      }
-    } else {
-      const portraitSrc = '/assets/portraits/namek.jpg';
-      const img = getPortraitImg(portraitSrc);
-      // Giant Namek: phóng to nhân vật Namek quanh chân (~1.65x) khi Khổng lồ hóa
-      const giantScale = this.state.race === 'namek' ? this.giantNamekScale : 1;
-      ctx.save();
-      if (giantScale !== 1) {
-        ctx.translate(p.x, drawY);
-        ctx.scale(giantScale, giantScale);
-        ctx.translate(-p.x, -drawY);
-      }
-      const r = 30 * s;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(p.x, drawY - r, r, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      if (img.complete) ctx.drawImage(img, p.x - r, drawY - r * 2, r * 2, r * 2);
-      ctx.restore();
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(p.x, drawY - r, r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-
-    // Scouter Lock-On Reticle on the currently targeted mob (Tab to cycle!)
-    if (this.targetedMobId) {
-      const tm = this.mobs.find((x) => x.id === this.targetedMobId && x.hp > 0);
-      if (tm) {
-        const tp = this.worldToScreen(tm.x, tm.z);
-        const s = this.pxPerUnit / 26;
-        const col = tm.isBoss ? '#f59e0b' : '#22c55e';
-        const pulse = 1 + Math.sin(this.animTime * 7) * 0.06;
-        const rx = (tm.isBoss ? 34 : 22) * s * pulse;
-        const ry = (tm.isBoss ? 14 : 9.5) * s * pulse;
-        const boxH = (tm.isBoss ? 86 : 56) * s;
-        const boxW = (tm.isBoss ? 68 : 44) * s;
-        const bx = tp.x;
-        const by = tp.y - boxH * 0.48;
-        const brk = 8 * s;
-
-        ctx.save();
-        // Ground target ring
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.72;
-        ctx.lineWidth = Math.max(1.5, 2 * s);
-        ctx.setLineDash([6 * s, 4 * s]);
-        ctx.lineDashOffset = -this.animTime * 22;
-        ctx.beginPath();
-        ctx.ellipse(tp.x, tp.y + 1 * s, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        // 4 crisp Scouter corner brackets around mob silhouette
-        ctx.globalAlpha = 0.92;
-        ctx.lineWidth = Math.max(1.8, 2.2 * s);
-        const l = bx - boxW / 2;
-        const r = bx + boxW / 2;
-        const t = by - boxH / 2;
-        const b = by + boxH / 2;
-        ctx.beginPath();
-        // Top-left
-        ctx.moveTo(l, t + brk); ctx.lineTo(l, t); ctx.lineTo(l + brk, t);
-        // Top-right
-        ctx.moveTo(r - brk, t); ctx.lineTo(r, t); ctx.lineTo(r, t + brk);
-        // Bottom-left
-        ctx.moveTo(l, b - brk); ctx.lineTo(l, b); ctx.lineTo(l + brk, b);
-        // Bottom-right
-        ctx.moveTo(r - brk, b); ctx.lineTo(r, b); ctx.lineTo(r, b - brk);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // Upgraded Ki Guard Barrier (layered hexagonal energy dome + reactive shockwave ripples on block!)
-    if (this.state.guarding) {
-      const gx = p.x;
-      const gy = drawY - 40 * s;
-      const rad = (44 + Math.sin(this.animTime * 11) * 1.8) * s;
-      ctx.save();
-      const grad = ctx.createRadialGradient(gx, gy, rad * 0.2, gx, gy, rad);
-      grad.addColorStop(0, 'rgba(186, 230, 253, 0.06)');
-      grad.addColorStop(0.72, 'rgba(56, 189, 248, 0.22)');
-      grad.addColorStop(1, 'rgba(125, 211, 252, 0.52)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(gx, gy, rad, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Outer crisp barrier ring
-      ctx.strokeStyle = '#7dd3fc';
-      ctx.lineWidth = Math.max(2, 2.6 * s);
-      ctx.beginPath();
-      ctx.arc(gx, gy, rad, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Rotating hexagonal energy lattice
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
-      ctx.lineWidth = Math.max(1, 1.4 * s);
-      const rot = this.animTime * 0.9;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = rot + (i / 6) * Math.PI * 2;
-        const hx = gx + Math.cos(a) * rad * 0.78;
-        const hy = gy + Math.sin(a) * rad * 0.78;
-        if (i === 0) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Active Gathering progress bar & Active Fishing Rod + Bobber visual!
-    if (this.gatherCast) {
-      const pct = Math.min(1, this.gatherCast.timer / this.gatherCast.dur);
-      ctx.save();
-      const bw = 64 * s;
-      const bx = p.x - bw / 2;
-      const by = drawY - 104 * s;
-      ctx.fillStyle = 'rgba(11, 16, 26, 0.88)';
-      ctx.fillRect(bx, by, bw, 7 * s);
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(bx + 1, by + 1, (bw - 2) * pct, 7 * s - 2);
-      ctx.restore();
-    }
-    if (this.fishingState) {
-      const bp = this.worldToScreen(this.fishingState.spotX, this.fishingState.spotZ);
-      const isBite = this.fishingState.phase === 'bite';
-      const bobY = isBite ? Math.sin(this.animTime * 38) * 4.5 * s : Math.sin(this.animTime * 2.6) * 2.2 * s;
-      // Connect curved taut fishing line directly from Goku's pixel rod tip down to the bobber!
-      const rodTipX = p.x + (isBite ? 36 : 38) * s;
-      const rodTipY = drawY - (isBite ? 60 : 52) * s + Math.sin(this.animTime * (isBite ? 36 : 2.4)) * (isBite ? 2.5 : 1.2) * s;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(241, 245, 249, 0.78)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(rodTipX, rodTipY);
-      const midX = (rodTipX + bp.x) * 0.5;
-      const midY = (rodTipY + bp.y + bobY) * 0.5 + (isBite ? 0 : 12 * s);
-      ctx.quadraticCurveTo(midX, midY, bp.x, bp.y + bobY);
-      ctx.stroke();
-
-      // Gentle concentric water ripple around bobber
-      const calmRip = (this.animTime * (isBite ? 3.5 : 0.9)) % 1;
-      ctx.strokeStyle = `rgba(224, 242, 254, ${((1 - calmRip) * (isBite ? 0.9 : 0.45)).toFixed(2)})`;
-      ctx.lineWidth = isBite ? 2 : 1.2;
-      ctx.beginPath();
-      ctx.ellipse(bp.x, bp.y + 2 * s, (5 + calmRip * (isBite ? 20 : 12)) * s, (2 + calmRip * (isBite ? 7.5 : 4.2)) * s, 0, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Red-white bobber
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(bp.x, bp.y + bobY, 4 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(bp.x - 2 * s, bp.y + bobY - 3 * s, 4 * s, 2.5 * s);
-      if (isBite) {
-        // Animated splashing water droplets around bobber!
-        ctx.fillStyle = '#e0f2fe';
-        for (let i = 0; i < 5; i++) {
-          const dp = (this.animTime * 4.5 + i * 0.21) % 1;
-          const dx = Math.cos(i * 1.4 + 0.3) * (6 + dp * 14) * s;
-          const dy = -Math.sin(dp * Math.PI) * 14 * s;
-          ctx.globalAlpha = 1 - dp;
-          ctx.fillRect(Math.round(bp.x + dx), Math.round(bp.y + dy), Math.max(2, Math.round(2.5 * s)), Math.max(2, Math.round(2.5 * s)));
-        }
-        ctx.globalAlpha = 1;
-        ctx.textAlign = 'center';
-        ctx.font = `900 ${Math.max(12, Math.round(13 * s))}px system-ui, sans-serif`;
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#0f172a';
-        ctx.strokeText('! CÁ CẮN — BẤM [G] / SPACE !', p.x, drawY - 106 * s);
-        ctx.fillStyle = '#fde047';
-        ctx.fillText('! CÁ CẮN — BẤM [G] / SPACE !', p.x, drawY - 106 * s);
-      }
-      ctx.restore();
-    } else if (this.fishCelebrateTimer > 0) {
-      // Gleaming pixel fish arcing joyfully out of the water toward Goku on catch!
-      const cp = 1 - this.fishCelebrateTimer / 0.85;
-      const fx = p.x + (1 - cp) * 32 * s;
-      const fy = drawY - 24 * s - Math.sin(cp * Math.PI) * 58 * s;
-      ctx.save();
-      ctx.translate(fx, fy);
-      ctx.rotate(-0.6 + cp * 1.4);
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 9 * s, 4.5 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#bae6fd';
-      ctx.beginPath();
-      ctx.moveTo(7 * s, 0);
-      ctx.lineTo(13 * s, -4.5 * s);
-      ctx.lineTo(13 * s, 4.5 * s);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(-5 * s, -1.5 * s, 2 * s, 2 * s);
-      ctx.restore();
-    }
-
-    // Expanding reactive Guard Ripples whenever an enemy hit is blocked!
-    for (const gr of this.guardRipples) {
-      const rp = 1 - gr.life / gr.maxLife;
-      const gx = p.x + gr.dx * (12 + rp * 18) * s;
-      const gy = drawY - 40 * s + gr.dz * (6 + rp * 10) * s;
-      const rr = (36 + rp * 42) * s;
-      ctx.save();
-      ctx.globalAlpha = (1 - rp) * 0.9;
-      ctx.strokeStyle = rp < 0.35 ? '#ffffff' : '#38bdf8';
-      ctx.lineWidth = Math.max(1.5, (4.2 - rp * 3) * s);
-      ctx.beginPath();
-      ctx.arc(gx, gy, rr, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Hiệu ứng buff Xayda (Khiên năng lượng 16-bit, Tái tạo năng lượng, Huýt sáo, Chí Mạng)
-    const buffBodyH = this.state.race === 'namek' ? 102 * s * this.giantNamekScale : 96 * s;
-    this.drawPlayerBuffFx(ctx, p.x, drawY, s, buffBodyH);
+    return drawPlayerImpl.call(this, ctx);
   }
-
-  /** Vẽ hiệu ứng bay 4 hướng + đứng lơ lửng (phím F) chuẩn Goku cho Namek, Trái Đất, Frieza & Golden Frieza */
   private drawRaceFlight(
     ctx: CanvasRenderingContext2D,
     group: RaceFlyGroup,
@@ -13428,285 +9502,16 @@ export class World2D {
     flyLift: number,
     extraFilter: string
   ): boolean {
-    const faceLeft = this.facingDir === 'left' || this.facingDir === 'front_left' || this.facingDir === 'back_left';
-    let dir: RaceFlyDir = 'hover';
-    let flip = false;
-    let tilt = 0;
-    if (isMoving && !this.ridingNimbus) {
-      if (this.facingDir === 'front') {
-        dir = 'front';
-      } else if (this.facingDir === 'back') {
-        dir = 'back';
-      } else {
-        dir = 'right';
-        flip = faceLeft;
-        // Nghiêng nhẹ khí động học khi bay chéo lên/xuống
-        if (this.facingDir === 'front_right' || this.facingDir === 'front_left') tilt = flip ? -0.22 : 0.22;
-        else if (this.facingDir === 'back_right' || this.facingDir === 'back_left') tilt = flip ? 0.22 : -0.22;
-      }
-    } else {
-      dir = 'hover';
-      flip = faceLeft;
-    }
-
-    const def = RACE_FLY_SHEETS[group][dir];
-    const img = getRaceFlyImg(group, dir);
-    if (!img.complete || img.naturalWidth <= 0) return false;
-
-    const isHover = dir === 'hover';
-    // Giữ dáng bay vững chắc, chỉ điểm xuyết nhịp phất áo/đuôi nhẹ theo chu kỳ thưa để sống động mà không rối mắt!
-    const pulse = isHover ? (this.animTime % 2.8) : (this.animTime % 2.0);
-    const col = isHover
-      ? (pulse > 2.45 ? 1 : 0)
-      : (pulse < 1.50 ? 0 : pulse < 1.75 ? 1 : 2);
-    const baseH = 104 * s * def.scale;
-    const baseW = baseH * (def.cw / def.ch);
-    const hoverBob = Math.sin(this.animTime * (isHover ? 2.4 : 3.2)) * (isHover ? 2.6 : 1.6) * s;
-    const cy = drawY - baseH * 0.52 + hoverBob;
-
-    // Bóng đổ trên mặt đất thu nhỏ & mờ dần theo độ cao bay để tạo cảm giác đang bay tít trên trời!
-    const altFrac = Math.min(1, flyLift / 78);
-    const shScale = 1 - altFrac * 0.38;
-    const shAlpha = 0.24 - altFrac * 0.10;
-    this.drawSilhouetteShadow(ctx, img, col * def.cw, 0, def.cw, def.ch, px + altFrac * 14 * s, groundY, baseW * shScale, baseH * shScale, 8 * s, flip, flyLift * s, shAlpha);
-
-    // Nếu đang cưỡi Cân Đẩu Vân (phím N) thì vẽ mây vàng dưới chân
-    if (this.ridingNimbus) {
-      const nimImg = getMapAssets().nimbus;
-      if (nimImg.complete && nimImg.naturalWidth > 0) {
-        const nf = Math.floor(this.animTime * 6.5) % 4;
-        const nimH = 44 * s;
-        const nimW = nimH * (225 / 121);
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(nimImg, nf * 225, 0, 225, 121, px - nimW / 2, drawY - nimH * 0.42 + hoverBob, nimW, nimH);
-        ctx.restore();
-      }
-    }
-
-    // Nếu đang ở trạng thái Biến hình / Cường hóa (Giant Namek / Kaioken / Golden Frieza) thì bật thêm vệt bóng mờ dư ảnh!
-    const isBuffedFlight =
-      (group === 'namek' && this.giantNamekTimer > 0) ||
-      (group === 'earth' && this.earthKaiokenTimer > 0) ||
-      group === 'frieza_golden';
-    if (isMoving && !this.ridingNimbus && this.state.flying && this.flyLiftCur > 8 && isBuffedFlight && this.flyAfterimageTimer <= 0) {
-      this.flyAfterimageTimer = 0.055;
-      const ghostFilter =
-        group === 'namek' ? 'brightness(1.15) sepia(0.55) hue-rotate(75deg) saturate(2.2)' :
-        group === 'earth' ? 'brightness(1.15) sepia(0.65) hue-rotate(-45deg) saturate(2.5)' :
-        'brightness(1.25) sepia(0.55) saturate(2.2)';
-      this.flyAfterimages.push({
-        x: this.playerX,
-        z: this.playerZ,
-        lift: this.flyLiftCur,
-        img,
-        sx: col * def.cw,
-        sy: 0,
-        sw: def.cw,
-        sh: def.ch,
-        dw: baseW,
-        dh: baseH,
-        footPad: hoverBob - baseH * 0.02,
-        flip,
-        lean: 0,
-        life: 0.22,
-        maxLife: 0.22,
-        filter: ghostFilter,
-      });
-      if (this.flyAfterimages.length > 7) this.flyAfterimages.shift();
-    }
-
-    // Luồng gió / vệt khí bay tốc độ cao phía sau khi đang bay di chuyển
-    if (isMoving && !this.ridingNimbus) {
-      const trailColor =
-        group === 'namek' ? 'rgba(74, 222, 128, 0.38)' :
-        group === 'frieza_golden' ? 'rgba(250, 204, 21, 0.45)' :
-        group === 'frieza' ? 'rgba(192, 132, 252, 0.42)' :
-        'rgba(56, 189, 248, 0.42)';
-      const moveAng = Math.atan2(this.moveDirZ, this.moveDirX);
-      ctx.save();
-      ctx.translate(px, cy);
-      ctx.rotate(moveAng);
-      ctx.strokeStyle = trailColor;
-      ctx.lineWidth = Math.max(2, 2.6 * s);
-      ctx.lineCap = 'round';
-      for (let i = -1; i <= 1; i++) {
-        const len = (36 + ((this.animTime * 90 + i * 17) % 24)) * s;
-        const yy = i * 14 * s;
-        ctx.beginPath();
-        ctx.moveTo(-18 * s, yy);
-        ctx.lineTo(-18 * s - len, yy);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    if (extraFilter) ctx.filter = extraFilter;
-    else if (this.playerHurtTimer > 0) ctx.filter = 'brightness(1.32)';
-    ctx.translate(px, cy);
-    if (Math.abs(tilt) > 0.001) ctx.rotate(tilt);
-    if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(img, col * def.cw, 0, def.cw, def.ch, -baseW / 2, -baseH / 2, baseW, baseH);
-    ctx.restore();
-    return true;
+    return drawRaceFlightImpl.call(this, ctx, group, px, groundY, drawY, s, isMoving, flyLift, extraFilter);
   }
-
   private drawPlayerBuffFx(ctx: CanvasRenderingContext2D, px: number, footY: number, s: number, bodyH: number) {
-    const t = this.animTime;
-    const cy = footY - bodyH * 0.48;
-
-    // 2. Huýt sáo (+35% Max HP suốt 20s): 4-frame VFX hào quang sinh lực xanh ngọc + tim/+ bay lên quanh người!
-    if (this.whistleTimer > 0) {
-      const wbImg = getSkillVfxAnimImg('whistle_buff');
-      const d = Math.max(bodyH * 1.42, 134 * s);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      if (wbImg.complete && wbImg.naturalWidth > 0) {
-        drawSmoothStripFrame(ctx, wbImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, (t * 6.5) % 4, px - d / 2, footY - d * 0.84, d, d, true, 0.86);
-      } else {
-        const rp = (t * 1.4) % 1;
-        ctx.strokeStyle = `rgba(34, 211, 238, ${((1 - rp) * 0.72).toFixed(2)})`;
-        ctx.lineWidth = Math.max(1.5, 2.5 * s);
-        ctx.beginPath();
-        ctx.ellipse(px, footY, (22 + rp * 34) * s, (8 + rp * 12) * s, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 3b. Kaioken (Earth): hào quang đỏ rực bốc quanh thân
-    if (this.earthKaiokenTimer > 0) {
-      const kImg = getSkillVfxAnimImg('kaioken_aura');
-      const pulse = 1 + Math.sin(t * 12) * 0.03;
-      const d = Math.max(bodyH * 1.8, 172 * s) * pulse;
-      const alpha = this.earthKaiokenTimer < 1.0 ? 0.45 + Math.sin(t * 26) * 0.3 : 0.9;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      if (kImg.complete && kImg.naturalWidth > 0) {
-        drawSmoothStripFrame(ctx, kImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, (t * 8.0) % 4, px - d / 2, footY + 6 * s - d * 0.9, d, d, true, alpha);
-      } else {
-        for (let i = 0; i < 9; i++) {
-          const ph = (t * 2.2 + i * 0.111) % 1;
-          const fx = px + Math.sin(i * 2.1 + t * 3.2) * bodyH * 0.3;
-          const fy = footY - ph * bodyH * 1.35;
-          ctx.globalAlpha = (1 - ph) * 0.72;
-          ctx.fillStyle = i % 3 === 0 ? '#fca5a5' : i % 3 === 1 ? '#ef4444' : '#f87171';
-          ctx.fillRect(Math.round(fx), Math.round(fy), Math.max(2, 3 * s), Math.max(4, (6 + (1 - ph) * 12) * s));
-        }
-      }
-      ctx.restore();
-    }
-
-    // 3c. Golden Frieza: fallback pixelFx hào quang vàng-tím khi chưa có ảnh frieza_golden_aura_anim.png
-    // (khi đã có ảnh thì drawPlayer vẽ lớp VFX golden_aura rực phía sau nhân vật)
-    if (this.friezaGoldenTimer > 0) {
-      const gImg = getSkillVfxAnimImg('frieza_golden_aura');
-      const pulse = 1 + Math.sin(t * 11) * 0.035;
-      const d = Math.max(bodyH * 1.95, 184 * s) * pulse;
-      const alpha = this.friezaGoldenTimer < 1.0 ? 0.45 + Math.sin(t * 26) * 0.3 : 0.92;
-      if (!gImg.complete || gImg.naturalWidth <= 0) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      {
-        // Fallback pixelFx: lửa khí vàng pha tím bốc lên + vòng hào quang dưới chân
-        const grd = ctx.createRadialGradient(px, cy, 4, px, cy, bodyH * 0.95);
-        grd.addColorStop(0, `rgba(250, 204, 21, ${(0.34 * alpha).toFixed(2)})`);
-        grd.addColorStop(0.6, `rgba(232, 121, 249, ${(0.2 * alpha).toFixed(2)})`);
-        grd.addColorStop(1, 'rgba(126, 34, 206, 0)');
-        ctx.fillStyle = grd;
-        ctx.beginPath();
-        ctx.arc(px, cy, bodyH * 0.95, 0, Math.PI * 2);
-        ctx.fill();
-        for (let i = 0; i < 12; i++) {
-          const ph = (t * 2.3 + i * 0.083) % 1;
-          const fx = px + Math.sin(i * 1.9 + t * 3.4) * bodyH * 0.34;
-          const fy = footY - ph * bodyH * 1.42;
-          ctx.globalAlpha = (1 - ph) * 0.8;
-          ctx.fillStyle = i % 3 === 0 ? '#fef08a' : i % 3 === 1 ? '#facc15' : '#e879f9';
-          ctx.fillRect(Math.round(fx), Math.round(fy), Math.max(2, 3.2 * s), Math.max(4, (7 + (1 - ph) * 13) * s));
-        }
-        ctx.globalAlpha = alpha * 0.8;
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = Math.max(1.6, 2.6 * s);
-        ctx.beginPath();
-        ctx.ellipse(px, footY, (30 + Math.sin(t * 6) * 4) * s, (11 + Math.sin(t * 6) * 1.5) * s, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-      }
-    }
-
-    // 3. Tái tạo năng lượng: 4-frame hào quang lửa sinh lực xanh-vàng bốc cao quanh thân (đáy vòng khớp sát chân!)
-    if (this.regenTimer > 0) {
-      const regImg = getSkillVfxAnimImg('regen');
-      const pulse = 1 + Math.sin(t * 10) * 0.025;
-      const rw = Math.max(bodyH * 1.56, 148 * s) * pulse;
-      const rh = Math.max(bodyH * 1.68, 162 * s) * pulse;
-      const topY = footY + 4 * s - rh * 0.80;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      if (regImg.complete && regImg.naturalWidth > 0) {
-        drawSmoothStripFrame(ctx, regImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, (t * 8.0) % 4, px - rw / 2, topY, rw, rh, true, 0.94);
-      } else {
-        ctx.strokeStyle = 'rgba(74, 222, 128, 0.78)';
-        ctx.lineWidth = Math.max(1.5, 2.2 * s);
-        ctx.beginPath();
-        ctx.ellipse(px, footY - 2 * s, (26 + Math.sin(t * 8) * 3) * s, 10 * s, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 4. Khiên năng lượng (miễn nhiễm 100% ST): mọc từ vòng lục giác dưới chân đi lên trùm kín toàn thân (cả Goku & Khỉ Đột!)
-    if (this.energyShieldTimer > 0) {
-      const shieldImg = getSkillVfxAnimImg('shield');
-      const pulse = 1 + Math.sin(t * 8) * 0.02;
-      const shW = Math.max(bodyH * 1.42, 132 * s) * pulse;
-      const shH = Math.max(bodyH * 1.46, 140 * s) * pulse;
-      const domeTopY = footY + 14 * s - shH * 0.92;
-      const elapsed = Math.max(0, this.energyShieldMaxTimer - this.energyShieldTimer);
-      // 0..0.42s: mọc dần từ chân (frame 0 -> 1 -> 2 -> 3), sau đó giữ ổn định ở frame 3 (nhịp sáng nhẹ)
-      const fFloat = elapsed < 0.42 ? (elapsed / 0.42) * 3 : 3;
-      const alpha = this.energyShieldTimer < 1.0 ? 0.55 + Math.sin(t * 28) * 0.35 : 0.92;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      if (shieldImg.complete && shieldImg.naturalWidth > 0) {
-        drawSmoothStripFrame(ctx, shieldImg, SKILL_VFX_ANIM_SIZE, SKILL_VFX_ANIM_SIZE, 4, fFloat, px - shW / 2, domeTopY, shW, shH, false, alpha);
-      } else {
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 3 * s;
-        ctx.beginPath();
-        ctx.arc(px, cy, shW * 0.42, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 5. Cường hóa Chí Mạng (critCharges 1..3): ngôi sao vàng quay quanh thân
-    if (this.critCharges > 0) {
-      ctx.save();
-      ctx.fillStyle = '#fde047';
-      ctx.strokeStyle = '#92400e';
-      ctx.lineWidth = 1.2;
-      for (let i = 0; i < this.critCharges; i++) {
-        const ang = t * 4.5 + (i * Math.PI * 2) / this.critCharges;
-        const ox = px + Math.cos(ang) * 24 * s;
-        const oy = footY - bodyH - 8 * s + Math.sin(ang) * 5 * s;
-        const r = 4 * s;
-        ctx.beginPath();
-        ctx.arc(ox, oy, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    return drawPlayerBuffFxImpl.call(this, ctx, px, footY, s, bodyH);
   }
-
   private pushHudProjections(dt: number) {
     const s = this.pxPerUnit / 26;
-    const mobsHud: MobHudProjection[] = this.mobs
+    const customLayout = this.getActiveCustomLayout();
+    const visibleMobs = this.mobs;
+    const mobsHud: MobHudProjection[] = visibleMobs
       .filter((m) => m.hp > 0)
       .map((m) => {
         const sp = this.worldToScreen(m.x, m.z);
@@ -13748,7 +9553,16 @@ export class World2D {
     const curPlanet = getPlanetForZoneId(this.state.zoneId);
     const curWp = getWaypointById(this.state.zoneId);
     const portals: { x: number; z: number; label: string; angle: number }[] = [];
-    if (curWp) {
+    if (customLayout) {
+      // Thế Giới Mở: chỉ hướng tới tâm 3 khu còn lại (toạ độ tương đối quanh nhân vật)
+      for (const zid in EARTH_ZONE_LAYOUTS) {
+        if (zid === this.activeCustomZoneId) continue;
+        const lz = EARTH_ZONE_LAYOUTS[zid];
+        const dx = lz.center.x - this.playerX;
+        const dz = lz.center.z - this.playerZ;
+        portals.push({ x: dx, z: dz, label: lz.bannerTitle, angle: Math.atan2(dz, dx) });
+      }
+    } else if (curWp) {
       for (const nid of curWp.connectedTo) {
         const n = getWaypointById(nid);
         if (!n) continue;
@@ -13763,8 +9577,10 @@ export class World2D {
       playerX: this.playerX,
       playerZ: this.playerZ,
       playerYaw: this.playerYaw,
-      mobs: this.mobs.filter((m) => m.hp > 0).map((m) => ({ x: m.x, z: m.z, isBoss: m.isBoss })),
-      balls: this.state.dragonBalls.filter((b) => !b.collected && Math.hypot(b.x, b.z) <= 45).map((b) => ({ x: b.x, z: b.z, star: b.star })),
+      mobs: visibleMobs.filter((m) => m.hp > 0).map((m) => ({ x: m.x, z: m.z, isBoss: m.isBoss })),
+      balls: customLayout
+        ? []
+        : this.state.dragonBalls.filter((b) => !b.collected && Math.hypot(b.x, b.z) <= 45).map((b) => ({ x: b.x, z: b.z, star: b.star })),
       disciple: !this.state.fused && this.state.discipleMode !== 'home' ? { x: this.discipleX, z: this.discipleZ } : null,
       caveX: 0,
       caveZ: -2.2,
@@ -13772,11 +9588,14 @@ export class World2D {
       planetId: curPlanet,
       planetName: PLANET_TABS[curPlanet].vietnameseName,
       zoneName: curWp ? curWp.vietnameseName : this.state.zoneName,
-      npcs: [{ x: this.roshiPos.x, z: this.roshiPos.z, name: 'Quy Lão Kame' }],
+      npcs: customLayout
+        ? this.activeZoneNpcs.map((n) => ({ x: n.x, z: n.z, name: n.name }))
+        : [{ x: this.roshiPos.x, z: this.roshiPos.z, name: 'Quy Lão Kame' }],
       players: [...this.remotePlayers.values()].map((rp) => ({ x: rp.x, z: rp.z })),
       portals,
     };
 
+    this.syncSelectedTarget();
     this.onHudSync(mobsHud, this.floatingDamages, minimap);
   }
 
@@ -13790,115 +9609,3 @@ export class World2D {
   }
 }
 
-export class CharacterPreview2D {
-  private raf = 0;
-  private alive = true;
-  private idx = 0;
-  private dragging = false;
-  private lastX = 0;
-  private timer = 0;
-  private discipleSpriteKey: string | null = null;
-
-  constructor(canvas: HTMLCanvasElement, raceId: RaceId, isDisciple = false, discipleSpriteKey?: string) {
-    const ctx = canvas.getContext('2d')!;
-    const sprites = getEarthSprites();
-    if (isDisciple) this.discipleSpriteKey = discipleSpriteKey || 'earth';
-    canvas.addEventListener('mousedown', (e) => { this.dragging = true; this.lastX = e.clientX; });
-    window.addEventListener('mouseup', () => { this.dragging = false; });
-    window.addEventListener('mousemove', (e) => {
-      if (!this.dragging) return;
-      const dx = e.clientX - this.lastX;
-      if (Math.abs(dx) > 18) {
-        this.idx = (this.idx + (dx > 0 ? 1 : 7)) % 8;
-        this.lastX = e.clientX;
-      }
-    });
-
-    const tick = () => {
-      if (!this.alive) return;
-      this.raf = requestAnimationFrame(tick);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      if (isDisciple) {
-        // Đệ tử: 7 bộ sprite thật /assets/sprites/disciples/<spriteKey>/ (4 frame 128x128)
-        const spriteKey = this.discipleSpriteKey || 'earth';
-        const left = this.idx === 2;
-        const right = this.idx === 6;
-        let sheet: DiscipleSheetName = 'walk_down';
-        if (left || right) sheet = 'walk_right';
-        else if (this.idx === 3 || this.idx === 4 || this.idx === 5) sheet = 'walk_up';
-        else sheet = 'walk_down';
-        const img = getDiscipleSprite(spriteKey, sheet);
-        if (img.complete && img.naturalWidth > 0) {
-          const frame = Math.floor(performance.now() / 140) % 4;
-          const sh = canvas.height - 18;
-          const sw = sh;
-          const dy = canvas.height - 6 - sh;
-          ctx.save();
-          ctx.imageSmoothingEnabled = false;
-          if (left) {
-            ctx.translate(canvas.width / 2, 0);
-            ctx.scale(-1, 1);
-            ctx.drawImage(img, frame * 128, 0, 128, 128, -sw / 2, dy, sw, sh);
-          } else {
-            ctx.drawImage(img, frame * 128, 0, 128, 128, (canvas.width - sw) / 2, dy, sw, sh);
-          }
-          ctx.restore();
-        }
-      } else if (!isDisciple && raceId === 'saiyan') {
-        const dirName = DIR8_NAMES[this.idx];
-        const meta = GOKU_WALK_ROWS[dirName] || GOKU_WALK_ROWS.front;
-        const sheet = GOKU_WALK_SHEETS[meta.sheet];
-        const v2 = getGokuWalkV2(meta.sheet);
-        if (v2.complete && v2.naturalWidth > 0) {
-          const sh = (canvas.height - 22) * (meta.scale / 0.905);
-          const sw = sh * (sheet.cw / sheet.ch) * (meta.scaleX ?? 1);
-          const sy = canvas.height - 4 - sh + (12 / sheet.ch) * sh;
-          ctx.save();
-          ctx.imageSmoothingEnabled = false;
-          if (meta.flipX) {
-            ctx.translate(canvas.width / 2, 0);
-            ctx.scale(-1, 1);
-            ctx.drawImage(v2, 1 * sheet.cw, 0, sheet.cw, sheet.ch, -sw / 2, sy, sw, sh);
-          } else {
-            ctx.drawImage(v2, 1 * sheet.cw, 0, sheet.cw, sheet.ch, (canvas.width - sw) / 2, sy, sw, sh);
-          }
-          ctx.restore();
-        }
-      } else if (!isDisciple && raceId === 'earth') {
-        const img = sprites[DIR8_NAMES[this.idx]];
-        if (img?.complete && img.naturalWidth > 0) {
-          const sh = canvas.height - 24;
-          const sw = sh * (256 / 306);
-          ctx.drawImage(img, (canvas.width - sw) / 2, canvas.height - 4 - sh, sw, sh);
-        }
-      } else {
-        const src = isDisciple
-          ? '/assets/portraits/krillin.jpg'
-          : raceId === 'frieza'
-          ? '/assets/portraits/frieza.svg'
-          : '/assets/portraits/namek.jpg';
-        const img = getPortraitImg(src);
-        if (img.complete) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(canvas.width / 2, canvas.height / 2 - 4, 66, 0, Math.PI * 2);
-          ctx.closePath();
-          ctx.clip();
-          ctx.drawImage(img, canvas.width / 2 - 66, canvas.height / 2 - 70, 132, 132);
-          ctx.restore();
-        }
-      }
-    };
-    tick();
-  }
-
-  public rotate(step: number) {
-    this.idx = (this.idx + step + 8) % 8;
-  }
-
-  public dispose() {
-    this.alive = false;
-    cancelAnimationFrame(this.raf);
-  }
-}

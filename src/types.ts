@@ -9,6 +9,9 @@ export type PanelId =
   | 'radar'
   | 'economy'
   | 'senzu_tree'
+  | 'auto_settings'
+  | 'mentor_tree'
+  | 'channels'
   | 'menu'
   | 'options';
 
@@ -122,6 +125,16 @@ export interface LootBagView {
   items: LootEntry[];
 }
 
+export interface NpcDialogueView {
+  npcId: string;
+  speakerName: string;
+  title: string;
+  line: string;
+  questState: 'none' | 'offer' | 'in_progress' | 'complete';
+  quest: QuestDef | null;
+  actions: { id: string; label: string; description?: string }[];
+}
+
 export interface BagItem {
   id: string;
   name: string;
@@ -155,8 +168,9 @@ export interface SkillDef {
   bookPriceZeni?: number;
   bookPriceDiamond?: number;
   transformTier?: number;
-  level?: number; // Cấp bậc skill hiện tại (1..7)
+  level?: number; // Cấp bậc skill hiện tại (1..7, mặc định 1)
   maxLevel?: number; // Cấp tối đa (7)
+  masteryExp?: number; // Kinh nghiệm Độ Thông Thạo chiêu thức (mặc định 0)
   castType?: string; // Cơ chế tung chiêu: Cận chiến, Định hướng (Giữ ngắm), Chọn vùng AoE (Giữ), ...
   rangeLabel?: string; // Tầm ảnh hưởng, vd: 'Tầm ném 18m · Nổ 8m'
   damageLabel?: string; // Hiệu quả / sát thương, vd: '290% Sức đánh'
@@ -310,6 +324,8 @@ export interface FloatingDamage {
   color: string;
   life: number;
   isCrit: boolean;
+  /** Phân loại chữ bay để tạo kiểu riêng cho +SM / +TN */
+  kind?: 'dmg' | 'sm' | 'tn';
 }
 
 export interface MinimapSnapshot {
@@ -340,6 +356,8 @@ export interface GameState {
   tier: number;
   tierLabel: string;
   power: number;
+  /** Tiềm năng tích lũy của người chơi (từ đánh quái / đệ tử chia sẻ) */
+  potential?: number;
   scouterPower: number;
   karma: number;
   zeni: number;
@@ -374,6 +392,8 @@ export interface GameState {
   activeDiscipleId: string;
   discipleMode: DiscipleMode;
   disciplePower: number;
+  /** Tiềm năng tích lũy của đệ tử đang ra trận */
+  disciplePotential?: number;
   discipleCombatPower: number;
   discipleHp: number;
   discipleMaxHp: number;
@@ -398,5 +418,115 @@ export interface GameState {
   discipleTab: DiscipleSubTab;
   skillTab: SkillCategory;
   optionTab: OptionTab;
+  /** Cây Truyền Thụ Võ Đạo (4 nhánh · Phái Chính / Phái Phụ) */
+  mentorTree?: {
+    primaryBranchId: 'tank' | 'melee' | 'ki' | 'support' | null;
+    secondaryBranchId: 'tank' | 'melee' | 'ki' | 'support' | null;
+    ranks: Partial<Record<string, number>>;
+    totalUnlockedPoints: number;
+  };
+  /** Số điểm Truyền Thụ đã mua bằng Tiềm Năng */
+  mentorBoughtPoints?: number;
+  /** Mục tiêu quái/boss đang được chọn khóa (hiển thị trên Target Frame HUD) */
+  selectedTarget?: {
+    id: string;
+    name: string;
+    hp: number;
+    maxHp: number;
+    powerTier: number;
+    powerEstimate: number;
+    isElite: boolean;
+    isBoss: boolean;
+    aiStyle?: string;
+    enraged?: boolean;
+    distance: number;
+  } | null;
   settings: GameSettings;
+}
+
+export const AUTO_SETTINGS_STORAGE_KEY = 'nro_auto_settings_v1';
+export const AUTO_REVIVE_DIAMOND_COST = 2;
+
+export interface AutoSettings {
+  /** Bật/tắt từng chiêu thức theo skill.id (true = dùng khi Auto) */
+  enabledSkills: Record<string, boolean>;
+  /** Khoảng cách tìm & đánh quái (200..900 px) */
+  rangePx: number;
+  /** Ưu tiên đánh Quái Tinh Anh / Boss trước */
+  prioritizeEliteBoss: boolean;
+  /** Tự gồng Ki khi hết Ki (nếu không có bình Ki) */
+  autoChargeKi: boolean;
+  /** Tự hồi HP khi dưới X% (0..95) */
+  hpRecoverPct: number;
+  /** Tự hồi KI khi dưới Y% (0..95) */
+  kiRecoverPct: number;
+  /** Tự hồi sinh tại chỗ bằng Kim Cương (mặc định TẮT) */
+  autoReviveDiamond: boolean;
+  /** Bật/tắt tự động nhặt vật phẩm rơi */
+  autoLootEnabled: boolean;
+  lootGroups: {
+    currency: boolean;
+    consumables: boolean;
+    materials: boolean;
+    dragonBalls: boolean;
+    disciples: boolean;
+    skhChest: boolean;
+  };
+  lootGearRarity: Record<Rarity, boolean>;
+}
+
+export const DEFAULT_AUTO_SETTINGS: AutoSettings = {
+  enabledSkills: {},
+  rangePx: 500,
+  prioritizeEliteBoss: true,
+  autoChargeKi: true,
+  hpRecoverPct: 45,
+  kiRecoverPct: 30,
+  autoReviveDiamond: false,
+  autoLootEnabled: true,
+  lootGroups: {
+    currency: true,
+    consumables: true,
+    materials: true,
+    dragonBalls: true,
+    disciples: true,
+    skhChest: true,
+  },
+  lootGearRarity: {
+    common: true,
+    uncommon: true,
+    rare: true,
+    epic: true,
+    legend: true,
+  },
+};
+
+export function loadAutoSettings(): AutoSettings {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(AUTO_SETTINGS_STORAGE_KEY) : null;
+    if (!raw) return structuredClone(DEFAULT_AUTO_SETTINGS);
+    const parsed = JSON.parse(raw) as Partial<AutoSettings>;
+    return {
+      ...DEFAULT_AUTO_SETTINGS,
+      ...parsed,
+      rangePx: Math.max(200, Math.min(900, Number(parsed.rangePx ?? DEFAULT_AUTO_SETTINGS.rangePx))),
+      hpRecoverPct: Math.max(0, Math.min(95, Number(parsed.hpRecoverPct ?? DEFAULT_AUTO_SETTINGS.hpRecoverPct))),
+      kiRecoverPct: Math.max(0, Math.min(95, Number(parsed.kiRecoverPct ?? DEFAULT_AUTO_SETTINGS.kiRecoverPct))),
+      enabledSkills: { ...(parsed.enabledSkills ?? {}) },
+      lootGroups: { ...DEFAULT_AUTO_SETTINGS.lootGroups, ...(parsed.lootGroups ?? {}) },
+      lootGearRarity: { ...DEFAULT_AUTO_SETTINGS.lootGearRarity, ...(parsed.lootGearRarity ?? {}) },
+    };
+  } catch {
+    return structuredClone(DEFAULT_AUTO_SETTINGS);
+  }
+}
+
+export function saveAutoSettings(cfg: AutoSettings): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(AUTO_SETTINGS_STORAGE_KEY, JSON.stringify(cfg));
+    }
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn storage
+  }
 }

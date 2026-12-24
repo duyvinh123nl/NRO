@@ -1,9 +1,13 @@
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   public sfxVol = 0.65;
+  public musicVol = 0.2;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
+  private bgmMaster: GainNode | null = null;
 
-  private ensureCtx(): AudioContext | null {
-    if (this.sfxVol <= 0.01) return null;
+  private getAudioCtx(allowZeroSfx = false): AudioContext | null {
+    if (!allowZeroSfx && this.sfxVol <= 0.01) return null;
     if (!this.ctx) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return null;
@@ -13,6 +17,90 @@ export class SoundEngine {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private ensureCtx(): AudioContext | null {
+    return this.getAudioCtx(false);
+  }
+
+  /** Cập nhật âm lượng nhạc nền (0..1) và tự bật/tắt vòng ambient pentatonic êm dịu */
+  public setMusicVol(vol: number): void {
+    this.musicVol = Math.max(0, Math.min(1, vol));
+    if (this.bgmMaster && this.ctx) {
+      this.bgmMaster.gain.setTargetAtTime(this.musicVol * 0.09, this.ctx.currentTime, 0.08);
+    }
+    if (this.musicVol <= 0.01) {
+      this.stopMusic();
+    } else if (this.bgmTimer === null && this.ctx && this.ctx.state === 'running') {
+      this.startMusic();
+    }
+  }
+
+  /** Khởi động nhạc nền sau khi người dùng có thao tác đầu tiên (tuân thủ autoplay policy) */
+  public unlockAndStartMusic(): void {
+    if (this.musicVol <= 0.01) return;
+    const ctx = this.getAudioCtx(true);
+    if (!ctx) return;
+    if (this.bgmTimer === null) this.startMusic();
+  }
+
+  private startMusic(): void {
+    if (this.bgmTimer !== null || this.musicVol <= 0.01) return;
+    const ctx = this.getAudioCtx(true);
+    if (!ctx) return;
+    if (!this.bgmMaster) {
+      this.bgmMaster = ctx.createGain();
+      this.bgmMaster.gain.setValueAtTime(this.musicVol * 0.09, ctx.currentTime);
+      this.bgmMaster.connect(ctx.destination);
+    }
+    // Giai điệu ngũ cung phiêu lưu nhẹ nhàng (C5-D5-E5-G5-A5)
+    const melody = [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 440.0, 523.25, 392.0, 523.25, 659.25, 587.33, 523.25, 440.0, 392.0, 0];
+    const bass = [130.81, 0, 196.0, 0, 146.83, 0, 174.61, 0, 130.81, 0, 196.0, 0, 164.81, 0, 196.0, 0];
+
+    const playStep = () => {
+      if (!this.ctx || !this.bgmMaster || this.musicVol <= 0.01) return;
+      if (this.ctx.state !== 'running') return;
+      const now = this.ctx.currentTime;
+      const idx = this.bgmStep % melody.length;
+      this.bgmStep++;
+      const note = melody[idx];
+      if (note > 0) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(note, now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.45, now + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        osc.connect(g);
+        g.connect(this.bgmMaster);
+        osc.start(now);
+        osc.stop(now + 0.44);
+      }
+      const bNote = bass[idx];
+      if (bNote > 0) {
+        const bOsc = this.ctx.createOscillator();
+        const bg = this.ctx.createGain();
+        bOsc.type = 'sine';
+        bOsc.frequency.setValueAtTime(bNote, now);
+        bg.gain.setValueAtTime(0.001, now);
+        bg.gain.linearRampToValueAtTime(0.55, now + 0.05);
+        bg.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+        bOsc.connect(bg);
+        bg.connect(this.bgmMaster);
+        bOsc.start(now);
+        bOsc.stop(now + 0.68);
+      }
+    };
+    playStep();
+    this.bgmTimer = window.setInterval(playStep, 480);
+  }
+
+  public stopMusic(): void {
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
   }
 
   private tone(freq: number, endFreq: number, duration: number, type: OscillatorType = 'triangle', gain = 0.12) {
@@ -45,6 +133,10 @@ export class SoundEngine {
   pickup() {
     this.tone(523, 784, 0.12, 'sine', 0.12);
     setTimeout(() => this.tone(784, 1046, 0.18, 'sine', 0.12), 90);
+  }
+  coinPickup() {
+    this.tone(988, 1319, 0.08, 'sine', 0.1);
+    setTimeout(() => this.tone(1319, 1760, 0.12, 'triangle', 0.09), 55);
   }
   questComplete() {
     this.tone(523, 523, 0.12, 'triangle', 0.14);

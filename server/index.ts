@@ -211,7 +211,7 @@ interface PublicPlayer {
 
 const normalizeZone = (z: unknown): string => {
   const s = String(z || 'kame').trim().toLowerCase();
-  return s.slice(0, 32) || 'kame';
+  return s.slice(0, 48) || 'kame';
 };
 const num = (v: unknown, fallback = 0): number => {
   const n = Number(v);
@@ -236,6 +236,21 @@ function getZoneMap(zoneId: string): Map<string, PublicPlayer> {
 function onlineCount(zoneId: string): number {
   return getZoneMap(zoneId).size;
 }
+
+const MAX_CHANNELS = 5;
+const CHANNEL_CAPACITY = 20;
+
+// Danh sách số người chơi đang online ở 5 kênh (Khu 1..Khu 5) của 1 bản đồ
+app.get('/api/channels', (req, res) => {
+  const baseZone = normalizeZone(req.query.zoneId ?? 'kame').split('#')[0] || 'kame';
+  const channels = Array.from({ length: MAX_CHANNELS }, (_, idx) => {
+    const id = idx + 1;
+    const roomKey = `${baseZone}#ch${id}`;
+    const players = onlineCount(roomKey);
+    return { id, label: `Khu ${id}`, players, max: CHANNEL_CAPACITY };
+  });
+  res.json({ ok: true, zoneId: baseZone, maxChannels: MAX_CHANNELS, channels });
+});
 
 function resolveSocketIdentity(socket: Socket): { id: string; userId?: string; playerName: string; race: string } {
   const auth = (socket.handshake.auth || {}) as { token?: string; playerName?: string; race?: string };

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 server/data.json
+server/data/
 server/*.db
 .env
 .env.local

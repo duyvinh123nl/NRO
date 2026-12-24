@@ -64,10 +64,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Chiến Binh Đảo Kame',
     minPower: 150_000,
     color: '#4ade80',
-    hpPct: 5,
-    kiPct: 5,
-    atkPct: 5,
-    perks: ['+5% HP / KI / Sức đánh', 'Mở khóa đệ tử dự bị', 'Quái Bờ Biển Kame rớt thêm Zeni'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Mở khóa đệ tử dự bị', 'Quái Bờ Biển Kame rớt thêm Zeni'],
     reward: { zeni: 10_000, senzu: 1, shardForge: 3 },
   },
   {
@@ -75,10 +75,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Võ Sư Hang Rồng',
     minPower: 1_500_000,
     color: '#38bdf8',
-    hpPct: 10,
-    kiPct: 10,
-    atkPct: 10,
-    perks: ['+10% HP / KI / Sức đánh', 'Mở khóa Lò rèn cường hóa', 'Mốc 1,5 triệu Sức mạnh nhận Trứng Đệ Tử Thường'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Mở khóa Lò rèn cường hóa', 'Mốc 1,5 triệu Sức mạnh nhận Trứng Đệ Tử Thường'],
     reward: { zeni: 30_000, senzu: 2, shardForge: 5, eggNormal: 1 },
   },
   {
@@ -86,10 +86,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Cao Thủ Trái Đất',
     minPower: 5_000_000,
     color: '#22d3ee',
-    hpPct: 18,
-    kiPct: 18,
-    atkPct: 15,
-    perks: ['+18% HP / KI · +15% Sức đánh', 'Mở khóa Boss trung cấp', 'Tỉ lệ rơi trang bị Lưỡng Long tăng'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Mở khóa Boss trung cấp', 'Tỉ lệ rơi trang bị Lưỡng Long tăng'],
     reward: { zeni: 60_000, diamonds: 2, senzu: 2 },
   },
   {
@@ -97,10 +97,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Chiến Binh Namek',
     minPower: 15_000_000,
     color: '#34d399',
-    hpPct: 25,
-    kiPct: 25,
-    atkPct: 22,
-    perks: ['+25% HP / KI · +22% Sức đánh', 'Mở khóa Hành Tinh Namek', 'Boss rớt Mảnh Bông tai Porata'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Mở khóa Hành Tinh Namek', 'Boss rớt Mảnh Bông tai Porata'],
     reward: { zeni: 120_000, shardForge: 8, potaraShard: 1, eggNormal: 1 },
   },
   {
@@ -108,10 +108,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Đối Thủ Đội Ginyu',
     minPower: 50_000_000,
     color: '#a78bfa',
-    hpPct: 35,
-    kiPct: 35,
-    atkPct: 30,
-    perks: ['+35% HP / KI · +30% Sức đánh', 'Mở khóa trang bị Kaio', 'Rương Kích Hoạt Tộc rơi từ Boss'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Mở khóa trang bị Kaio', 'Rương Kích Hoạt Tộc rơi từ Boss'],
     reward: { zeni: 250_000, diamonds: 5, senzu: 3, skhChest: 1 },
   },
   {
@@ -119,10 +119,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Siêu Chiến Binh',
     minPower: 150_000_000,
     color: '#fde047',
-    hpPct: 50,
-    kiPct: 50,
-    atkPct: 45,
-    perks: ['+50% HP / KI · +45% Sức đánh', 'Mở khóa trang bị Thần Linh', 'Mốc 150 triệu Sức mạnh thưởng Trứng Đệ Tử Thường'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Mở khóa trang bị Thần Linh', 'Mốc 150 triệu Sức mạnh thưởng Trứng Đệ Tử Thường'],
     reward: { zeni: 500_000, diamonds: 8, eggNormal: 1, skillScroll: 1 },
   },
   {
@@ -130,10 +130,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Chiến Binh Huyền Thoại',
     minPower: 500_000_000,
     color: '#fb923c',
-    hpPct: 70,
-    kiPct: 70,
-    atkPct: 65,
-    perks: ['+70% HP / KI · +65% Sức đánh', 'Drop trang bị Sử thi tăng mạnh', 'Boss lớn bắt đầu rớt Mảnh Trứng Thần Thoại'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Drop trang bị Sử thi tăng mạnh', 'Boss lớn bắt đầu rớt Mảnh Trứng Thần Thoại'],
     reward: { zeni: 1_000_000, diamonds: 12, senzu: 5, mythicEggShard: 2 },
   },
   {
@@ -141,10 +141,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Thần Vũ Trụ',
     minPower: 1_500_000_000,
     color: '#f472b6',
-    hpPct: 95,
-    kiPct: 95,
-    atkPct: 90,
-    perks: ['+95% HP / KI · +90% Sức đánh', 'Mở khóa trang bị Hủy Diệt', 'Mảnh Trứng Thần Thoại rơi nhiều hơn'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Mở khóa trang bị Hủy Diệt', 'Mảnh Trứng Thần Thoại rơi nhiều hơn'],
     reward: { zeni: 2_500_000, diamonds: 18, potaraShard: 3, shardForge: 20, mythicEggShard: 3 },
   },
   {
@@ -152,10 +152,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Hủy Diệt Thần',
     minPower: 5_000_000_000,
     color: '#c084fc',
-    hpPct: 130,
-    kiPct: 130,
-    atkPct: 125,
-    perks: ['+130% HP / KI · +125% Sức đánh', 'Tỉ lệ rơi Trứng Đệ Tử Xịn tăng', 'Hoàn toàn miễn nhiễm choáng nhẹ'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Tỉ lệ rơi Trứng Đệ Tử Xịn tăng', 'Hoàn toàn miễn nhiễm choáng nhẹ'],
     reward: { zeni: 6_000_000, diamonds: 25, mythicEggShard: 4, eggMythic: 0 },
   },
   {
@@ -163,10 +163,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Thiên Thần Hủy Diệt',
     minPower: 20_000_000_000,
     color: '#f87171',
-    hpPct: 180,
-    kiPct: 180,
-    atkPct: 170,
-    perks: ['+180% HP / KI · +170% Sức đánh', 'Mốc 20 tỷ Sức mạnh thưởng Mảnh Trứng Thần Thoại', 'Boss endgame rớt Trứng Đệ Tử Xịn'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Mốc 20 tỷ Sức mạnh thưởng Mảnh Trứng Thần Thoại', 'Boss endgame rớt Trứng Đệ Tử Xịn'],
     reward: { zeni: 15_000_000, diamonds: 40, mythicEggShard: 5, skillScroll: 2 },
   },
   {
@@ -174,10 +174,10 @@ export const POWER_TIERS: PowerTierDef[] = [
     name: 'Goku Tự Do',
     minPower: 100_000_000_000,
     color: '#ffffff',
-    hpPct: 250,
-    kiPct: 250,
-    atkPct: 240,
-    perks: ['+250% HP / KI · +240% Sức đánh', 'Đỉnh cao sức mạnh vũ trụ', 'Thưởng Trứng Đệ Tử Xịn + Rương SKH'],
+    hpPct: 0,
+    kiPct: 0,
+    atkPct: 0,
+    perks: ['Đỉnh cao sức mạnh vũ trụ', 'Thưởng Trứng Đệ Tử Xịn + Rương SKH'],
     reward: { zeni: 50_000_000, diamonds: 80, eggMythic: 1, skhChest: 1, senzu: 10 },
   },
 ];
@@ -213,7 +213,7 @@ export function getPowerTierInfo(power: number): PowerTierInfo<PowerTierDef> {
     return { current, next: null, pct: 100, isMax: true, nextAt: current.minPower };
   }
   const span = Math.max(1, next.minPower - current.minPower);
-  const pct = Math.max(0, Math.min(100, Math.round(((p - current.minPower) / span) * 100)));
+  const pct = Math.max(0, Math.min(100, Math.round(((p - current.minPower) / span) * 10000) / 100));
   return { current, next, pct, isMax: false, nextAt: next.minPower };
 }
 
@@ -252,7 +252,7 @@ export function getDisciplePowerTierInfo(power: number): PowerTierInfo<DiscipleP
     return { current, next: null, pct: 100, isMax: true, nextAt: current.minPower };
   }
   const span = Math.max(1, next.minPower - current.minPower);
-  const pct = Math.max(0, Math.min(100, Math.round(((p - current.minPower) / span) * 100)));
+  const pct = Math.max(0, Math.min(100, Math.round(((p - current.minPower) / span) * 10000) / 100));
   return { current, next, pct, isMax: false, nextAt: next.minPower };
 }
 
@@ -323,7 +323,9 @@ export function buildPowerTierTooltip(power: number): string {
   for (const t of tiers) {
     const tag = t.tier === info.current.tier ? 'HIỆN TẠI' : 'KẾ TIẾP';
     lines.push(`[${tag}] Bậc ${t.tier} · ${t.name} (mốc ${t.minPower.toLocaleString('vi-VN')})`);
-    lines.push(`  Thưởng: +${t.hpPct}% HP · +${t.kiPct}% KI · +${t.atkPct}% Sức đánh`);
+    if (t.hpPct || t.kiPct || t.atkPct) {
+      lines.push(`  Thưởng: +${t.hpPct}% HP · +${t.kiPct}% KI · +${t.atkPct}% Sức đánh`);
+    }
     if (t.perks.length) lines.push(`  Mở khóa: ${t.perks.join(' · ')}`);
   }
   return lines.join('\n');
