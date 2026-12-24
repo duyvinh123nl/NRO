@@ -10666,43 +10666,116 @@ html, body, #game-root {
   cursor: pointer;
 }
 
-/* Nút bật/tắt nhanh khung Chat & Nhiệm vụ trên mobile */
-.mob-drawer-toggles {
-  position: fixed;
-  left: max(12px, env(safe-area-inset-left));
-  top: 98px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  pointer-events: auto;
-  z-index: 45;
+/* Ẩn các thành phần chỉ dành cho Mobile khi ở Desktop */
+.mob-vitals-card,
+.mob-quick-nav,
+.mob-only-btn {
+  display: none;
 }
-.mob-mini-toggle {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  background: rgba(11, 19, 36, 0.78);
-  color: #e2e8f0;
-  font-size: 15px;
+.mob-vitals-card {
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px 4px 5px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(11, 18, 32, 0.9), rgba(7, 11, 22, 0.86));
+  border: 1px solid rgba(217, 169, 84, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.mob-hex-av {
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border: none;
+  background: linear-gradient(180deg, #fde047, #b45309);
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  cursor: pointer;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
 }
-.mob-mini-toggle.active {
-  border-color: #fbbf24;
-  background: rgba(245, 158, 11, 0.28);
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+.mob-hex-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  background: #0b1324;
+}
+.mob-vitals-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 132px;
+}
+.mob-vbar {
+  position: relative;
+  height: 15px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px;
+}
+.mob-vbar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  transition: width 0.14s ease;
+}
+.mob-vbar.hp .mob-vbar-fill { background: linear-gradient(90deg, #b91c1c, #ef4444); }
+.mob-vbar.ki .mob-vbar-fill { background: linear-gradient(90deg, #0369a1, #38bdf8); }
+.mob-vbar-lbl,
+.mob-vbar-txt {
+  position: relative;
+  z-index: 1;
+  font-family: 'Chakra Petch', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.mob-vbar.hp .mob-vbar-lbl { color: #fecaca; }
+.mob-vbar.ki .mob-vbar-lbl { color: #bae6fd; }
+.mob-quick-nav {
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px;
+  border-radius: 9px;
+  background: rgba(11, 18, 32, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  pointer-events: auto;
+}
+.mob-qnav-btn {
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  background: rgba(15, 23, 42, 0.9) !important;
+  color: #e2e8f0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.mob-qnav-btn.active {
+  border-color: #fde047 !important;
+  color: #fde047 !important;
+  background: rgba(250, 204, 21, 0.16) !important;
 }
 
 /* Virtual Joystick 8 hướng bên trái */
 .mob-joy-zone {
   position: fixed;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: 152px;
-  height: 152px;
+  left: max(22px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 126px;
+  height: 126px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10710,72 +10783,71 @@ html, body, #game-root {
   touch-action: none;
 }
 .mob-joy-base {
-  width: 118px;
-  height: 118px;
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(15, 23, 42, 0.32) 0%, rgba(15, 23, 42, 0.62) 100%);
-  border: 2px solid rgba(148, 163, 184, 0.42);
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45);
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.24) 0%, rgba(15, 23, 42, 0.54) 100%);
+  border: 1.5px solid rgba(148, 163, 184, 0.42);
+  box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.42);
   display: flex;
   align-items: center;
   justify-content: center;
   transition: border-color 0.12s ease;
 }
 .mob-joy-base.active {
-  border-color: rgba(251, 191, 36, 0.85);
+  border-color: rgba(251, 191, 36, 0.88);
 }
 .mob-joy-knob {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fde68a, #d97706 72%, #92400e 100%);
-  border: 2px solid rgba(255, 251, 235, 0.85);
+  border: 2px solid rgba(255, 251, 235, 0.88);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   will-change: transform;
 }
 
-/* Cụm nút chiến đấu ngón cái bên phải */
-.mob-combat-cluster {
-  position: fixed;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  pointer-events: none;
-}
+/* 5 nút tiện ích ôm gọn 1 hàng sát đáy giữa-phải (không bay lơ lửng giữa màn hình) */
 .mob-util-row {
+  position: fixed;
+  right: max(206px, calc(192px + env(safe-area-inset-right)));
+  bottom: max(16px, env(safe-area-inset-bottom));
   display: flex;
+  align-items: center;
   gap: 6px;
   pointer-events: auto;
+  z-index: 43;
 }
 .mob-util-btn {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: 1.5px solid rgba(148, 163, 184, 0.48);
-  background: rgba(11, 19, 36, 0.82);
+  background: rgba(11, 19, 36, 0.84);
   color: #f8fafc;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  line-height: 1.05;
+  gap: 1px;
+  line-height: 1;
   padding: 0;
   cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
 .mob-util-btn span {
-  font-size: 8.5px;
+  font-family: 'Chakra Petch', sans-serif;
+  font-size: 8px;
   color: #cbd5e1;
-  margin-top: 1px;
+  letter-spacing: 0.2px;
 }
 .mob-util-btn.active {
   border-color: #38bdf8;
-  background: rgba(14, 116, 144, 0.55);
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+  background: rgba(14, 116, 144, 0.65);
+  color: #e0f2fe;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.48);
 }
 .mob-util-btn.pressed,
 .mob-sk-btn.pressed,
@@ -10785,45 +10857,56 @@ html, body, #game-root {
   filter: brightness(1.22);
 }
 
+/* Cụm nút chiến đấu ngón cái góc dưới-phải */
+.mob-combat-cluster {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+  z-index: 43;
+}
+
 /* Vòng cung 4 nút chiêu + nút Đánh to chính */
 .mob-skill-arc {
   position: relative;
-  width: 196px;
-  height: 178px;
+  width: 184px;
+  height: 168px;
   pointer-events: none;
 }
 .mob-atk-btn {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
-  width: 78px;
-  height: 78px;
+  right: 0;
+  bottom: 0;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   border: 2.5px solid #fbbf24;
-  background: radial-gradient(circle at 35% 30%, rgba(234, 88, 12, 0.92), rgba(124, 45, 18, 0.95));
+  background: radial-gradient(circle at 35% 30%, rgba(234, 88, 12, 0.94), rgba(124, 45, 18, 0.96));
   color: #fffbeb;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), inset 0 0 12px rgba(254, 240, 138, 0.3);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), inset 0 0 12px rgba(254, 240, 138, 0.32);
   pointer-events: auto;
   cursor: pointer;
 }
 .mob-atk-lbl {
   font-family: var(--font-hud);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.5px;
 }
 
 .mob-sk-btn {
   position: absolute;
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  border: 2px solid rgba(251, 191, 36, 0.72);
+  border: 2px solid rgba(251, 191, 36, 0.75);
   background: rgba(15, 23, 42, 0.88);
   color: #f8fafc;
   display: flex;
@@ -10837,7 +10920,7 @@ html, body, #game-root {
 }
 .mob-sk-btn.locked { opacity: 0.45; filter: grayscale(0.85); }
 .mob-sk-btn.empty { border-color: rgba(148, 163, 184, 0.35); opacity: 0.6; }
-.mob-sk-empty { font-size: 12px; font-weight: 800; color: #94a3b8; }
+.mob-sk-empty { font-size: 11px; font-weight: 800; color: #94a3b8; }
 .mob-sk-ico { display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .mob-sk-cd {
   position: absolute;
@@ -10848,27 +10931,27 @@ html, body, #game-root {
   background: rgba(2, 6, 23, 0.74);
   color: #fde047;
   font-family: var(--font-hud);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
 }
 
-/* Vị trí vòng cung quanh nút Đánh */
-.mob-sk-0 { right: 94px; bottom: 8px; }
-.mob-sk-1 { right: 86px; bottom: 68px; }
-.mob-sk-2 { right: 42px; bottom: 112px; }
-.mob-sk-3 { right: 0; bottom: 92px; }
+/* Vị trí vòng cung mượt quanh nút Đánh */
+.mob-sk-0 { right: 86px; bottom: 4px; }
+.mob-sk-1 { right: 82px; bottom: 60px; }
+.mob-sk-2 { right: 44px; bottom: 102px; }
+.mob-sk-3 { right: 2px; bottom: 86px; }
 
 .mob-page-btn {
   position: absolute;
-  right: 146px;
-  bottom: 40px;
-  width: 40px;
-  height: 40px;
+  right: 138px;
+  bottom: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  border: 1.5px solid rgba(56, 189, 248, 0.65);
-  background: rgba(12, 74, 110, 0.85);
+  border: 1.5px solid rgba(56, 189, 248, 0.7);
+  background: rgba(12, 74, 110, 0.86);
   color: #e0f2fe;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   display: flex;
   flex-direction: column;
@@ -10878,41 +10961,232 @@ html, body, #game-root {
   padding: 0;
   pointer-events: auto;
   cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
 }
-.mob-page-btn small { font-size: 8px; color: #bae6fd; margin-top: 1px; }
+.mob-page-btn small { font-size: 7.5px; color: #bae6fd; margin-top: 1px; }
 
-/* ===== RESPONSIVE HUD CHO ĐIỆN THOẠI & MÀN HÌNH NHỎ ===== */
+/* ===== RESPONSIVE HUD ARPG CHO ĐIỆN THOẠI NGANG (MOBILE LANDSCAPE) ===== */
 @media (max-width: 960px), (pointer: coarse) {
+  /* 1. Góc Trên-Trái: Avatar lục giác 44px + HP/KI + 1 hàng nút icon cực gọn */
+  .hud-top-left {
+    top: max(8px, env(safe-area-inset-top)) !important;
+    left: max(10px, env(safe-area-inset-left)) !important;
+    gap: 5px !important;
+  }
+  .hud-top-left-row {
+    display: none !important;
+  }
+  .mob-vitals-card {
+    display: flex !important;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 8px 4px 5px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(11, 18, 32, 0.9), rgba(7, 11, 22, 0.86));
+    border: 1px solid rgba(217, 169, 84, 0.55);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+  }
+  .mob-hex-av {
+    width: 44px;
+    height: 44px;
+    padding: 2px;
+    border: none;
+    background: linear-gradient(180deg, #fde047, #b45309);
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mob-hex-av img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    background: #0b1324;
+  }
+  .mob-vitals-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 132px;
+  }
+  .mob-vbar {
+    position: relative;
+    height: 15px;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 5px;
+  }
+  .mob-vbar-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    transition: width 0.14s ease;
+  }
+  .mob-vbar.hp .mob-vbar-fill { background: linear-gradient(90deg, #b91c1c, #ef4444); }
+  .mob-vbar.ki .mob-vbar-fill { background: linear-gradient(90deg, #0369a1, #38bdf8); }
+  .mob-vbar-lbl,
+  .mob-vbar-txt {
+    position: relative;
+    z-index: 1;
+    font-family: 'Chakra Petch', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 9.5px;
+    font-weight: 800;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  }
+  .mob-vbar.hp .mob-vbar-lbl { color: #fecaca; }
+  .mob-vbar.ki .mob-vbar-lbl { color: #bae6fd; }
+
+  .hud-top-left .top-actions {
+    padding: 3px 4px !important;
+    gap: 4px !important;
+    border-radius: 8px !important;
+  }
+  .hud-top-left .top-actions .icon-btn {
+    width: 30px !important;
+    height: 30px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    border-radius: 7px !important;
+  }
+  .hud-top-left .top-actions .icon-btn span {
+    display: none !important;
+  }
+  #btn-reset-cd,
+  #btn-weather,
+  #btn-fullscreen {
+    display: none !important;
+  }
+  .mob-only-btn {
+    display: inline-flex !important;
+  }
+  .mob-only-btn.active {
+    border-color: #fbbf24 !important;
+    background: rgba(245, 158, 11, 0.28) !important;
+    color: #fde68a !important;
+  }
+
+  /* 2. Giữa Trên: Biển tên khu vực nhỏ gọn, không đụng 2 bên */
+  .hud-top-center {
+    top: max(6px, env(safe-area-inset-top)) !important;
+    padding: 0 !important;
+    background: none !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .hud-top-center .zone-title {
+    font-size: 11px !important;
+    padding: 3px 10px !important;
+    border-radius: 999px !important;
+    background: rgba(11, 18, 32, 0.84) !important;
+    border: 1px solid rgba(217, 169, 84, 0.5) !important;
+    letter-spacing: 0.7px !important;
+    max-width: 185px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hud-top-center .zone-sub {
+    display: none !important;
+  }
+
+  /* 3. Góc Trên-Phải: 5 nút icon gọn bên trái + Minimap vuông 96x96 + nút M */
+  .hud-top-right {
+    top: max(8px, env(safe-area-inset-top)) !important;
+    right: max(10px, env(safe-area-inset-right)) !important;
+  }
+  .top-right-row {
+    align-items: flex-start !important;
+    gap: 8px !important;
+  }
+  .mob-quick-nav {
+    display: flex !important;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 5px;
+    border-radius: 9px;
+    background: rgba(11, 18, 32, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    pointer-events: auto;
+  }
+  .mob-qnav-btn {
+    width: 32px !important;
+    height: 32px !important;
+    padding: 0 !important;
+    border-radius: 7px !important;
+    border: 1px solid rgba(148, 163, 184, 0.28) !important;
+    background: rgba(15, 23, 42, 0.9) !important;
+    color: #e2e8f0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .mob-qnav-btn.active {
+    border-color: #fde047 !important;
+    color: #fde047 !important;
+    background: rgba(250, 204, 21, 0.16) !important;
+  }
+  .minimap-unit {
+    padding: 3px !important;
+    border-radius: 10px !important;
+    background: rgba(11, 18, 32, 0.86) !important;
+    border: 1px solid rgba(217, 169, 84, 0.5) !important;
+  }
+  .minimap-wrap,
+  #minimap-canvas {
+    width: 96px !important;
+    height: 96px !important;
+    border-radius: 7px !important;
+  }
+  .minimap-meta,
+  #hud-fps,
+  .minimap-n,
+  .mm-dir {
+    display: none !important;
+  }
+
+  /* 4. BỎ HẲN thanh đen đáy màn hình (.hud-bottom-shell) & dock PC trên Mobile */
+  .hud-bottom-shell {
+    background: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    pointer-events: none !important;
+  }
   .hud-bottom-center,
+  .hud-bottom-right-wrap,
+  .hud-bottom-right,
+  .hud-wing-status-lip,
   .hud-wing-left-bar,
   .hud-wing-right-bar {
     display: none !important;
   }
 
-  /* Thu nhỏ Minimap còn 112x112 */
-  .minimap-wrap,
-  #minimap-canvas {
-    width: 112px !important;
-    height: 112px !important;
-  }
-  .minimap-meta {
-    max-width: 132px;
-    padding: 4px 6px !important;
-  }
-  .minimap-meta-zone {
-    font-size: 10.5px !important;
-  }
-
-  /* Thu gọn khung Chat & Quest thành drawer bấm mở */
+  /* Khung Chat & Quest mở dạng drawer gọn dưới cụm trên-trái */
   .hud-bottom-left {
     display: none !important;
     position: fixed !important;
-    left: 52px !important;
+    left: max(10px, env(safe-area-inset-left)) !important;
     top: 96px !important;
     bottom: auto !important;
-    width: min(300px, 68vw) !important;
+    width: min(300px, 64vw) !important;
     max-height: 44vh !important;
     z-index: 48 !important;
+    pointer-events: auto !important;
   }
   body.mob-chat-open .hud-bottom-left {
     display: flex !important;
@@ -10921,9 +11195,9 @@ html, body, #game-root {
   #hud-quest-tracker {
     display: none !important;
     position: fixed !important;
-    left: 52px !important;
+    left: max(10px, env(safe-area-inset-left)) !important;
     top: 96px !important;
-    width: min(260px, 64vw) !important;
+    width: min(260px, 60vw) !important;
     z-index: 47 !important;
   }
   body.mob-quest-open #hud-quest-tracker {
@@ -10938,16 +11212,46 @@ html, body, #game-root {
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
   }
-  .ch-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* Hỗ trợ test chế độ Mobile trên PC qua localStorage ('nro_mobile_controls' = 'on') */
+body.mobile-ui-active .hud-top-left-row,
+body.mobile-ui-active .hud-top-center .zone-sub,
+body.mobile-ui-active .minimap-meta,
+body.mobile-ui-active #hud-fps,
+body.mobile-ui-active .minimap-n,
+body.mobile-ui-active .mm-dir,
+body.mobile-ui-active #btn-reset-cd,
+body.mobile-ui-active #btn-weather,
+body.mobile-ui-active #btn-fullscreen,
 body.mobile-ui-active .hud-bottom-center,
+body.mobile-ui-active .hud-bottom-right-wrap,
+body.mobile-ui-active .hud-bottom-right,
+body.mobile-ui-active .hud-wing-status-lip,
 body.mobile-ui-active .hud-wing-left-bar,
 body.mobile-ui-active .hud-wing-right-bar {
   display: none !important;
+}
+body.mobile-ui-active .mob-vitals-card,
+body.mobile-ui-active .mob-quick-nav {
+  display: flex !important;
+}
+body.mobile-ui-active .mob-only-btn {
+  display: inline-flex !important;
+}
+body.mobile-ui-active .hud-bottom-shell {
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  height: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  pointer-events: none !important;
+}
+body.mobile-ui-active .minimap-wrap,
+body.mobile-ui-active #minimap-canvas {
+  width: 96px !important;
+  height: 96px !important;
 }
 body.mobile-ui-active .hud-bottom-left {
   display: none !important;
@@ -10955,11 +11259,12 @@ body.mobile-ui-active .hud-bottom-left {
 body.mobile-ui-active.mob-chat-open .hud-bottom-left {
   display: flex !important;
   position: fixed !important;
-  left: 52px !important;
+  left: 10px !important;
   top: 96px !important;
   bottom: auto !important;
-  width: min(300px, 68vw) !important;
+  width: min(300px, 64vw) !important;
   z-index: 48 !important;
+  pointer-events: auto !important;
 }
 body.mobile-ui-active #hud-quest-tracker {
   display: none !important;
@@ -10967,8 +11272,60 @@ body.mobile-ui-active #hud-quest-tracker {
 body.mobile-ui-active.mob-quest-open #hud-quest-tracker {
   display: block !important;
   position: fixed !important;
-  left: 52px !important;
+  left: 10px !important;
   top: 96px !important;
-  width: min(260px, 64vw) !important;
+  width: min(260px, 60vw) !important;
   z-index: 47 !important;
+}
+
+/* Nút ✕ Hủy & vòng kéo định hướng chiêu kiểu Liên Quân */
+.mob-cancel-zone {
+  align-self: flex-end;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(248, 113, 113, 0.72);
+  background: rgba(127, 29, 29, 0.84);
+  color: #fecaca;
+  font-family: var(--font-hud);
+  font-size: 12px;
+  font-weight: 800;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  transition: transform 0.1s ease, background 0.1s ease, box-shadow 0.1s ease;
+}
+.mob-cancel-zone.hot {
+  background: #dc2626;
+  border-color: #ffffff;
+  color: #ffffff;
+  transform: scale(1.14);
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.85);
+}
+.mob-sk-btn.aiming,
+.mob-atk-btn.aiming {
+  border-color: #38bdf8;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.7);
+}
+.mob-aim-ring {
+  position: absolute;
+  width: 82px;
+  height: 82px;
+  margin-left: -41px;
+  margin-top: -41px;
+  border-radius: 50%;
+  border: 2px solid rgba(56, 189, 248, 0.75);
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.12), rgba(14, 116, 144, 0.25));
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 6;
+}
+.mob-aim-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 15%, #38bdf8 80%);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.95);
+  will-change: transform;
 }

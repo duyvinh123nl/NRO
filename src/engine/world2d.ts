@@ -3592,6 +3592,86 @@ export class World2D {
     return { rem, max };
   }
 
+  /** Bật vòng ngắm chiêu trên Canvas theo hướng kéo ngón tay (Mobile) */
+  public setMobileAimPreview(slotIndex: number, dx: number, dz: number): void {
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = dx / len;
+    const nz = dz / len;
+    const sk = this.getSkillForSlot(slotIndex);
+    this.aimingSkill = {
+      code: 'MobileAim',
+      slot: slotIndex,
+      label: sk?.name || 'Chiêu',
+      color: '#38bdf8',
+      glow: 'rgba(56, 189, 248, 0.45)',
+      range: slotIndex === 0 ? 5.5 : 16,
+      halfWidth: slotIndex === 0 ? 0.9 : 1.35,
+      mode: 'line',
+      dx: nx,
+      dz: nz,
+    };
+    this.moveDirX = nx;
+    this.moveDirZ = nz;
+    this.facingDir = getDir8FromVector(nx, nz);
+  }
+
+  /** Tắt vòng ngắm chiêu Mobile (khi hủy hoặc nhả tay) */
+  public clearMobileAimPreview(): void {
+    if (this.aimingSkill?.code === 'MobileAim') {
+      this.aimingSkill = null;
+    }
+  }
+
+  /**
+   * Tung chiêu cho Mobile:
+   * - Có `aimDir` (kéo định hướng): bắn đúng theo hướng ngón tay kéo.
+   * - Không có `aimDir` (chạm nhanh): tự nhắm mục tiêu đang khóa (`targetedMobId`), hoặc quái gần nhất trong tầm.
+   */
+  public castSkillWithTargetOrDir(slotIndex: number, aimDir?: { dx: number; dz: number }): void {
+    if (this.playerDead) return;
+    if (aimDir && (Math.abs(aimDir.dx) > 0.01 || Math.abs(aimDir.dz) > 0.01)) {
+      const len = Math.hypot(aimDir.dx, aimDir.dz) || 1;
+      const nx = aimDir.dx / len;
+      const nz = aimDir.dz / len;
+      this.moveDirX = nx;
+      this.moveDirZ = nz;
+      this.facingDir = getDir8FromVector(nx, nz);
+      this.triggerSkill(slotIndex, { dx: nx, dz: nz }, { x: this.playerX + nx * 12, z: this.playerZ + nz * 12 });
+      return;
+    }
+    let target: MobEntity | null = null;
+    if (this.targetedMobId) {
+      const locked = this.mobs.find((m) => m.id === this.targetedMobId && m.hp > 0);
+      if (locked && Math.hypot(locked.x - this.playerX, locked.z - this.playerZ) <= 28) {
+        target = locked;
+      }
+    }
+    if (!target) {
+      let bestD = 24;
+      for (const m of this.mobs) {
+        if (m.hp <= 0) continue;
+        const d = Math.hypot(m.x - this.playerX, m.z - this.playerZ);
+        if (d < bestD) {
+          bestD = d;
+          target = m;
+        }
+      }
+    }
+    if (target) {
+      const dx = target.x - this.playerX;
+      const dz = target.z - this.playerZ;
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = dx / len;
+      const nz = dz / len;
+      this.moveDirX = nx;
+      this.moveDirZ = nz;
+      this.facingDir = getDir8FromVector(nx, nz);
+      this.triggerSkill(slotIndex, { dx: nx, dz: nz }, { x: target.x, z: target.z });
+      return;
+    }
+    this.triggerSkill(slotIndex);
+  }
+
   public triggerSkill(slotIndex: number, aimDir?: { dx: number; dz: number }, targetPos?: { x: number; z: number }) {
     if (this.playerDead) return;
     // Slot 9 (Phím 0) — Đậu Thần: hồi đầy 100% HP & KI (không tốn Ki, không hồi chiêu, dùng được cả khi bay)
@@ -4561,6 +4641,29 @@ export class World2D {
         }
       }
     });
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch' || this.state.activePanel || this.playerDead) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      let hitMob: MobEntity | null = null;
+      let bestMobPx = Infinity;
+      for (const m of this.mobs) {
+        if (m.hp <= 0) continue;
+        const mp = this.worldToScreen(m.x, m.z);
+        const hitR = (m.isBoss ? 72 : m.isElite ? 58 : 48) * Math.max(0.85, this.pxPerUnit / 26);
+        const dPx = Math.hypot(mp.x - sx, mp.y - (m.isBoss ? 48 : 28) - sy);
+        if (dPx <= hitR && dPx < bestMobPx) {
+          bestMobPx = dPx;
+          hitMob = m;
+        }
+      }
+      if (hitMob) {
+        this.targetedMobId = hitMob.id;
+        this.syncSelectedTarget();
+        this.sound.click();
+      }
+    });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('wheel', (e) => {
       this.pxPerUnit = Math.max(16, Math.min(44, this.pxPerUnit - e.deltaY * 0.018));
@@ -5426,7 +5529,7 @@ export class World2D {
       }
     }
 
-    if (this.aimingSkill) {
+    if (this.aimingSkill && this.aimingSkill.code !== 'MobileAim') {
       const dir = this.computeAimDir();
       this.aimingSkill.dx = dir.dx;
       this.aimingSkill.dz = dir.dz;

@@ -1,7 +1,7 @@
 import type { GameState } from '../../types';
 import type { World2D } from '../../engine/world2d';
 import { isSkillUnlockedByPower } from '../../data/gameData';
-import { skillIcon } from './uiHelpers';
+import { skillIcon, uiIcon } from './uiHelpers';
 
 const STORAGE_KEY = 'nro_mobile_controls';
 const JOY_MAX_R = 52;
@@ -49,13 +49,8 @@ export class MobileControls {
   private mount(): void {
     this.root.innerHTML = `
       <div class="mob-rotate-banner" id="mob-rotate-banner" style="display:none">
-        <span>📱 Xoay ngang điện thoại để chơi dễ hơn</span>
+        <span>Xoay ngang điện thoại để chơi dễ hơn</span>
         <button type="button" class="mob-rotate-close" id="mob-rotate-close" aria-label="Đóng">×</button>
-      </div>
-
-      <div class="mob-drawer-toggles">
-        <button type="button" class="mob-mini-toggle" id="mob-toggle-chat" title="Bật/tắt khung Chat">💬</button>
-        <button type="button" class="mob-mini-toggle" id="mob-toggle-quest" title="Bật/tắt Nhiệm vụ">📜</button>
       </div>
 
       <div class="mob-joy-zone" id="mob-joy-zone">
@@ -64,15 +59,31 @@ export class MobileControls {
         </div>
       </div>
 
-      <div class="mob-combat-cluster" id="mob-combat-cluster">
-        <div class="mob-util-row">
-          <button type="button" class="mob-util-btn" id="mob-btn-fly" data-mob-act="fly" title="Bay (F)">✈<span>Bay</span></button>
-          <button type="button" class="mob-util-btn" id="mob-btn-dash" data-mob-act="dash" title="Lướt (Shift)">💨<span>Lướt</span></button>
-          <button type="button" class="mob-util-btn" id="mob-btn-senzu" data-mob-act="senzu" title="Đậu Thần (0)">🫘<span id="mob-senzu-cnt">0</span></button>
-          <button type="button" class="mob-util-btn" id="mob-btn-npc" data-mob-act="interact" title="Tương tác NPC (G)">💬<span>NPC</span></button>
-          <button type="button" class="mob-util-btn" id="mob-btn-tab" data-mob-act="target" title="Đổi mục tiêu (Tab)">🎯<span>M.Tiêu</span></button>
-        </div>
+      <div class="mob-util-row" id="mob-util-row">
+        <button type="button" class="mob-util-btn" id="mob-btn-fly" data-mob-act="fly" title="Bay (F)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+          <span>Bay</span>
+        </button>
+        <button type="button" class="mob-util-btn" id="mob-btn-dash" data-mob-act="dash" title="Lướt (Shift)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h11m0 0-4-4m4 4-4 4M18 6l4 6-4 6"/></svg>
+          <span>Lướt</span>
+        </button>
+        <button type="button" class="mob-util-btn" id="mob-btn-senzu" data-mob-act="senzu" title="Đậu Thần (0)">
+          ${uiIcon('senzu', 15)}
+          <span id="mob-senzu-cnt">0</span>
+        </button>
+        <button type="button" class="mob-util-btn" id="mob-btn-npc" data-mob-act="interact" title="Tương tác NPC (G)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>NPC</span>
+        </button>
+        <button type="button" class="mob-util-btn" id="mob-btn-tab" data-mob-act="target" title="Đổi mục tiêu (Tab)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          <span>M.Tiêu</span>
+        </button>
+      </div>
 
+      <div class="mob-combat-cluster" id="mob-combat-cluster">
+        <div class="mob-cancel-zone" id="mob-cancel-btn" style="display:none">✕ Hủy</div>
         <div class="mob-skill-arc">
           <button type="button" class="mob-sk-btn mob-sk-0" data-mob-arc="0"><span class="mob-sk-ico"></span><span class="mob-sk-cd"></span></button>
           <button type="button" class="mob-sk-btn mob-sk-1" data-mob-arc="1"><span class="mob-sk-ico"></span><span class="mob-sk-cd"></span></button>
@@ -83,6 +94,9 @@ export class MobileControls {
             <span class="mob-sk-ico" id="mob-atk-ico">👊</span>
             <span class="mob-atk-lbl">ĐÁNH</span>
           </button>
+          <div class="mob-aim-ring" id="mob-aim-ring" style="display:none">
+            <div class="mob-aim-dot" id="mob-aim-dot"></div>
+          </div>
         </div>
       </div>
     `;
@@ -169,7 +183,114 @@ export class MobileControls {
       el.addEventListener('pointerleave', clear);
     };
 
-    bindTap(this.root.querySelector('#mob-btn-atk'), () => this.world.triggerSkill(0));
+    // Cử chỉ kiểu Liên Quân cho nút chiêu & nút Đánh: Chạm nhanh tự nhắm mục tiêu · Giữ & Kéo định hướng · Kéo lên ✕ Hủy để hủy chiêu
+    const cancelEl = this.root.querySelector('#mob-cancel-btn') as HTMLElement | null;
+    const aimRing = this.root.querySelector('#mob-aim-ring') as HTMLElement | null;
+    const aimDot = this.root.querySelector('#mob-aim-dot') as HTMLElement | null;
+    const AIM_THRESHOLD = 14;
+    const AIM_RING_R = 34;
+
+    const bindAimSkill = (el: HTMLElement | null, getSlot: () => number) => {
+      if (!el) return;
+      let pid: number | null = null;
+      let cx = 0;
+      let cy = 0;
+      let isAiming = false;
+      let aimX = 0;
+      let aimZ = 0;
+      let overCancel = false;
+
+      const isOverCancel = (x: number, y: number): boolean => {
+        if (!cancelEl || cancelEl.style.display === 'none') return false;
+        const r = cancelEl.getBoundingClientRect();
+        return x >= r.left - 14 && x <= r.right + 14 && y >= r.top - 14 && y <= r.bottom + 14;
+      };
+
+      const cleanup = () => {
+        pid = null;
+        isAiming = false;
+        overCancel = false;
+        el.classList.remove('pressed', 'aiming');
+        if (cancelEl) {
+          cancelEl.style.display = 'none';
+          cancelEl.classList.remove('hot');
+        }
+        if (aimRing) aimRing.style.display = 'none';
+        this.world.clearMobileAimPreview();
+      };
+
+      el.addEventListener('pointerdown', (e) => {
+        if (pid !== null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        pid = e.pointerId;
+        try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        const r = el.getBoundingClientRect();
+        cx = r.left + r.width / 2;
+        cy = r.top + r.height / 2;
+        isAiming = false;
+        overCancel = false;
+        el.classList.add('pressed');
+        if (cancelEl) {
+          cancelEl.style.display = 'flex';
+          cancelEl.classList.remove('hot');
+        }
+      });
+
+      el.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== pid) return;
+        e.preventDefault();
+        const dx = e.clientX - cx;
+        const dy = e.clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        overCancel = isOverCancel(e.clientX, e.clientY);
+        cancelEl?.classList.toggle('hot', overCancel);
+
+        if (dist > AIM_THRESHOLD) {
+          isAiming = true;
+          el.classList.add('aiming');
+          aimX = dx / dist;
+          aimZ = dy / dist;
+          if (!overCancel) {
+            this.world.setMobileAimPreview(getSlot(), aimX, aimZ);
+          } else {
+            this.world.clearMobileAimPreview();
+          }
+          if (aimRing && aimDot) {
+            const arcRect = el.offsetParent?.getBoundingClientRect();
+            if (arcRect) {
+              aimRing.style.display = 'flex';
+              aimRing.style.left = `${cx - arcRect.left}px`;
+              aimRing.style.top = `${cy - arcRect.top}px`;
+              const clamped = Math.min(dist, AIM_RING_R);
+              aimDot.style.transform = `translate3d(${(aimX * clamped).toFixed(1)}px, ${(aimZ * clamped).toFixed(1)}px, 0)`;
+            }
+          }
+        }
+      });
+
+      const finish = (e: PointerEvent, canceled: boolean) => {
+        if (e.pointerId !== pid) return;
+        e.preventDefault();
+        const slot = getSlot();
+        const shouldCancel = canceled || overCancel;
+        const hadAim = isAiming;
+        const fx = aimX;
+        const fz = aimZ;
+        cleanup();
+        if (shouldCancel) return;
+        if (hadAim) {
+          this.world.castSkillWithTargetOrDir(slot, { dx: fx, dz: fz });
+        } else {
+          this.world.castSkillWithTargetOrDir(slot);
+        }
+      };
+
+      el.addEventListener('pointerup', (e) => finish(e, false));
+      el.addEventListener('pointercancel', (e) => finish(e, true));
+    };
+
+    bindAimSkill(this.root.querySelector('#mob-btn-atk'), () => 0);
     bindTap(this.root.querySelector('#mob-btn-page'), () => {
       this.page = this.page === 0 ? 1 : 0;
       const lbl = this.root.querySelector('#mob-page-lbl');
@@ -180,10 +301,7 @@ export class MobileControls {
 
     this.root.querySelectorAll<HTMLElement>('[data-mob-arc]').forEach((btn) => {
       const idx = Number(btn.dataset.mobArc || 0);
-      bindTap(btn, () => {
-        const slotIndex = (this.page === 0 ? 1 : 5) + idx;
-        this.world.triggerSkill(slotIndex);
-      });
+      bindAimSkill(btn, () => (this.page === 0 ? 1 : 5) + idx);
     });
 
     bindTap(this.root.querySelector('[data-mob-act="fly"]'), () => this.world.toggleFly());
@@ -196,15 +314,6 @@ export class MobileControls {
       this.rotateDismissed = true;
       const b = this.root.querySelector('#mob-rotate-banner') as HTMLElement | null;
       if (b) b.style.display = 'none';
-    });
-
-    bindTap(this.root.querySelector('#mob-toggle-chat'), () => {
-      const on = document.body.classList.toggle('mob-chat-open');
-      this.root.querySelector('#mob-toggle-chat')?.classList.toggle('active', on);
-    });
-    bindTap(this.root.querySelector('#mob-toggle-quest'), () => {
-      const on = document.body.classList.toggle('mob-quest-open');
-      this.root.querySelector('#mob-toggle-quest')?.classList.toggle('active', on);
     });
   }
 
@@ -234,8 +343,10 @@ export class MobileControls {
     const modalOpen = Boolean(this.state.activePanel);
     const joy = this.root.querySelector('#mob-joy-zone') as HTMLElement | null;
     const combat = this.root.querySelector('#mob-combat-cluster') as HTMLElement | null;
+    const util = this.root.querySelector('#mob-util-row') as HTMLElement | null;
     if (joy) joy.style.display = modalOpen ? 'none' : 'flex';
     if (combat) combat.style.display = modalOpen ? 'none' : 'flex';
+    if (util) util.style.display = modalOpen ? 'none' : 'flex';
     if (modalOpen && this.joyPointerId !== null) {
       this.joyPointerId = null;
       if (this.joyKnobEl) this.joyKnobEl.style.transform = 'translate3d(0, 0, 0)';

@@ -368,6 +368,10 @@ export class HUDController {
         hpBar.classList.toggle('low-hp', hpPct <= 25);
         hpBar.title = `HP: ${fmt(hp)} / ${fmt(maxHp)} (${hpPct}%)`;
       }
+      const mobHpFill = document.getElementById('mob-hp-fill');
+      const mobHpTxt = document.getElementById('mob-hp-txt');
+      if (mobHpFill) mobHpFill.style.width = `${hpPct}%`;
+      if (mobHpTxt) mobHpTxt.textContent = `${fmt(hp)}/${fmt(maxHp)}`;
     }
 
     const maxKi = Math.max(1, Math.round(Number.isFinite(this.state.maxKi) ? this.state.maxKi : 1));
@@ -384,6 +388,10 @@ export class HUDController {
       if (kiBar) {
         kiBar.title = `KI: ${fmt(ki)} / ${fmt(maxKi)} (${kiPct}%)`;
       }
+      const mobKiFill = document.getElementById('mob-ki-fill');
+      const mobKiTxt = document.getElementById('mob-ki-txt');
+      if (mobKiFill) mobKiFill.style.width = `${kiPct}%`;
+      if (mobKiTxt) mobKiTxt.textContent = `${fmt(ki)}/${fmt(maxKi)}`;
     }
   }
 
@@ -396,7 +404,10 @@ export class HUDController {
     const zSub = document.getElementById('hud-zone-sub');
     const autoBtn = document.getElementById('btn-autofarm');
     const avImg = document.getElementById('hud-avatar-img') as HTMLImageElement | null;
-    if (avImg) avImg.src = getPortrait(this.state.race);
+    const portraitSrc = getPortrait(this.state.race);
+    if (avImg) avImg.src = portraitSrc;
+    const mobAvImg = document.getElementById('mob-avatar-img') as HTMLImageElement | null;
+    if (mobAvImg) mobAvImg.src = portraitSrc;
     this.syncHotbarForRace();
     this.syncHotbarLockAndLevels();
 
@@ -1143,6 +1154,23 @@ export class HUDController {
   private renderShell() {
     this.root.innerHTML = `
       <div class="hud-top-left">
+        <div class="mob-vitals-card" id="mob-vitals-card">
+          <button type="button" class="mob-hex-av" id="mob-avatar-btn" title="Hành trang & Nhân vật">
+            <img id="mob-avatar-img" src="${getPortrait(this.state.race)}" alt="Avatar" />
+          </button>
+          <div class="mob-vitals-bars">
+            <div class="mob-vbar hp">
+              <div class="mob-vbar-fill" id="mob-hp-fill" style="width:100%"></div>
+              <span class="mob-vbar-lbl">HP</span>
+              <span class="mob-vbar-txt" id="mob-hp-txt">${fmt(this.state.hp)}/${fmt(this.state.maxHp)}</span>
+            </div>
+            <div class="mob-vbar ki">
+              <div class="mob-vbar-fill" id="mob-ki-fill" style="width:100%"></div>
+              <span class="mob-vbar-lbl">KI</span>
+              <span class="mob-vbar-txt" id="mob-ki-txt">${fmt(this.state.ki)}/${fmt(this.state.maxKi)}</span>
+            </div>
+          </div>
+        </div>
         <div class="hud-top-left-row">
           <div class="karma-pill" title="Hệ thống đạo đức Karma">
             <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 7.1-1.01L12 2z"/></svg>
@@ -1171,6 +1199,12 @@ export class HUDController {
           </button>
           <button class="icon-btn sq auto-cfg-btn" id="btn-autofarm-cfg" title="Cài Đặt Auto (Chiến Đấu · Nhặt Đồ)">
             <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button class="icon-btn sq mob-only-btn" id="mob-toggle-chat" title="Bật/tắt khung Chat">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button class="icon-btn sq mob-only-btn" id="mob-toggle-quest" title="Bật/tắt Nhiệm vụ">
+            <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
           </button>
           <button class="icon-btn sq" id="btn-fullscreen" title="Toàn màn hình">
             <svg class="hud-svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
@@ -1205,6 +1239,23 @@ export class HUDController {
 
       <div class="hud-top-right">
         <div class="top-right-row">
+          <div class="mob-quick-nav" aria-label="Menu nhanh Mobile">
+            <button type="button" class="mob-qnav-btn nav-btn" data-panel="inventory" title="Túi đồ & Hành trang" aria-label="Túi đồ">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M7 6V5a5 5 0 0 1 10 0v1h2a2 2 0 0 1 2 2v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a2 2 0 0 1 2-2h2zm2 0h6V5a3 3 0 0 0-6 0v1zm-2 5v2h10v-2H7z"/></svg>
+            </button>
+            <button type="button" class="mob-qnav-btn nav-btn" data-panel="mentor_tree" title="Truyền Thụ Võ Đạo" aria-label="Truyền Thụ">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="12 2 20 7 20 17 12 22 4 17 4 7"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+            </button>
+            <button type="button" class="mob-qnav-btn nav-btn" data-panel="skills" title="Chiêu thức & Biến hình" aria-label="Kỹ năng">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12.5 2C13 6.2 9.5 8.5 9.5 12.2a3.8 3.8 0 0 0 7.2 1.7c.4 4.2-2.7 7.6-6.9 7.6-3.9 0-6.8-3-6.8-7 0-4.2 3.2-7.1 5.2-9.5.9-1 1.8-2 2.3-3h2z"/></svg>
+            </button>
+            <button type="button" class="mob-qnav-btn" id="mob-btn-disciple" title="Đệ Tử" aria-label="Đệ Tử">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 20a5 5 0 0 1 5-4.5"/></svg>
+            </button>
+            <button type="button" class="mob-qnav-btn nav-btn" data-panel="menu" title="Menu chính" aria-label="Menu">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+            </button>
+          </div>
           <div class="top-right-col">
             <div class="minimap-unit">
               <div class="minimap-shell">
@@ -1438,6 +1489,32 @@ export class HUDController {
       this.sound.click();
     });
     document.getElementById('hud-avatar-shell')?.addEventListener('click', () => this.togglePanel('inventory'));
+    document.getElementById('mob-avatar-btn')?.addEventListener('click', () => this.togglePanel('inventory'));
+    document.getElementById('mob-btn-disciple')?.addEventListener('click', () => {
+      if (this.state.activePanel === 'inventory' && this.state.inventoryTab === 'disciple') {
+        this.state.activePanel = null;
+      } else {
+        this.state.inventoryTab = 'disciple';
+        this.state.activePanel = 'inventory';
+      }
+      this.renderPanel();
+    });
+    document.getElementById('mob-toggle-chat')?.addEventListener('click', () => {
+      const on = document.body.classList.toggle('mob-chat-open');
+      document.getElementById('mob-toggle-chat')?.classList.toggle('active', on);
+      if (on) {
+        document.body.classList.remove('mob-quest-open');
+        document.getElementById('mob-toggle-quest')?.classList.remove('active');
+      }
+    });
+    document.getElementById('mob-toggle-quest')?.addEventListener('click', () => {
+      const on = document.body.classList.toggle('mob-quest-open');
+      document.getElementById('mob-toggle-quest')?.classList.toggle('active', on);
+      if (on) {
+        document.body.classList.remove('mob-chat-open');
+        document.getElementById('mob-toggle-chat')?.classList.remove('active');
+      }
+    });
     const mobRoot = document.getElementById('mobile-controls-root');
     if (mobRoot) this.mobileControls = new MobileControls(mobRoot, this.state, this.world);
     wireNpcDialogueEvents.call(this);
