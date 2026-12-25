@@ -23,19 +23,19 @@ export function getEarthSprites(): Record<string, HTMLImageElement> {
   return earthSpritesCache;
 }
 
-// Bộ 10 dải sprite 16-bit chiến binh Namek (4 frame ngang / file)
+// Bộ 10 dải sprite 2D Anime HD chiến binh Namek (4 frame ngang / file)
 export type NamekSheetKey = 'down' | 'up' | 'right' | 'action' | 'giant_transform' | 'flurry' | 'cast_masenko' | 'cast_heal' | 'cast_chocolate' | 'cast_mafuba';
 export const NAMEK_SPRITE_SHEETS: Record<NamekSheetKey, { src: string; cw: number; ch: number }> = {
-  down: { src: '/assets/sprites/namek/walk_down.png', cw: 162, ch: 219 },
-  up: { src: '/assets/sprites/namek/walk_up.png', cw: 151, ch: 220 },
-  right: { src: '/assets/sprites/namek/walk_right.png', cw: 180, ch: 215 },
-  action: { src: '/assets/sprites/namek/action.png', cw: 230, ch: 216 },
-  giant_transform: { src: '/assets/sprites/namek/giant_transform.png', cw: 231, ch: 246 },
-  flurry: { src: '/assets/sprites/namek/flurry.png', cw: 216, ch: 219 },
-  cast_masenko: { src: '/assets/sprites/namek/cast_masenko.png', cw: 238, ch: 221 },
-  cast_heal: { src: '/assets/sprites/namek/cast_heal.png', cw: 184, ch: 236 },
-  cast_chocolate: { src: '/assets/sprites/namek/cast_chocolate.png', cw: 240, ch: 228 },
-  cast_mafuba: { src: '/assets/sprites/namek/cast_mafuba.png', cw: 232, ch: 226 },
+  down: { src: '/assets/sprites/namek_hd/walk_down.png', cw: 194, ch: 340 },
+  up: { src: '/assets/sprites/namek_hd/walk_up.png', cw: 196, ch: 340 },
+  right: { src: '/assets/sprites/namek_hd/walk_right.png', cw: 196, ch: 340 },
+  action: { src: '/assets/sprites/namek_hd/action.png', cw: 318, ch: 340 },
+  giant_transform: { src: '/assets/sprites/namek_hd/giant_transform.png', cw: 224, ch: 360 },
+  flurry: { src: '/assets/sprites/namek_hd/flurry.png', cw: 330, ch: 340 },
+  cast_masenko: { src: '/assets/sprites/namek_hd/cast_masenko.png', cw: 236, ch: 340 },
+  cast_heal: { src: '/assets/sprites/namek_hd/cast_heal.png', cw: 180, ch: 340 },
+  cast_chocolate: { src: '/assets/sprites/namek_hd/cast_chocolate.png', cw: 222, ch: 340 },
+  cast_mafuba: { src: '/assets/sprites/namek_hd/cast_mafuba.png', cw: 222, ch: 340 },
 };
 export const NAMEK_SHEET_FRAMES = 4;
 export const namekSpriteCache: Partial<Record<NamekSheetKey, HTMLImageElement>> = {};
@@ -52,7 +52,7 @@ export function preloadNamekAssets() {
   (Object.keys(SUMMON_SPRITE_SRCS) as SummonSpriteKey[]).forEach((k) => getSummonSprite(k));
 }
 
-// Bộ 10 sprite sheet 16-bit chiến binh Trái Đất (4 dải đi/đánh + 6 dải tung chiêu)
+// Bộ 11 sprite sheet 2D Anime HD chiến binh Trái Đất (4 dải đi/đánh + 6 dải tung chiêu + bị đánh)
 export type EarthSheetKey =
   | 'walk_down'
   | 'walk_up'
@@ -66,17 +66,17 @@ export type EarthSheetKey =
   | 'cast_hypnosis'
   | 'hurt';
 export const EARTH_SPRITE_SHEETS: Record<EarthSheetKey, { src: string; cw: number; ch: number; frames: number }> = {
-  walk_down: { src: '/assets/sprites/earth/walk_down.png', cw: 132, ch: 232, frames: 4 },
-  walk_up: { src: '/assets/sprites/earth/walk_up.png', cw: 122, ch: 233, frames: 4 },
-  walk_right: { src: '/assets/sprites/earth/walk_right.png', cw: 164, ch: 222, frames: 4 },
-  action: { src: '/assets/sprites/earth/action.png', cw: 233, ch: 228, frames: 4 },
-  cast_kame: { src: '/assets/sprites/earth/cast_kame.png', cw: 240, ch: 228, frames: 4 },
-  cast_solar: { src: '/assets/sprites/earth/cast_solar.png', cw: 152, ch: 229, frames: 2 },
-  cast_teleport: { src: '/assets/sprites/earth/cast_teleport.png', cw: 177, ch: 233, frames: 2 },
-  cast_spirit_bomb: { src: '/assets/sprites/earth/cast_spirit_bomb.png', cw: 184, ch: 227, frames: 4 },
-  cast_kaioken: { src: '/assets/sprites/earth/cast_kaioken.png', cw: 172, ch: 229, frames: 2 },
-  cast_hypnosis: { src: '/assets/sprites/earth/cast_hypnosis.png', cw: 175, ch: 230, frames: 2 },
-  hurt: { src: '/assets/sprites/earth/hurt.png', cw: 208, ch: 230, frames: 4 },
+  walk_down: { src: '/assets/sprites/earth_hd/walk_down.png', cw: 148, ch: 340, frames: 4 },
+  walk_up: { src: '/assets/sprites/earth_hd/walk_up.png', cw: 146, ch: 340, frames: 4 },
+  walk_right: { src: '/assets/sprites/earth_hd/walk_right.png', cw: 148, ch: 340, frames: 4 },
+  action: { src: '/assets/sprites/earth_hd/action.png', cw: 224, ch: 340, frames: 4 },
+  cast_kame: { src: '/assets/sprites/earth_hd/cast_kame.png', cw: 216, ch: 340, frames: 4 },
+  cast_solar: { src: '/assets/sprites/earth_hd/cast_solar.png', cw: 178, ch: 340, frames: 2 },
+  cast_teleport: { src: '/assets/sprites/earth_hd/cast_teleport.png', cw: 134, ch: 340, frames: 2 },
+  cast_spirit_bomb: { src: '/assets/sprites/earth_hd/cast_spirit_bomb.png', cw: 200, ch: 360, frames: 4 },
+  cast_kaioken: { src: '/assets/sprites/earth_hd/cast_kaioken.png', cw: 190, ch: 340, frames: 2 },
+  cast_hypnosis: { src: '/assets/sprites/earth_hd/cast_hypnosis.png', cw: 174, ch: 340, frames: 2 },
+  hurt: { src: '/assets/sprites/earth_hd/hurt.png', cw: 196, ch: 340, frames: 4 },
 };
 export const earthSpriteCache: Partial<Record<EarthSheetKey, HTMLImageElement>> = {};
 export function getEarthSprite(key: EarthSheetKey): HTMLImageElement {
@@ -91,7 +91,7 @@ export function preloadEarthAssets() {
   (Object.keys(EARTH_SPRITE_SHEETS) as EarthSheetKey[]).forEach((k) => getEarthSprite(k));
 }
 
-// Bộ sprite sheet 16-bit tộc Frieza (Băng Giá): đi 8 frame + idle + action/hurt/các dáng tung chiêu (fallback về idle nếu chưa tải xong)
+// Bộ sprite sheet 2D Anime HD tộc Frieza (Băng Giá): đi 4 frame + idle + action/hurt/các dáng tung chiêu
 export type FriezaSheetKey =
   | 'walk_down'
   | 'walk_up'
@@ -104,16 +104,16 @@ export type FriezaSheetKey =
   | 'cast_sky'
   | 'cast_telekinesis';
 export const FRIEZA_SPRITE_SHEETS: Record<FriezaSheetKey, { src: string; cw: number; ch: number; frames: number }> = {
-  walk_down: { src: '/assets/sprites/frieza/walk_down.png', cw: 149, ch: 238, frames: 8 },
-  walk_up: { src: '/assets/sprites/frieza/walk_up.png', cw: 138, ch: 238, frames: 8 },
-  walk_right: { src: '/assets/sprites/frieza/walk_right.png', cw: 157, ch: 238, frames: 8 },
-  idle: { src: '/assets/sprites/frieza/idle.png', cw: 193, ch: 238, frames: 1 },
-  action: { src: '/assets/sprites/frieza/action.png', cw: 288, ch: 238, frames: 4 },
-  hurt: { src: '/assets/sprites/frieza/hurt.png', cw: 266, ch: 238, frames: 4 },
-  cast_beam: { src: '/assets/sprites/frieza/cast_beam.png', cw: 256, ch: 238, frames: 2 },
-  cast_saucer: { src: '/assets/sprites/frieza/cast_saucer.png', cw: 314, ch: 238, frames: 2 },
-  cast_sky: { src: '/assets/sprites/frieza/cast_sky.png', cw: 198, ch: 238, frames: 3 },
-  cast_telekinesis: { src: '/assets/sprites/frieza/cast_telekinesis.png', cw: 204, ch: 238, frames: 1 },
+  walk_down: { src: '/assets/sprites/frieza_hd/walk_down.png', cw: 162, ch: 340, frames: 4 },
+  walk_up: { src: '/assets/sprites/frieza_hd/walk_up.png', cw: 164, ch: 340, frames: 4 },
+  walk_right: { src: '/assets/sprites/frieza_hd/walk_right.png', cw: 178, ch: 340, frames: 4 },
+  idle: { src: '/assets/sprites/frieza_hd/idle.png', cw: 240, ch: 340, frames: 1 },
+  action: { src: '/assets/sprites/frieza_hd/action.png', cw: 326, ch: 340, frames: 4 },
+  hurt: { src: '/assets/sprites/frieza_hd/hurt.png', cw: 224, ch: 340, frames: 4 },
+  cast_beam: { src: '/assets/sprites/frieza_hd/cast_beam.png', cw: 252, ch: 340, frames: 2 },
+  cast_saucer: { src: '/assets/sprites/frieza_hd/cast_saucer.png', cw: 376, ch: 340, frames: 2 },
+  cast_sky: { src: '/assets/sprites/frieza_hd/cast_sky.png', cw: 186, ch: 360, frames: 3 },
+  cast_telekinesis: { src: '/assets/sprites/frieza_hd/cast_telekinesis.png', cw: 228, ch: 340, frames: 1 },
 };
 export const friezaSpriteCache: Partial<Record<FriezaSheetKey, HTMLImageElement>> = {};
 export const friezaGoldenSpriteCache: Partial<Record<FriezaSheetKey, HTMLImageElement>> = {};
@@ -123,28 +123,28 @@ export type RaceFlyGroup = 'namek' | 'earth' | 'frieza' | 'frieza_golden';
 export type RaceFlyDir = 'hover' | 'right' | 'front' | 'back';
 export const RACE_FLY_SHEETS: Record<RaceFlyGroup, Record<RaceFlyDir, { src: string; cw: number; ch: number; scale: number }>> = {
   earth: {
-    hover: { src: '/assets/sprites/earth/fly_hover.png', cw: 131, ch: 232, scale: 0.96 },
-    right: { src: '/assets/sprites/earth/fly_right.png', cw: 231, ch: 188, scale: 0.72 },
-    front: { src: '/assets/sprites/earth/fly_front.png', cw: 184, ch: 193, scale: 0.80 },
-    back:  { src: '/assets/sprites/earth/fly_back.png',  cw: 155, ch: 225, scale: 0.92 },
+    hover: { src: '/assets/sprites/earth_hd/fly_hover.png', cw: 106, ch: 260, scale: 0.96 },
+    right: { src: '/assets/sprites/earth_hd/fly_right.png', cw: 298, ch: 200, scale: 0.72 },
+    front: { src: '/assets/sprites/earth_hd/fly_front.png', cw: 180, ch: 230, scale: 0.84 },
+    back:  { src: '/assets/sprites/earth_hd/fly_back.png',  cw: 156, ch: 250, scale: 0.92 },
   },
   namek: {
-    hover: { src: '/assets/sprites/namek/fly_hover.png', cw: 188, ch: 254, scale: 1.00 },
-    right: { src: '/assets/sprites/namek/fly_right.png', cw: 248, ch: 155, scale: 0.58 },
-    front: { src: '/assets/sprites/namek/fly_front.png', cw: 233, ch: 195, scale: 0.78 },
-    back:  { src: '/assets/sprites/namek/fly_back.png',  cw: 213, ch: 245, scale: 0.94 },
+    hover: { src: '/assets/sprites/namek_hd/fly_hover.png', cw: 154, ch: 260, scale: 1.00 },
+    right: { src: '/assets/sprites/namek_hd/fly_right.png', cw: 330, ch: 200, scale: 0.76 },
+    front: { src: '/assets/sprites/namek_hd/fly_front.png', cw: 228, ch: 230, scale: 0.88 },
+    back:  { src: '/assets/sprites/namek_hd/fly_back.png',  cw: 158, ch: 250, scale: 0.96 },
   },
   frieza: {
-    hover: { src: '/assets/sprites/frieza/fly_hover.png', cw: 128, ch: 224, scale: 0.96 },
-    right: { src: '/assets/sprites/frieza/fly_right.png', cw: 232, ch: 105, scale: 0.43 },
-    front: { src: '/assets/sprites/frieza/fly_front.png', cw: 193, ch: 197, scale: 0.80 },
-    back:  { src: '/assets/sprites/frieza/fly_back.png',  cw: 148, ch: 227, scale: 0.94 },
+    hover: { src: '/assets/sprites/frieza_hd/fly_hover.png', cw: 124, ch: 260, scale: 0.96 },
+    right: { src: '/assets/sprites/frieza_hd/fly_right.png', cw: 248, ch: 180, scale: 0.68 },
+    front: { src: '/assets/sprites/frieza_hd/fly_front.png', cw: 176, ch: 230, scale: 0.84 },
+    back:  { src: '/assets/sprites/frieza_hd/fly_back.png',  cw: 114, ch: 250, scale: 0.94 },
   },
   frieza_golden: {
-    hover: { src: '/assets/sprites/frieza_golden/fly_hover.png', cw: 138, ch: 241, scale: 0.96 },
-    right: { src: '/assets/sprites/frieza_golden/fly_right.png', cw: 238, ch: 122, scale: 0.47 },
-    front: { src: '/assets/sprites/frieza_golden/fly_front.png', cw: 212, ch: 216, scale: 0.82 },
-    back:  { src: '/assets/sprites/frieza_golden/fly_back.png',  cw: 138, ch: 234, scale: 0.94 },
+    hover: { src: '/assets/sprites/frieza_golden_hd/fly_hover.png', cw: 124, ch: 260, scale: 0.96 },
+    right: { src: '/assets/sprites/frieza_golden_hd/fly_right.png', cw: 248, ch: 180, scale: 0.68 },
+    front: { src: '/assets/sprites/frieza_golden_hd/fly_front.png', cw: 176, ch: 230, scale: 0.84 },
+    back:  { src: '/assets/sprites/frieza_golden_hd/fly_back.png',  cw: 114, ch: 250, scale: 0.94 },
   },
 };
 export const raceFlyImgCache = new Map<string, HTMLImageElement>();
@@ -163,7 +163,7 @@ export function getFriezaSprite(key: FriezaSheetKey, golden = false): HTMLImageE
   if (!cache[key]) {
     const im = new Image();
     im.src = golden
-      ? FRIEZA_SPRITE_SHEETS[key].src.replace('/sprites/frieza/', '/sprites/frieza_golden/')
+      ? FRIEZA_SPRITE_SHEETS[key].src.replace('/sprites/frieza_hd/', '/sprites/frieza_golden_hd/')
       : FRIEZA_SPRITE_SHEETS[key].src;
     cache[key] = im;
   }
