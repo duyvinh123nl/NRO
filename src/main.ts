@@ -157,6 +157,7 @@ function applySavedAccountState(saved: unknown, user?: { playerName?: string; ra
       state.equipped = migrated;
     }
     if (typeof s.race === 'string') state.race = s.race as RaceId;
+    if (s.gender === 'female' || s.gender === 'male') state.gender = s.gender;
     if (typeof s.playerName === 'string' && s.playerName.trim()) state.playerName = s.playerName;
     if (Array.isArray(s.bag)) state.bag = s.bag as typeof state.bag;
     if (Array.isArray(s.quests)) state.quests = s.quests as typeof state.quests;
@@ -238,6 +239,11 @@ const loginFlow = new LoginFlowController({
         power: character?.power ?? user?.power,
         zeni: character?.zeni ?? user?.zeni,
       });
+      if (character?.gender === 'female' || character?.gender === 'male') {
+        state.gender = character.gender;
+      } else if (!state.gender) {
+        state.gender = 'male';
+      }
       hud?.updateAuthButton();
       inWorld = true;
       lastZone = formatZoneChannelRoom(state.zoneId, state.channel);

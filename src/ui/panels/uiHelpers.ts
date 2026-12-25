@@ -59,7 +59,19 @@ const PORTRAIT_MAP: Record<RaceId | 'krillin', string> = {
   earth: '/assets/portraits/earth_sprite.png',
   krillin: '/assets/portraits/krillin.jpg',
 };
-export const getPortrait = (id: RaceId | 'krillin') => PORTRAIT_MAP[id] || '/assets/portraits/namek.jpg';
+const FEMALE_PORTRAIT_MAP: Partial<Record<RaceId, string>> = {
+  saiyan: '/assets/portraits/saiyan_female.png',
+  earth: '/assets/portraits/earth_female.png',
+  namek: '/assets/portraits/namek_female.png',
+  frieza: '/assets/portraits/frieza_female.png',
+};
+
+export const getPortrait = (id: RaceId | 'krillin', gender?: 'male' | 'female') => {
+  if (gender === 'female' && id !== 'krillin' && FEMALE_PORTRAIT_MAP[id]) {
+    return FEMALE_PORTRAIT_MAP[id]!;
+  }
+  return PORTRAIT_MAP[id] || '/assets/portraits/namek.jpg';
+};
 
 export const ITEM_ICON_SRC: Record<string, string> = {
   zeni: '/assets/ui/icons/zeni.png',

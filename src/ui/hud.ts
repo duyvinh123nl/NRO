@@ -410,7 +410,7 @@ export class HUDController {
     const zSub = document.getElementById('hud-zone-sub');
     const autoBtn = document.getElementById('btn-autofarm');
     const avImg = document.getElementById('hud-avatar-img') as HTMLImageElement | null;
-    const portraitSrc = getPortrait(this.state.race);
+    const portraitSrc = getPortrait(this.state.race, this.state.gender);
     if (avImg) avImg.src = portraitSrc;
     const mobAvImg = document.getElementById('mob-avatar-img') as HTMLImageElement | null;
     if (mobAvImg) mobAvImg.src = portraitSrc;
@@ -1162,7 +1162,7 @@ export class HUDController {
       <div class="hud-top-left">
         <div class="mob-vitals-card" id="mob-vitals-card">
           <button type="button" class="mob-hex-av" id="mob-avatar-btn" title="Hành trang & Nhân vật">
-            <img id="mob-avatar-img" src="${getPortrait(this.state.race)}" alt="Avatar" />
+            <img id="mob-avatar-img" src="${getPortrait(this.state.race, this.state.gender)}" alt="Avatar" />
           </button>
           <div class="mob-vitals-bars">
             <div class="mob-vbar hp">
@@ -1401,7 +1401,7 @@ export class HUDController {
             <div class="hex-avatar-shell" id="hud-avatar-shell" role="button" tabindex="0" title="${this.state.playerName}">
               <div class="hex-avatar-border">
                 <div class="hex-avatar-inner">
-                  <img id="hud-avatar-img" src="${getPortrait(this.state.race)}" alt="${this.state.playerName}" />
+                  <img id="hud-avatar-img" src="${getPortrait(this.state.race, this.state.gender)}" alt="${this.state.playerName}" />
                 </div>
               </div>
               <span class="tier-pill" id="hud-tier-pill">Bậc ${this.state.tier}</span>
@@ -3148,7 +3148,7 @@ export class HUDController {
           <div class="mn-profile-bar">
             <div class="mn-prof-left">
               <div class="mn-prof-avatar">
-                <img src="${getPortrait(this.state.race)}" alt="${this.state.playerName}" />
+                <img src="${getPortrait(this.state.race, this.state.gender)}" alt="${this.state.playerName}" />
                 <span class="mn-prof-tier">Bậc ${tierInfo.current.tier}</span>
               </div>
               <div class="mn-prof-info">

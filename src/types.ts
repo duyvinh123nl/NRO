@@ -350,9 +350,12 @@ export interface MinimapSnapshot {
   portals?: { x: number; z: number; label: string; angle: number }[];
 }
 
+export type Gender = 'male' | 'female';
+
 export interface GameState {
   playerName: string;
   race: RaceId;
+  gender?: Gender;
   tier: number;
   tierLabel: string;
   power: number;

@@ -219,19 +219,26 @@ const KAME_SHORE_POINTS: Pt[] = [
   { x: -5.9, z: -17.0 },
 ];
 
+const KAME_SCALE = 1.2;
 const KAME_ISLAND_LAYOUT: CustomZoneLayout = {
   zoneId: 'kame_island',
   bannerTitle: 'ĐẢO KAME',
   bannerSub: 'Nhà Quy Lão · Đảo Ngọc Trai',
   center: { x: 0, z: 0 },
-  bounds: { minX: -62, maxX: 62, minZ: -36, maxZ: 36 },
-  // Vùng đi bộ bám sát đường bờ cát tự nhiên của island_bg.png (loại bỏ elip giả ngoài biển)
-  landShape: { kind: 'polygon', points: chaikinClosed(KAME_SHORE_POINTS, 2) },
+  bounds: { minX: -75, maxX: 75, minZ: -44, maxZ: 44 },
+  // Vùng đi bộ bám sát đường bờ cát tự nhiên của island_bg.png (phóng đồng bộ 1.2x cân xứng Đại Lục)
+  landShape: {
+    kind: 'polygon',
+    points: chaikinClosed(
+      KAME_SHORE_POINTS.map((p) => ({ x: p.x * KAME_SCALE, z: p.z * KAME_SCALE })),
+      2
+    ),
+  },
   groundMode: 'image',
   groundSrc: `${ASSET_BASE.kame_island}/island_bg.png`,
-  imageSize: { w: 118, h: (118 * 720) / 1280 },
+  imageSize: { w: 118 * KAME_SCALE, h: (118 * KAME_SCALE * 720) / 1280 },
   fallbackColor: '#6b9e4b',
-  spawn: { x: 0, z: 4.5 },
+  spawn: { x: 0, z: 4.5 * KAME_SCALE },
   props: [
     // Nhà Quy Lão Kame ở giữa đảo (cửa quay về phía Nam)
     house(`${ASSET_BASE.kame_island}/kame_house.png`, 0, -4.5, 12.6, 4.5),
@@ -259,12 +266,18 @@ const KAME_ISLAND_LAYOUT: CustomZoneLayout = {
     smallProp(`${ASSET_BASE.kame_island}/bush.png`, 17.5, 9.0, 2.5, 0),
     smallProp(`${ASSET_BASE.kame_island}/bush.png`, -13.5, -6.5, 2.3, 0),
     smallProp(`${ASSET_BASE.kame_island}/bush.png`, 13.5, -6.0, 2.3, 0),
-  ],
+  ].map((p) => ({
+    ...p,
+    x: p.x * KAME_SCALE,
+    z: p.z * KAME_SCALE,
+    h: p.h * KAME_SCALE,
+    collideR: p.collideR ? p.collideR * KAME_SCALE : 0,
+  })),
   npcs: [
-    { id: 'kame_roshi', name: 'Quy Lão Kame', x: 6.2, z: 1.8, role: 'Thầy võ · Hồi đầy HP & KI', sprite: 'roshi' },
-    { id: 'kame_fisher', name: 'Ngư Dân Đảo Kame', x: -11.5, z: 5.2, role: 'Ngư dân đảo Kame', sprite: 'fisher' },
+    { id: 'kame_roshi', name: 'Quy Lão Kame', x: 6.2 * KAME_SCALE, z: 1.8 * KAME_SCALE, role: 'Thầy võ · Hồi đầy HP & KI', sprite: 'roshi' },
+    { id: 'kame_fisher', name: 'Ngư Dân Đảo Kame', x: -11.5 * KAME_SCALE, z: 5.2 * KAME_SCALE, role: 'Ngư dân đảo Kame', sprite: 'fisher' },
   ],
-  mobSpawns: [
+  mobSpawns: ([
     // Bãi Cua Tây (cụm 3 con quanh bãi cát phía Tây đảo)
     { name: 'Cua Đá Khổng Lồ', spriteKind: 'kame_crab', x: -28.0, z: -2.0, powerTier: 1 },
     { name: 'Cua Đá Khổng Lồ', spriteKind: 'kame_crab', x: -24.0, z: -5.0, powerTier: 1 },
@@ -278,7 +291,7 @@ const KAME_ISLAND_LAYOUT: CustomZoneLayout = {
     { name: 'Hải Tặc Bãi Biển', spriteKind: 'kame_pirate', x: 15.0, z: 13.0, powerTier: 1 },
     { name: 'Hải Tặc Bãi Biển', spriteKind: 'kame_pirate', x: 19.5, z: 14.0, powerTier: 1 },
     { name: 'Hải Tặc Đầu Đàn', spriteKind: 'kame_pirate', x: 14.5, z: 16.5, powerTier: 2, isElite: true },
-  ],
+  ] as CustomZoneMobSpawn[]).map((m) => ({ ...m, x: m.x * KAME_SCALE, z: m.z * KAME_SCALE })),
 };
 
 // =====================================================================================

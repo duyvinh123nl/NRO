@@ -160,6 +160,7 @@ export class LoginFlowController {
   private busy = false;
   private selectedCharId = '';
   private createRace: RaceId = 'saiyan';
+  private createGender: 'male' | 'female' = 'male';
   private createName = '';
   private createError = '';
   private visible = false;
@@ -574,7 +575,7 @@ export class LoginFlowController {
 
     const canvas = this.overlay.querySelector<HTMLCanvasElement>('#lf-sel-canvas');
     if (canvas) {
-      this.previews.push(new CharacterPreview2D(canvas, (sel.race as RaceId) || 'saiyan'));
+      this.previews.push(new CharacterPreview2D(canvas, (sel.race as RaceId) || 'saiyan', false, undefined, sel.gender || 'male'));
     }
 
     this.overlay.querySelectorAll<HTMLElement>('[data-lf-char]').forEach((btn) => {
@@ -753,6 +754,13 @@ export class LoginFlowController {
               </div>
 
               <form id="lf-create-form" class="lf-create-form">
+                <div class="lf-field" style="margin-bottom:8px;">
+                  <span class="lf-field-label">Giới tính</span>
+                  <div class="lf-tabs" style="margin-top:4px;">
+                    <button type="button" class="lf-tab ${this.createGender === 'male' ? 'active' : ''}" data-gender="male">♂ Nam</button>
+                    <button type="button" class="lf-tab ${this.createGender === 'female' ? 'active' : ''}" data-gender="female">♀ Nữ</button>
+                  </div>
+                </div>
                 <label class="lf-field lf-create-name-field">
                   <div class="lf-field-top">
                     <span class="lf-field-label">Tên nhân vật</span>
@@ -775,8 +783,18 @@ export class LoginFlowController {
 
     const cv = this.overlay.querySelector<HTMLCanvasElement>('#lf-create-canvas');
     if (cv) {
-      this.previews.push(new CharacterPreview2D(cv, activeRace.id));
+      this.previews.push(new CharacterPreview2D(cv, activeRace.id, false, undefined, this.createGender));
     }
+
+    this.overlay.querySelectorAll<HTMLButtonElement>('[data-gender]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const g = btn.dataset.gender === 'female' ? 'female' : 'male';
+        if (g !== this.createGender) {
+          this.createGender = g;
+          this.render();
+        }
+      });
+    });
 
     const nameInput = this.overlay.querySelector<HTMLInputElement>('#lf-char-name');
     const nameCount = this.overlay.querySelector<HTMLElement>('#lf-name-count');
@@ -823,7 +841,7 @@ export class LoginFlowController {
       this.busy = true;
       this.createError = '';
       this.render();
-      const res = await multiplayer.createCharacter(pname, this.createRace);
+      const res = await multiplayer.createCharacter(pname, this.createRace, this.createGender);
       this.busy = false;
       if (res.ok && res.character) {
         this.hideOverlay();

@@ -68,6 +68,7 @@ interface PublicCharacter {
   id: string;
   playerName: string;
   race: string;
+  gender?: 'male' | 'female';
   power: number;
   zeni: number;
   zoneName?: string;
@@ -80,6 +81,7 @@ function toPublicCharacter(c: DbCharacter): PublicCharacter {
     id: c.id,
     playerName: c.playerName,
     race: c.race,
+    gender: c.gender === 'female' ? 'female' : 'male',
     power: c.power,
     zeni: c.zeni,
     zoneName: c.zoneName || 'Đảo Kame',
@@ -215,6 +217,7 @@ app.post('/api/characters/create', (req, res) => {
     const body = req.body || {};
     const playerName = String(body.playerName ?? '').replace(/\s+/g, ' ').trim();
     const race = String(body.race ?? 'saiyan');
+    const gender: 'male' | 'female' = body.gender === 'female' ? 'female' : 'male';
     if (playerName.length < 3 || playerName.length > 18) {
       return res.status(400).json({ ok: false, error: 'Tên nhân vật cần từ 3 đến 18 ký tự.' });
     }
@@ -226,6 +229,7 @@ app.post('/api/characters/create', (req, res) => {
       id: newUserId(),
       playerName,
       race,
+      gender,
       power: 0,
       zeni: 0,
       zoneName: 'Đảo Kame',

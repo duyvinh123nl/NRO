@@ -15,6 +15,7 @@ export interface DbCharacter {
   id: string;
   playerName: string;
   race: string;
+  gender?: 'male' | 'female';
   power: number;
   zeni: number;
   zoneName?: string;

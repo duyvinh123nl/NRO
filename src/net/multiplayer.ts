@@ -17,6 +17,7 @@ export interface CharacterSummary {
   id: string;
   playerName: string;
   race: RaceKey | string;
+  gender?: 'male' | 'female';
   power: number;
   zeni: number;
   zoneName?: string;
@@ -246,11 +247,11 @@ export class MultiplayerClient {
     return r;
   }
 
-  async createCharacter(playerName: string, race: string): Promise<CharacterActionResult> {
+  async createCharacter(playerName: string, race: string, gender: 'male' | 'female' = 'male'): Promise<CharacterActionResult> {
     if (!this.token) return { ok: false, error: 'Chưa đăng nhập.' };
     const r = await this.request<CharacterActionResult>('/api/characters/create', {
       method: 'POST',
-      body: JSON.stringify({ playerName, race }),
+      body: JSON.stringify({ playerName, race, gender }),
     });
     if (r.ok) {
       if (r.user) this.user = r.user;

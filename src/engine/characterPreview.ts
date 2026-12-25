@@ -27,7 +27,14 @@ export class CharacterPreview2D {
   private timer = 0;
   private discipleSpriteKey: string | null = null;
 
-  constructor(canvas: HTMLCanvasElement, raceId: RaceId, isDisciple = false, discipleSpriteKey?: string) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    raceId: RaceId,
+    isDisciple = false,
+    discipleSpriteKey?: string,
+    gender: 'male' | 'female' = 'male'
+  ) {
+    const isFemale = gender === 'female';
     const ctx = canvas.getContext('2d')!;
     if (isDisciple) this.discipleSpriteKey = discipleSpriteKey || 'earth';
     canvas.addEventListener('mousedown', (e) => { this.dragging = true; this.lastX = e.clientX; });
@@ -87,13 +94,13 @@ export class CharacterPreview2D {
         const dirName = DIR8_NAMES[this.idx];
         const meta = GOKU_WALK_ROWS[dirName] || GOKU_WALK_ROWS.front;
         const sheet = GOKU_WALK_SHEETS[meta.sheet];
-        const v2 = getGokuWalkV2(meta.sheet);
+        const v2 = getGokuWalkV2(meta.sheet, isFemale);
         if (v2.complete && v2.naturalWidth > 0) {
           const sh = (canvas.height - 22) * (meta.scale / 0.905);
           const sw = sh * (sheet.cw / sheet.ch) * (meta.scaleX ?? 1);
           const sy = canvas.height - 4 - sh + (12 / sheet.ch) * sh;
           ctx.save();
-          ctx.imageSmoothingEnabled = false;
+          ctx.imageSmoothingEnabled = true;
           if (meta.flipX) {
             ctx.translate(canvas.width / 2, 0);
             ctx.scale(-1, 1);
@@ -106,17 +113,17 @@ export class CharacterPreview2D {
       } else if (raceId === 'earth') {
         const key: EarthSheetKey = isLeft || isRight ? 'walk_right' : isBack ? 'walk_up' : 'walk_down';
         const meta = EARTH_SPRITE_SHEETS[key];
-        const img = getEarthSprite(key);
+        const img = getEarthSprite(key, isFemale);
         drawRaceFrame(img, meta.cw, meta.ch, 0, isLeft, 20);
       } else if (raceId === 'namek') {
         const key: NamekSheetKey = isLeft || isRight ? 'right' : isBack ? 'up' : 'down';
         const meta = NAMEK_SPRITE_SHEETS[key];
-        const img = getNamekSprite(key);
+        const img = getNamekSprite(key, isFemale);
         drawRaceFrame(img, meta.cw, meta.ch, 0, isLeft, 20);
       } else if (raceId === 'frieza') {
         const key: FriezaSheetKey = isLeft || isRight ? 'walk_right' : isBack ? 'walk_up' : 'walk_down';
         const meta = FRIEZA_SPRITE_SHEETS[key];
-        const img = getFriezaSprite(key, false);
+        const img = getFriezaSprite(key, false, isFemale);
         drawRaceFrame(img, meta.cw, meta.ch, 0, isLeft, 20);
       }
     };

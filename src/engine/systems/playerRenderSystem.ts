@@ -175,8 +175,8 @@ import {
 
 export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
     const p = this.worldToScreen(this.playerX, this.playerZ);
-    // Tăng characterScale +15% để nhân vật cân đối, nổi bật so với nền địa hình 13 khu Trái Đất
-    const s = (this.pxPerUnit / 26) * 1.15;
+    // Tăng characterScale (+22% so với 1.15 → 1.40) để nhân vật cân đối với Đại Lục 13 khu & góc 1.0x mới
+    const s = (this.pxPerUnit / 26) * 1.40;
     const isMoving = this.playerMoving;
     const flyLift = this.flyLiftCur;
     const isAirborneVisual = this.state.flying || this.flyLandTimer > 0;
@@ -380,7 +380,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
       const customHurtDef = this.transformForm !== 'none' ? FORM_HURT_SHEETS[this.transformForm as Exclude<TransformForm, 'none'>] : undefined;
       const customHurtImg = customHurtDef ? getFormWalkImg(customHurtDef.src) : null;
       const useCustomHurt = Boolean(customHurtDef && customHurtImg && customHurtImg.complete && customHurtImg.naturalWidth > 0);
-      const hurtAtlas = getGokuHurtAtlas();
+      const hurtAtlas = getGokuHurtAtlas(this.state.gender === 'female');
       if ((this.playerDead || this.playerHurtTimer > 0) && (useCustomHurt || (hurtAtlas.complete && hurtAtlas.naturalWidth > 0))) {
         const hW = useCustomHurt ? customHurtDef!.cw : GOKU_HURT_W;
         const hH = useCustomHurt ? customHurtDef!.ch : GOKU_HURT_H;
@@ -434,7 +434,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
       // 7 Animation dáng Goku tung chiêu Xayda (cross-fade mượt + squash-stretch bám chân!)
       if (this.skillCastAnim && !isAirborneVisual && !this.transformSeq && !this.activeBeam) {
         const def = GOKU_SKILL_CAST_SHEETS[this.skillCastAnim.key as GokuSkillCastKey];
-        const rawCastImg = getGokuSkillCastImg(this.skillCastAnim.key);
+        const rawCastImg = getGokuSkillCastImg(this.skillCastAnim.key, this.state.gender === 'female');
         if (rawCastImg.complete && rawCastImg.naturalWidth > 0) {
           const castSrc = getTransformedGokuSprite(rawCastImg, def.cw, def.ch, this.transformForm);
           const prog = Math.min(0.999, this.skillCastAnim.timer / Math.max(0.01, this.skillCastAnim.dur));
@@ -472,7 +472,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
         const seq = this.transformSeq;
         const postT = seq.applied ? seq.timer - seq.chargeDur : -1;
         if (!seq.applied || postT < 0.24) {
-          const puAtlas = getGokuPowerupAtlas();
+          const puAtlas = getGokuPowerupAtlas(this.state.gender === 'female');
           if (puAtlas.complete && puAtlas.naturalWidth > 0) {
             let puCol = 0;
             let puNextCol = 0;
@@ -573,7 +573,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
         const customMeleeImg = customMeleeDef ? getFormWalkImg(customMeleeDef.src) : null;
         const useCustomMelee = Boolean(customMeleeDef && customMeleeImg && customMeleeImg.complete && customMeleeImg.naturalWidth > 0);
         const mSheet = useCustomMelee ? customMeleeDef! : GOKU_MELEE_SHEETS[mKey];
-        const mAtlas = useCustomMelee ? customMeleeImg! : getGokuMeleeV2(mKey);
+        const mAtlas = useCustomMelee ? customMeleeImg! : getGokuMeleeV2(mKey, this.state.gender === 'female');
         if (mAtlas.complete && mAtlas.naturalWidth > 0) {
           const mSrc: CanvasImageSource = useCustomMelee
             ? mAtlas
@@ -621,7 +621,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
           const t = ab.timer;
           const charging = t < ab.chargeDur;
           const dirSign = Math.abs(ab.dx) >= 0.45 ? (ab.dx < 0 ? -1 : 1) : 0;
-          const kp = getGokuKameSprites();
+          const kp = getGokuKameSprites(this.state.gender === 'female');
 
           if (t < 0.06) {
             // Phase 1a: Anticipation crouch while still in V2 upright idle
@@ -718,7 +718,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
           if (u < 0.45) {
             // Still in fire pose easing back upright
             const f = u / 0.45;
-            const kp = getGokuKameSprites();
+            const kp = getGokuKameSprites(this.state.gender === 'female');
             if (Math.abs(kr.dx) < 0.45) {
               flipX = false;
               const ckUd = customKameSet?.ud;
@@ -774,7 +774,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
         const useGokuV2 = (!this.activeBeam || showWindupIdle) && !kameImg && this.meleeSlashTimer <= 0;
         const walkMeta = GOKU_WALK_ROWS[this.facingDir as keyof typeof GOKU_WALK_ROWS] || GOKU_WALK_ROWS.front;
         const walkSheet = GOKU_WALK_SHEETS[walkMeta.sheet];
-        const walkAtlas = getGokuWalkV2(walkMeta.sheet);
+        const walkAtlas = getGokuWalkV2(walkMeta.sheet, this.state.gender === 'female');
         const v2Ready = useGokuV2 && walkAtlas.complete && walkAtlas.naturalWidth > 0;
 
         // Intense power-up crouch & tremor during transformation charge!
@@ -908,7 +908,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
             if (this.ridingNimbus) {
               const nimImg = getMapAssets().nimbus;
               const hovDef = GOKU_FLY_SHEETS.hover;
-              const hovImg = getGokuFlySheet('hover');
+              const hovImg = getGokuFlySheet('hover', this.state.gender === 'female');
               // Silky 60fps cross-blended 4-frame Nimbus cloud + gentle aerodynamic banking!
               const fRaw = this.animTime * 6.5;
               const f0 = Math.floor(fRaw) % 4;
@@ -1086,7 +1086,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
               }
             }
             const flyDef = GOKU_FLY_SHEETS[flyKey];
-            const flyImg = getGokuFlySheet(flyKey);
+            const flyImg = getGokuFlySheet(flyKey, this.state.gender === 'female');
             if (flyImg.complete && flyImg.naturalWidth > 0) {
               const flySrc = getTransformedGokuSprite(flyImg, flyDef.cw, flyDef.ch, this.transformForm);
               const fh = scaleH * flyDef.scale;
@@ -1268,7 +1268,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
         }
       }
       const def = NAMEK_SPRITE_SHEETS[sheetKey];
-      const img = getNamekSprite(sheetKey);
+      const img = getNamekSprite(sheetKey, this.state.gender === 'female');
       if (img.complete && img.naturalWidth > 0) {
         const cw = def.cw;
         const ch = def.ch;
@@ -1347,7 +1347,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
         }
       }
       const sheetDef = EARTH_SPRITE_SHEETS[sheetKey!];
-      const sheetImg = getEarthSprite(sheetKey!);
+      const sheetImg = getEarthSprite(sheetKey!, this.state.gender === 'female');
       if (sheetImg.complete && sheetImg.naturalWidth > 0) {
         const cw = sheetDef.cw;
         const ch = sheetDef.ch;
@@ -1454,7 +1454,7 @@ export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
           flip = flipSide;
         }
       }
-      const { key: resolvedKey, img: fImg } = getFriezaSheetOrIdle(desiredKey, isGolden);
+      const { key: resolvedKey, img: fImg } = getFriezaSheetOrIdle(desiredKey, isGolden, this.state.gender === 'female');
       const fDef = FRIEZA_SPRITE_SHEETS[resolvedKey];
       const safeCol = Math.min(fDef.frames - 1, col);
       if (fImg.complete && fImg.naturalWidth > 0) {
@@ -1761,7 +1761,7 @@ export function drawRaceFlightImpl(this: any, ctx: CanvasRenderingContext2D,
     }
 
     const def = RACE_FLY_SHEETS[group][dir];
-    const img = getRaceFlyImg(group, dir);
+    const img = getRaceFlyImg(group, dir, this.state.gender === 'female');
     if (!img.complete || img.naturalWidth <= 0) return false;
 
     const isHover = dir === 'hover';

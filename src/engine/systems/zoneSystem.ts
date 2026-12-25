@@ -1567,7 +1567,7 @@ export function drawZoneNpc(
   const viewH = ctx.canvas.height;
   const p = toScreen(npc.x, npc.z, camera, viewW, viewH);
   if (p.x < -100 || p.x > viewW + 100 || p.y < -120 || p.y > viewH + 100) return;
-  const s = camera.pxPerUnit / 26;
+  const s = (camera.pxPerUnit / 26) * 1.22;
 
   ctx.save();
   let topY = p.y - 76 * s;

@@ -1171,7 +1171,8 @@ export function drawDragonBallImpl(this: any, ctx: CanvasRenderingContext2D, x: 
 
 export function drawMobImpl(this: any, ctx: CanvasRenderingContext2D, m: MobEntity) {
     const p = this.worldToScreen(m.x, m.z);
-    const s = this.pxPerUnit / 26;
+    const isKameMob = m.spriteKind === 'kame_crab' || m.spriteKind === 'kame_pirate';
+    const s = (this.pxPerUnit / 26) * (isKameMob ? 1.12 : 1.30);
     // Niệm Lực Bóp Nghẹt (Frieza): nhấc bổng quái lên khỏi mặt đất
     if (m.liftY && m.liftY > 0) p.y -= m.liftY * s;
 
@@ -1465,7 +1466,7 @@ export function drawNamekSummonImpl(
     sm: { kind: 'tambourine' | 'cymbal'; x: number; z: number; hp: number; maxHp: number; life: number; hatchTimer: number; hatchDur: number; dirRow: number; moving: boolean; attackTimer: number }
   ) {
     const p = this.worldToScreen(sm.x, sm.z);
-    const s = this.pxPerUnit / 26;
+    const s = (this.pxPerUnit / 26) * 1.22;
     const isT = sm.kind === 'tambourine';
     if (sm.hatchTimer > 0) {
       const hImg = getSummonSprite(isT ? 'tambourine_hatch' : 'cymbal_hatch');
@@ -1530,7 +1531,7 @@ export function drawNamekCloneImpl(
     cl: { x: number; z: number; life: number; facingX: number; facingZ: number; moving: boolean; attackTimer: number }
   ) {
     const p = this.worldToScreen(cl.x, cl.z);
-    const s = this.pxPerUnit / 26;
+    const s = (this.pxPerUnit / 26) * 1.22;
     let key: NamekSheetKey = 'down';
     let flipX = false;
     let col = 0;
@@ -1563,7 +1564,7 @@ export function drawNamekCloneImpl(
   /** Vẽ người chơi online khác: đúng sprite 16-bit theo tộc, bóng silhouette, tên xanh ngọc + thanh HP */
 export function drawRemotePlayerImpl(this: any, ctx: CanvasRenderingContext2D, rp: RemotePlayerView) {
     const p = this.worldToScreen(rp.x, rp.z);
-    const s = (this.pxPerUnit / 26) * 1.15;
+    const s = (this.pxPerUnit / 26) * 1.40;
     const lift = rp.flying ? 34 * s : 0;
     const drawY = p.y - lift;
     const faceLeft = rp.facingDir === 'left' || rp.facingDir === 'front_left' || rp.facingDir === 'back_left';
@@ -1712,7 +1713,7 @@ export function drawRemotePlayerImpl(this: any, ctx: CanvasRenderingContext2D, r
 
 export function drawDiscipleImpl(this: any, ctx: CanvasRenderingContext2D) {
     const p = this.worldToScreen(this.discipleX, this.discipleZ);
-    const s = (this.pxPerUnit / 26) * 1.15;
+    const s = (this.pxPerUnit / 26) * 1.40;
     const d = this.getActiveDisciple();
     const spriteKey = d?.sprite || (d?.faction && d.faction !== 'majin' ? d.faction : 'earth');
     const flyingFollow = this.state.flying || this.flyLandTimer > 0 || this.flyLiftCur > 1;

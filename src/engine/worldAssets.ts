@@ -39,13 +39,29 @@ export const NAMEK_SPRITE_SHEETS: Record<NamekSheetKey, { src: string; cw: numbe
 };
 export const NAMEK_SHEET_FRAMES = 4;
 export const namekSpriteCache: Partial<Record<NamekSheetKey, HTMLImageElement>> = {};
-export function getNamekSprite(key: NamekSheetKey): HTMLImageElement {
-  if (!namekSpriteCache[key]) {
-    const im = new Image();
-    im.src = NAMEK_SPRITE_SHEETS[key].src;
-    namekSpriteCache[key] = im;
+const namekFemaleSpriteCache: Partial<Record<NamekSheetKey, HTMLImageElement>> = {};
+function loadHdSprite(src: string, female: boolean): HTMLImageElement {
+  const im = new Image();
+  if (female) {
+    const fSrc = src
+      .replace('/sprites/goku_hd/', '/sprites/goku_female_hd/')
+      .replace('/sprites/namek_hd/', '/sprites/namek_female_hd/')
+      .replace('/sprites/earth_hd/', '/sprites/earth_female_hd/')
+      .replace('/sprites/frieza_hd/', '/sprites/frieza_female_hd/')
+      .replace('/sprites/frieza_golden_hd/', '/sprites/frieza_female_hd/');
+    im.onerror = () => { if (im.src !== src) im.src = src; };
+    im.src = fSrc;
+  } else {
+    im.src = src;
   }
-  return namekSpriteCache[key]!;
+  return im;
+}
+export function getNamekSprite(key: NamekSheetKey, female = false): HTMLImageElement {
+  const cache = female ? namekFemaleSpriteCache : namekSpriteCache;
+  if (!cache[key]) {
+    cache[key] = loadHdSprite(NAMEK_SPRITE_SHEETS[key].src, female);
+  }
+  return cache[key]!;
 }
 export function preloadNamekAssets() {
   (Object.keys(NAMEK_SPRITE_SHEETS) as NamekSheetKey[]).forEach((k) => getNamekSprite(k));
@@ -79,13 +95,13 @@ export const EARTH_SPRITE_SHEETS: Record<EarthSheetKey, { src: string; cw: numbe
   hurt: { src: '/assets/sprites/earth_hd/hurt.png', cw: 196, ch: 340, frames: 4 },
 };
 export const earthSpriteCache: Partial<Record<EarthSheetKey, HTMLImageElement>> = {};
-export function getEarthSprite(key: EarthSheetKey): HTMLImageElement {
-  if (!earthSpriteCache[key]) {
-    const im = new Image();
-    im.src = EARTH_SPRITE_SHEETS[key].src;
-    earthSpriteCache[key] = im;
+const earthFemaleSpriteCache: Partial<Record<EarthSheetKey, HTMLImageElement>> = {};
+export function getEarthSprite(key: EarthSheetKey, female = false): HTMLImageElement {
+  const cache = female ? earthFemaleSpriteCache : earthSpriteCache;
+  if (!cache[key]) {
+    cache[key] = loadHdSprite(EARTH_SPRITE_SHEETS[key].src, female);
   }
-  return earthSpriteCache[key]!;
+  return cache[key]!;
 }
 export function preloadEarthAssets() {
   (Object.keys(EARTH_SPRITE_SHEETS) as EarthSheetKey[]).forEach((k) => getEarthSprite(k));
@@ -148,17 +164,23 @@ export const RACE_FLY_SHEETS: Record<RaceFlyGroup, Record<RaceFlyDir, { src: str
   },
 };
 export const raceFlyImgCache = new Map<string, HTMLImageElement>();
-export function getRaceFlyImg(group: RaceFlyGroup, dir: RaceFlyDir): HTMLImageElement {
-  const k = `${group}_${dir}`;
+export function getRaceFlyImg(group: RaceFlyGroup, dir: RaceFlyDir, female = false): HTMLImageElement {
+  const k = `${group}_${dir}_${female ? 'f' : 'm'}`;
   let im = raceFlyImgCache.get(k);
   if (!im) {
-    im = new Image();
-    im.src = RACE_FLY_SHEETS[group][dir].src;
+    im = loadHdSprite(RACE_FLY_SHEETS[group][dir].src, female);
     raceFlyImgCache.set(k, im);
   }
   return im;
 }
-export function getFriezaSprite(key: FriezaSheetKey, golden = false): HTMLImageElement {
+const friezaFemaleSpriteCache: Partial<Record<FriezaSheetKey, HTMLImageElement>> = {};
+export function getFriezaSprite(key: FriezaSheetKey, golden = false, female = false): HTMLImageElement {
+  if (female) {
+    if (!friezaFemaleSpriteCache[key]) {
+      friezaFemaleSpriteCache[key] = loadHdSprite(FRIEZA_SPRITE_SHEETS[key].src, true);
+    }
+    return friezaFemaleSpriteCache[key]!;
+  }
   const cache = golden ? friezaGoldenSpriteCache : friezaSpriteCache;
   if (!cache[key]) {
     const im = new Image();
@@ -175,15 +197,15 @@ export function preloadFriezaAssets() {
     getFriezaSprite(k, true);
   });
 }
-/** Lấy ảnh sheet Frieza (hoặc bản Hoàng Kim vàng-tím thật) kèm fallback về idle nếu chưa tải xong */
-export function getFriezaSheetOrIdle(key: FriezaSheetKey, golden = false): { key: FriezaSheetKey; img: HTMLImageElement } {
-  const img = getFriezaSprite(key, golden);
+/** Lấy ảnh sheet Frieza (hoặc bản Hoàng Kim vàng-tím thật / bản Nữ) kèm fallback về idle nếu chưa tải xong */
+export function getFriezaSheetOrIdle(key: FriezaSheetKey, golden = false, female = false): { key: FriezaSheetKey; img: HTMLImageElement } {
+  const img = getFriezaSprite(key, golden, female);
   if (img.complete && img.naturalWidth > 0) return { key, img };
-  if (golden) {
+  if (golden && !female) {
     const baseImg = getFriezaSprite(key, false);
     if (baseImg.complete && baseImg.naturalWidth > 0) return { key, img: baseImg };
   }
-  return { key: 'idle', img: getFriezaSprite('idle', golden) };
+  return { key: 'idle', img: getFriezaSprite('idle', golden, female) };
 }
 
 // ---- Bộ sprite 7 loại đệ tử: /assets/sprites/disciples/{super_buu,mabuu_jin,broly,saiyan,namek,earth,frieza}/ ----
@@ -263,13 +285,13 @@ export const GOKU_WALK_ROWS: Record<
   back_left: { sheet: 'back_right', scale: 0.92, flipX: true },
 };
 export const gokuWalkV2Cache: Partial<Record<GokuWalkSheetKey, HTMLImageElement>> = {};
-export function getGokuWalkV2(key: GokuWalkSheetKey): HTMLImageElement {
-  if (!gokuWalkV2Cache[key]) {
-    const im = new Image();
-    im.src = GOKU_WALK_SHEETS[key].src;
-    gokuWalkV2Cache[key] = im;
+const gokuWalkFemaleCache: Partial<Record<GokuWalkSheetKey, HTMLImageElement>> = {};
+export function getGokuWalkV2(key: GokuWalkSheetKey, female = false): HTMLImageElement {
+  const cache = female ? gokuWalkFemaleCache : gokuWalkV2Cache;
+  if (!cache[key]) {
+    cache[key] = loadHdSprite(GOKU_WALK_SHEETS[key].src, female);
   }
-  return gokuWalkV2Cache[key]!;
+  return cache[key]!;
 }
 
 export type GokuFlySheetKey = 'right' | 'front_right' | 'front' | 'back' | 'back_right' | 'hover';
@@ -282,17 +304,34 @@ export const GOKU_FLY_SHEETS: Record<GokuFlySheetKey, { src: string; cw: number;
   hover: { src: '/assets/sprites/goku_hd/fly_hover.png', cw: 112, ch: 260, scale: 0.92 },
 };
 export const gokuFlyCache: Partial<Record<GokuFlySheetKey, HTMLImageElement>> = {};
-export function getGokuFlySheet(key: GokuFlySheetKey): HTMLImageElement {
-  if (!gokuFlyCache[key]) {
-    const im = new Image();
-    im.src = GOKU_FLY_SHEETS[key].src;
-    gokuFlyCache[key] = im;
+const gokuFlyFemaleCache: Partial<Record<GokuFlySheetKey, HTMLImageElement>> = {};
+export function getGokuFlySheet(key: GokuFlySheetKey, female = false): HTMLImageElement {
+  const cache = female ? gokuFlyFemaleCache : gokuFlyCache;
+  if (!cache[key]) {
+    cache[key] = loadHdSprite(GOKU_FLY_SHEETS[key].src, female);
   }
-  return gokuFlyCache[key]!;
+  return cache[key]!;
 }
 
 export let gokuKameCache: Record<string, HTMLImageElement> | null = null;
-export function getGokuKameSprites(): Record<'side0' | 'side1' | 'side2' | 'side3' | 'frontC' | 'frontF' | 'backC' | 'backF', HTMLImageElement> {
+let gokuKameFemaleCache: Record<string, HTMLImageElement> | null = null;
+export function getGokuKameSprites(female = false): Record<'side0' | 'side1' | 'side2' | 'side3' | 'frontC' | 'frontF' | 'backC' | 'backF', HTMLImageElement> {
+  if (female) {
+    if (!gokuKameFemaleCache) {
+      const mk = (src: string) => loadHdSprite(src, true);
+      gokuKameFemaleCache = {
+        side0: mk('/assets/sprites/goku_hd/kame_charge.png'),
+        side1: mk('/assets/sprites/goku_hd/kame_charge.png'),
+        side2: mk('/assets/sprites/goku_hd/kame_fire.png'),
+        side3: mk('/assets/sprites/goku_hd/kame_fire.png'),
+        frontC: mk('/assets/sprites/goku_hd/kame_charge.png'),
+        frontF: mk('/assets/sprites/goku_hd/kame_fire.png'),
+        backC: mk('/assets/sprites/goku_hd/kame_charge.png'),
+        backF: mk('/assets/sprites/goku_hd/kame_fire.png'),
+      };
+    }
+    return gokuKameFemaleCache as Record<'side0' | 'side1' | 'side2' | 'side3' | 'frontC' | 'frontF' | 'backC' | 'backF', HTMLImageElement>;
+  }
   if (!gokuKameCache) {
     const mk = (src: string) => { const im = new Image(); im.src = src; return im; };
     gokuKameCache = {
@@ -312,7 +351,12 @@ export function getGokuKameSprites(): Record<'side0' | 'side1' | 'side2' | 'side
 export const GOKU_HURT_W = 228;
 export const GOKU_HURT_H = 380;
 export let gokuHurtAtlasCache: HTMLImageElement | null = null;
-export function getGokuHurtAtlas(): HTMLImageElement {
+let gokuHurtFemaleCache: HTMLImageElement | null = null;
+export function getGokuHurtAtlas(female = false): HTMLImageElement {
+  if (female) {
+    if (!gokuHurtFemaleCache) gokuHurtFemaleCache = loadHdSprite('/assets/sprites/goku_hd/hurt.png', true);
+    return gokuHurtFemaleCache;
+  }
   if (!gokuHurtAtlasCache) {
     gokuHurtAtlasCache = new Image();
     gokuHurtAtlasCache.src = '/assets/sprites/goku_hd/hurt.png';
@@ -327,13 +371,13 @@ export const GOKU_MELEE_SHEETS: Record<GokuMeleeKey, { src: string; cw: number; 
   back: { src: '/assets/sprites/goku_hd/melee_right.png', cw: 294, ch: 400, scale: 0.92 },
 };
 export const gokuMeleeV2Cache: Partial<Record<GokuMeleeKey, HTMLImageElement>> = {};
-export function getGokuMeleeV2(key: GokuMeleeKey): HTMLImageElement {
-  if (!gokuMeleeV2Cache[key]) {
-    const im = new Image();
-    im.src = GOKU_MELEE_SHEETS[key].src;
-    gokuMeleeV2Cache[key] = im;
+const gokuMeleeFemaleCache: Partial<Record<GokuMeleeKey, HTMLImageElement>> = {};
+export function getGokuMeleeV2(key: GokuMeleeKey, female = false): HTMLImageElement {
+  const cache = female ? gokuMeleeFemaleCache : gokuMeleeV2Cache;
+  if (!cache[key]) {
+    cache[key] = loadHdSprite(GOKU_MELEE_SHEETS[key].src, female);
   }
-  return gokuMeleeV2Cache[key]!;
+  return cache[key]!;
 }
 
 export type TransformForm = 'none' | 'kaioken' | 'ssj' | 'ssg' | 'ui';
@@ -539,7 +583,12 @@ export function getBeamTrenchVfx(): HTMLImageElement {
 export const GOKU_POWERUP_W = 224;
 export const GOKU_POWERUP_H = 420;
 export let gokuPowerupCache: HTMLImageElement | null = null;
-export function getGokuPowerupAtlas(): HTMLImageElement {
+let gokuPowerupFemaleCache: HTMLImageElement | null = null;
+export function getGokuPowerupAtlas(female = false): HTMLImageElement {
+  if (female) {
+    if (!gokuPowerupFemaleCache) gokuPowerupFemaleCache = loadHdSprite('/assets/sprites/goku_hd/powerup.png', true);
+    return gokuPowerupFemaleCache;
+  }
   if (!gokuPowerupCache) {
     gokuPowerupCache = new Image();
     gokuPowerupCache.src = '/assets/sprites/goku_hd/powerup.png';
@@ -645,13 +694,13 @@ export const GOKU_SKILL_CAST_SHEETS = {
   cadic: { src: '/assets/sprites/goku_hd/cast_cadic.png', cw: 208, ch: 360, dur: 0.44 },
 } as const;
 export type GokuSkillCastKey = keyof typeof GOKU_SKILL_CAST_SHEETS;
-export const gokuSkillCastCache = new Map<GokuSkillCastKey, HTMLImageElement>();
-export function getGokuSkillCastImg(key: GokuSkillCastKey): HTMLImageElement {
-  let im = gokuSkillCastCache.get(key);
+export const gokuSkillCastCache = new Map<string, HTMLImageElement>();
+export function getGokuSkillCastImg(key: GokuSkillCastKey, female = false): HTMLImageElement {
+  const ck = `${key}_${female ? 'f' : 'm'}`;
+  let im = gokuSkillCastCache.get(ck);
   if (!im) {
-    im = new Image();
-    im.src = GOKU_SKILL_CAST_SHEETS[key].src;
-    gokuSkillCastCache.set(key, im);
+    im = loadHdSprite(GOKU_SKILL_CAST_SHEETS[key].src, female);
+    gokuSkillCastCache.set(ck, im);
   }
   return im;
 }
