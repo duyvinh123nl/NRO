@@ -309,13 +309,13 @@ export function getGokuKameSprites(): Record<'side0' | 'side1' | 'side2' | 'side
   return gokuKameCache as Record<'side0' | 'side1' | 'side2' | 'side3' | 'frontC' | 'frontF' | 'backC' | 'backF', HTMLImageElement>;
 }
 
-export const GOKU_HURT_W = 281;
-export const GOKU_HURT_H = 290;
+export const GOKU_HURT_W = 228;
+export const GOKU_HURT_H = 380;
 export let gokuHurtAtlasCache: HTMLImageElement | null = null;
 export function getGokuHurtAtlas(): HTMLImageElement {
   if (!gokuHurtAtlasCache) {
     gokuHurtAtlasCache = new Image();
-    gokuHurtAtlasCache.src = '/assets/sprites/goku_hurt_v2/atlas.png';
+    gokuHurtAtlasCache.src = '/assets/sprites/goku_hd/hurt.png';
   }
   return gokuHurtAtlasCache;
 }
@@ -536,13 +536,13 @@ export function getBeamTrenchVfx(): HTMLImageElement {
   return beamTrenchVfxCache;
 }
 
-export const GOKU_POWERUP_W = 258;
-export const GOKU_POWERUP_H = 462;
+export const GOKU_POWERUP_W = 224;
+export const GOKU_POWERUP_H = 420;
 export let gokuPowerupCache: HTMLImageElement | null = null;
 export function getGokuPowerupAtlas(): HTMLImageElement {
   if (!gokuPowerupCache) {
     gokuPowerupCache = new Image();
-    gokuPowerupCache.src = '/assets/sprites/goku_powerup/atlas.png';
+    gokuPowerupCache.src = '/assets/sprites/goku_hd/powerup.png';
   }
   return gokuPowerupCache;
 }
@@ -636,13 +636,13 @@ export function getSkillVfxAnimImg(key: SkillVfxAnimKey): HTMLImageElement {
   return im;
 }
 export const GOKU_SKILL_CAST_SHEETS = {
-  atomic: { src: '/assets/sprites/goku_skills/cast_atomic.png', cw: 187, ch: 226, dur: 0.56 },
-  regen: { src: '/assets/sprites/goku_skills/cast_regen.png', cw: 195, ch: 362, dur: 3.0 },
-  self_destruct: { src: '/assets/sprites/goku_skills/cast_self_destruct.png', cw: 192, ch: 239, dur: 0.86 },
-  shield: { src: '/assets/sprites/goku_skills/cast_shield.png', cw: 195, ch: 227, dur: 0.54 },
-  bind: { src: '/assets/sprites/goku_skills/cast_bind.png', cw: 192, ch: 226, dur: 0.58 },
-  whistle: { src: '/assets/sprites/goku_skills/cast_whistle.png', cw: 132, ch: 239, dur: 0.68 },
-  cadic: { src: '/assets/sprites/goku_skills/cast_cadic.png', cw: 193, ch: 221, dur: 0.44 },
+  atomic: { src: '/assets/sprites/goku_hd/cast_atomic.png', cw: 246, ch: 360, dur: 0.56 },
+  regen: { src: '/assets/sprites/goku_hd/cast_regen.png', cw: 154, ch: 380, dur: 3.0 },
+  self_destruct: { src: '/assets/sprites/goku_hd/cast_self_destruct.png', cw: 250, ch: 380, dur: 0.86 },
+  shield: { src: '/assets/sprites/goku_hd/cast_shield.png', cw: 196, ch: 360, dur: 0.54 },
+  bind: { src: '/assets/sprites/goku_hd/cast_bind.png', cw: 240, ch: 360, dur: 0.58 },
+  whistle: { src: '/assets/sprites/goku_hd/cast_whistle.png', cw: 146, ch: 360, dur: 0.68 },
+  cadic: { src: '/assets/sprites/goku_hd/cast_cadic.png', cw: 208, ch: 360, dur: 0.44 },
 } as const;
 export type GokuSkillCastKey = keyof typeof GOKU_SKILL_CAST_SHEETS;
 export const gokuSkillCastCache = new Map<GokuSkillCastKey, HTMLImageElement>();
