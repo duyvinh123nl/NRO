@@ -120,9 +120,50 @@ export class SoundEngine {
     osc.stop(now + duration);
   }
 
+  private noiseBurst(duration: number, gain = 0.08, highpassHz = 900) {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const frames = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buf = ctx.createBuffer(1, frames, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < frames; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / frames);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(highpassHz, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain * this.sfxVol, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + duration);
+  }
+
   click() { this.tone(620, 420, 0.06, 'sine', 0.06); }
-  melee() { this.tone(180, 75, 0.12, 'sawtooth', 0.12); }
-  kiBlast() { this.tone(920, 260, 0.16, 'sawtooth', 0.11); }
+  melee() {
+    // Punchy transient + sub-bass thump + crisp body hit
+    this.noiseBurst(0.045, 0.09, 1100);
+    this.tone(118, 46, 0.11, 'sine', 0.16);
+    this.tone(220, 82, 0.095, 'sawtooth', 0.09);
+  }
+  critHit() {
+    // Heavy sub-bass punch + sharp metallic/lightning crit zing
+    this.noiseBurst(0.06, 0.12, 1600);
+    this.tone(135, 42, 0.14, 'sine', 0.19);
+    this.tone(1480, 2650, 0.075, 'triangle', 0.11);
+    setTimeout(() => this.tone(2200, 960, 0.11, 'sawtooth', 0.07), 32);
+  }
+  kiBlast() {
+    this.noiseBurst(0.05, 0.06, 1800);
+    this.tone(920, 240, 0.16, 'sawtooth', 0.11);
+    this.tone(160, 68, 0.12, 'sine', 0.09);
+  }
   dash() { this.tone(420, 140, 0.14, 'triangle', 0.09); }
   guard() { this.tone(300, 340, 0.09, 'square', 0.06); }
   chargeTick() { this.tone(160, 240, 0.12, 'sine', 0.05); }
@@ -135,8 +176,16 @@ export class SoundEngine {
     setTimeout(() => this.tone(784, 1046, 0.18, 'sine', 0.12), 90);
   }
   coinPickup() {
-    this.tone(988, 1319, 0.08, 'sine', 0.1);
-    setTimeout(() => this.tone(1319, 1760, 0.12, 'triangle', 0.09), 55);
+    // Keng xu kim loại sáng giòn
+    this.tone(1568, 2093, 0.065, 'sine', 0.11);
+    setTimeout(() => this.tone(2093, 2637, 0.11, 'triangle', 0.09), 48);
+  }
+  rareDrop() {
+    // Chuông tinh thể sáng khi rơi đồ hiếm / Boss
+    this.tone(1046.5, 1046.5, 0.14, 'sine', 0.12);
+    setTimeout(() => this.tone(1318.5, 1318.5, 0.14, 'sine', 0.12), 65);
+    setTimeout(() => this.tone(1568, 1568, 0.16, 'triangle', 0.11), 130);
+    setTimeout(() => this.tone(2093, 2093, 0.26, 'sine', 0.13), 195);
   }
   questComplete() {
     this.tone(523, 523, 0.12, 'triangle', 0.14);

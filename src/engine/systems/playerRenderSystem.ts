@@ -175,7 +175,8 @@ import {
 
 export function drawPlayerImpl(this: any, ctx: CanvasRenderingContext2D) {
     const p = this.worldToScreen(this.playerX, this.playerZ);
-    const s = this.pxPerUnit / 26;
+    // Tăng characterScale +15% để nhân vật cân đối, nổi bật so với nền địa hình 13 khu Trái Đất
+    const s = (this.pxPerUnit / 26) * 1.15;
     const isMoving = this.playerMoving;
     const flyLift = this.flyLiftCur;
     const isAirborneVisual = this.state.flying || this.flyLandTimer > 0;

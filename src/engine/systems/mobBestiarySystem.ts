@@ -10,7 +10,7 @@ import {
 } from '../../data/mobBestiary';
 import { MOB_SPRITE_DEFS, type MobSpriteKind } from '../worldAssets';
 import type { EnemyProjectile, MobEntity, MobTelegraphState } from '../worldTypes';
-import { isPointOnEarthLand } from './zoneSystem';
+import { isPointInEarthCliff, isPointOnEarthLand } from './zoneSystem';
 
 /** Quy đổi px (trong mobBestiary.ts) sang world units (1 unit = 26 px ở zoom 1.0) */
 export const BESTIARY_PX_TO_WORLD = 1 / 26;
@@ -89,7 +89,8 @@ export function resolveValidEarthSpawn(
     isPointOnEarthLand(x + 0.9, z) &&
     isPointOnEarthLand(x - 0.9, z) &&
     isPointOnEarthLand(x, z + 0.9) &&
-    isPointOnEarthLand(x, z - 0.9);
+    isPointOnEarthLand(x, z - 0.9) &&
+    !isPointInEarthCliff(x, z, 0.7);
 
   // Thử nhiều mức giãn cách (ưu tiên rộng rãi 4.2 -> 3.0 -> 2.1 -> 1.2)
   for (const spacing of [minSpacing, Math.min(minSpacing, 3.0), 2.1, 1.2]) {

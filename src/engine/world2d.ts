@@ -204,8 +204,14 @@ export class World2D {
 
   private camX = 3.2;
   private camZ = 54.0;
-  private pxPerUnit = 26; // zoomed nicely for crisp 2D top-down
+  private pxPerUnit = 18.2; // 1.0x mới (= 0.7x cũ để tầm nhìn thế giới mở thoáng rộng)
   private screenShake = 0;
+  private shakeMag = 0;
+  private shakeTime = 0;
+  private shakeOffX = 0;
+  private shakeOffY = 0;
+  private hitstopTimer = 0;
+  private hitstopCd = 0;
 
   private keys = new Set<string>();
   private virtualMoveX = 0;
@@ -621,6 +627,7 @@ export class World2D {
   private currentFps = 60;
   private chargeSfxTimer = 0;
   private stepDustTimer = 0;
+  private boostTrailTimer = 0;
   private autoSaveTimer = 0;
 
   // ===== Hệ thống trang bị NRO =====
@@ -802,7 +809,7 @@ export class World2D {
   }
 
   public applyGraphicsSettings() {
-    this.pxPerUnit = 26 * Math.max(0.7, Math.min(1.6, this.state.settings.worldZoom));
+    this.pxPerUnit = 18.2 * Math.max(0.7, Math.min(1.6, this.state.settings.worldZoom));
   }
 
   /** Layout custom của khu hiện tại (null nếu đang ở cảnh quan gốc Kame / Hang Rồng) */
@@ -2558,8 +2565,12 @@ export class World2D {
     const total = Math.max(1, res.drops.length);
     const baseAngle = Math.random() * Math.PI * 2;
     const pxUnit = Math.max(18, this.pxPerUnit);
+    let hasRareDrop = mob.isBoss;
     for (let i = 0; i < res.drops.length; i++) {
       const d = res.drops[i];
+      if (d.rarity === 'rare' || d.rarity === 'epic' || d.rarity === 'legend') {
+        hasRareDrop = true;
+      }
       const entry = this.buildLootEntryFromGroundDrop(d);
       const angle = baseAngle + (i / total) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
       // Bung nhẹ xung quanh xác quái bán kính 18..48px
@@ -2588,6 +2599,7 @@ export class World2D {
       });
     }
     while (this.lootBags.length > 45) this.lootBags.shift();
+    if (hasRareDrop && res.drops.length > 0) this.sound.rareDrop();
   }
 
   public takeLootItem(bagId: string, itemIndex: number) {
@@ -4268,7 +4280,7 @@ export class World2D {
     }
     const actualDmg = Math.min(mob.hp, Math.max(0, dmg));
     mob.hp = Math.max(0, mob.hp - dmg);
-    mob.hitFlash = 0.24;
+    mob.hitFlash = 0.22;
     if (attacker === 'player' && actualDmg > 0) {
       const hitSkillId = this.lastCombatSkillId ?? this.getSkillForSlot(0)?.id;
       if (hitSkillId && getSkillProgressionMeta(hitSkillId).hitRequired) {
@@ -4296,7 +4308,8 @@ export class World2D {
     const kdx = mob.x - srcX;
     const kdz = mob.z - srcZ;
     const kd = Math.hypot(kdx, kdz) || 1;
-    const kbPower = (mob.isBoss ? 1.4 : isCrit ? 6.0 : 3.6) * (mob.hp <= 0 ? 1.35 : 1.0);
+    const baseKb = (isCrit ? 7.2 : 4.8) * (mob.hp <= 0 ? 1.35 : 1.0);
+    const kbPower = mob.isBoss ? baseKb * 0.25 : baseKb;
     mob.kbVx = (kdx / kd) * kbPower;
     mob.kbVz = (kdz / kd) * kbPower;
     const burstRamp =
@@ -4311,7 +4324,35 @@ export class World2D {
       ramp: burstRamp,
       seed: this.nextDmgId * 3.7,
     });
-    if (isCrit && this.state.settings.cameraEffects) this.screenShake = Math.max(this.screenShake, 5);
+    const isKillNow = mob.hp <= 0;
+    if (attacker === 'player') {
+      const skId = this.lastCombatSkillId || '';
+      const isUltHit =
+        skId === 'earth_spirit_bomb' ||
+        skId === 'earth_super_kame' ||
+        skId === 'self_destruct' ||
+        skId === 'frieza_death_ball' ||
+        skId === 'frieza_supernova' ||
+        skId === 'mafuba' ||
+        skId === 'atomic' ||
+        skId === 'cadic_barrage';
+      const isKiHit = Boolean(skId) && skId !== this.getSkillForSlot(0)?.id;
+      if (isCrit) this.sound.critHit();
+      if (isKillNow && (mob.isBoss || mob.isElite)) {
+        this.triggerHitstop(0.06);
+        this.addScreenShake(mob.isBoss ? 8.0 : 6.0);
+      } else if (isUltHit) {
+        this.triggerHitstop(0.06);
+        this.addScreenShake(6.5);
+      } else if (isCrit) {
+        this.triggerHitstop(0.035);
+        this.addScreenShake(3.5);
+      } else if (isKiHit) {
+        this.addScreenShake(5.5);
+      } else {
+        this.addScreenShake(1.5);
+      }
+    }
     this.spawnDamage(mob.x, mob.z - (mob.isBoss ? 1.2 : 0.6), isCrit ? `${dmg}!` : `${dmg}`, isCrit ? '#fb923c' : color, isCrit);
 
     // Tính +SM / +TN theo từng đòn đánh + kết liễu (Preset Hardcore trong powerGainSystem.ts)
@@ -4460,12 +4501,44 @@ export class World2D {
     });
   }
 
+  private triggerHitstop(dur: number) {
+    if (this.hitstopCd > 0) return;
+    this.hitstopTimer = Math.max(this.hitstopTimer, dur);
+    this.hitstopCd = 0.12;
+  }
+
+  private addScreenShake(mag: number) {
+    if (!this.state.settings.cameraEffects) return;
+    this.shakeMag = Math.max(this.shakeMag, mag);
+  }
+
+  private stepScreenShake(dt: number) {
+    if (this.screenShake > 0) {
+      if (this.state.settings.cameraEffects) {
+        this.shakeMag = Math.max(this.shakeMag, Math.min(8.5, this.screenShake * 0.72));
+      }
+      this.screenShake = 0;
+    }
+    if (this.shakeMag > 0.05) {
+      this.shakeTime += dt;
+      this.shakeOffX = Math.cos(this.shakeTime * 68) * this.shakeMag;
+      this.shakeOffY = Math.sin(this.shakeTime * 83) * this.shakeMag * 0.82;
+      this.shakeMag *= Math.exp(-18 * dt);
+      if (this.shakeMag < 0.08) {
+        this.shakeMag = 0;
+        this.shakeOffX = 0;
+        this.shakeOffY = 0;
+      }
+    } else {
+      this.shakeOffX = 0;
+      this.shakeOffY = 0;
+    }
+  }
+
   private worldToScreen(wx: number, wz: number): { x: number; y: number } {
-    const sx = (this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0);
-    const sy = (this.screenShake > 0 ? (Math.random() - 0.5) * this.screenShake : 0);
     return {
-      x: this.canvas.width / 2 + (wx - this.camX) * this.pxPerUnit + sx,
-      y: this.canvas.height / 2 + (wz - this.camZ) * this.pxPerUnit + sy,
+      x: this.canvas.width / 2 + (wx - this.camX) * this.pxPerUnit + this.shakeOffX,
+      y: this.canvas.height / 2 + (wz - this.camZ) * this.pxPerUnit + this.shakeOffY,
     };
   }
 
@@ -4667,7 +4740,7 @@ export class World2D {
     });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('wheel', (e) => {
-      this.pxPerUnit = Math.max(16, Math.min(44, this.pxPerUnit - e.deltaY * 0.018));
+      this.pxPerUnit = Math.max(12.5, Math.min(34, this.pxPerUnit - e.deltaY * 0.014));
     }, { passive: true });
   }
 
@@ -4682,6 +4755,7 @@ export class World2D {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     const code = e.code;
+    if (code === 'Space' && !this.state.activePanel) e.preventDefault();
     this.keys.add(code);
     if (code === 'Space' && this.fishingState && this.fishingState.phase === 'bite') {
       e.preventDefault();
@@ -4798,6 +4872,14 @@ export class World2D {
     const now = performance.now();
     const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
+    if (this.hitstopCd > 0) this.hitstopCd = Math.max(0, this.hitstopCd - dt);
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      this.stepScreenShake(dt);
+      this.render();
+      this.pushHudProjections(0);
+      return;
+    }
     this.animTime += dt;
     // Advance gentle day/night clock (~0.11 game-hours per real second)
     this.worldClockHours = (this.worldClockHours + dt * 0.11) % 24;
@@ -5184,7 +5266,7 @@ export class World2D {
       if (this.playerImpacts[i].life <= 0) this.playerImpacts.splice(i, 1);
     }
 
-    if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 22);
+    this.stepScreenShake(dt);
     this.camX += (this.playerX - this.camX) * 0.14;
     this.camZ += (this.playerZ - 2.2 - this.camZ) * 0.14;
 
@@ -5503,11 +5585,32 @@ export class World2D {
       this.moveDirX = ix / len;
       this.moveDirZ = iz / len;
       const formSpeedMult = this.transformForm !== 'none' ? TRANSFORM_DEFS[this.transformForm].speedMult : 1.0;
-      const spd = (this.ridingNimbus ? 17.8 : this.state.flying ? 14.5 : 9.8) * formSpeedMult * this.getFriezaGoldenSpeedMult();
+      const isBoosting = !this.state.activePanel && !this.fishingState && isBoundHeld(kbHold.boost || 'Space');
+      const boostMult = isBoosting ? (this.state.flying ? 1.65 : 1.55) : 1.0;
+      const spd = (this.ridingNimbus ? 17.8 : this.state.flying ? 14.5 : 9.8) * formSpeedMult * this.getFriezaGoldenSpeedMult() * boostMult;
       this.playerX += this.moveDirX * spd * dt;
       this.playerZ += this.moveDirZ * spd * dt;
       this.playerYaw = Math.atan2(this.moveDirX, this.moveDirZ);
       this.facingDir = getDir8FromVector(this.moveDirX, this.moveDirZ);
+      if (isBoosting) {
+        this.boostTrailTimer -= dt;
+        if (this.boostTrailTimer <= 0) {
+          this.boostTrailTimer = 0.06;
+          this.debris.push({
+            x: this.playerX - this.moveDirX * 0.55 + (Math.random() - 0.5) * 0.45,
+            z: this.playerZ - this.moveDirZ * 0.35 + (Math.random() - 0.5) * 0.3,
+            y: this.state.flying ? 1.2 + Math.random() * 0.4 : 0.25 + Math.random() * 0.25,
+            vx: -this.moveDirX * (this.state.flying ? 3.2 : 2.1),
+            vz: -this.moveDirZ * (this.state.flying ? 2.4 : 1.5),
+            vy: this.state.flying ? (Math.random() - 0.5) * 0.5 : 0.7 + Math.random() * 0.5,
+            size: this.state.flying ? 4.2 : 3.4,
+            color: this.state.flying ? (Math.random() < 0.5 ? '#7dd3fc' : '#e0f2fe') : (Math.random() < 0.5 ? '#fef08a' : '#e2e8f0'),
+            life: 0.26,
+            maxLife: 0.26,
+            kind: 'smoke',
+          });
+        }
+      }
       // No continuous heavy flame trail when running (aura only erupts during transformation & Ki charging!)
       // Spawn subtle sandy footstep dust puffs when walking on the dirt road OR golden Kame beach sand!
       if (!this.state.flying && ((Math.abs(this.playerX) < 5.2 && this.playerZ > 2.5) || this.playerZ >= 36.5)) {
@@ -5554,8 +5657,8 @@ export class World2D {
         this.playerX = re.x;
         this.playerZ = re.z;
       } else {
-        this.playerX = Math.max(-220, Math.min(260, this.playerX));
-        this.playerZ = Math.max(-180, Math.min(220, this.playerZ));
+        this.playerX = Math.max(-250, Math.min(345, this.playerX));
+        this.playerZ = Math.max(-375, Math.min(100, this.playerZ));
       }
       // Vào khu khác khi đi bộ / bay tới: chỉ đồng bộ khu, không tải lại cảnh
       if (!this.playerDead) {
@@ -9492,6 +9595,9 @@ export class World2D {
       ctx.restore();
     }
 
+    // Crisp 60 FPS Canvas Floating Damage (Crit 1.35x elastic pop-in + orange-gold outline)
+    this.drawCanvasFloatingDamages(ctx);
+
     // Knockout overlay banner when player HP hits 0
     if (this.playerDead) {
       const fade = Math.min(1, this.deathTimer / 0.45);
@@ -9701,7 +9807,62 @@ export class World2D {
     };
 
     this.syncSelectedTarget();
-    this.onHudSync(mobsHud, this.floatingDamages, minimap);
+    // 'dmg' numbers are rendered smoothly on Canvas with elastic pop-in; keep 'sm'/'tn' in HUD DOM
+    this.onHudSync(mobsHud, this.floatingDamages.filter((fd) => fd.kind !== 'dmg'), minimap);
+  }
+
+  private drawCanvasFloatingDamages(ctx: CanvasRenderingContext2D) {
+    for (const fd of this.floatingDamages) {
+      if (fd.kind !== 'dmg') continue;
+      const maxLife = 0.9;
+      const age = Math.max(0, maxLife - fd.life);
+      const alpha = Math.min(1, fd.life * 2.2);
+      if (alpha <= 0.02) continue;
+
+      const sp = this.worldToScreen(fd.wx, fd.wz);
+      const y = sp.y - 58 - fd.lift;
+      let scale = 1;
+      if (fd.isCrit) {
+        // Elastic pop-in -> settles at 1.35x
+        if (age < 0.08) scale = 0.55 + (age / 0.08) * 1.15;
+        else if (age < 0.18) scale = 1.7 - ((age - 0.08) / 0.1) * 0.35;
+        else scale = 1.35;
+      } else {
+        if (age < 0.07) scale = 0.78 + (age / 0.07) * 0.28;
+        else if (age < 0.14) scale = 1.06 - ((age - 0.07) / 0.07) * 0.06;
+        else scale = 1.0;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(sp.x, y);
+      ctx.scale(scale, scale);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      if (fd.isCrit) {
+        ctx.font = '800 17px "Chakra Petch", "Be Vietnam Pro", system-ui, sans-serif';
+        ctx.shadowColor = 'rgba(249, 115, 22, 0.75)';
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#7c2d12';
+        ctx.strokeText(fd.text, 0, 0);
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#f97316';
+        ctx.strokeText(fd.text, 0, 0);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(fd.text, 0, 0);
+      } else {
+        ctx.font = '700 13.5px "Be Vietnam Pro", system-ui, sans-serif';
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.strokeText(fd.text, 0, 0);
+        ctx.fillStyle = fd.color || '#f8fafc';
+        ctx.fillText(fd.text, 0, 0);
+      }
+      ctx.restore();
+    }
   }
 
   public dispose() {

@@ -2,7 +2,7 @@ import { AUTO_REVIVE_DIAMOND_COST, Rarity, type GameState } from '../../types';
 import { raceDisplayName } from '../../data/gameData';
 import type { World2D } from '../../engine/world2d';
 import type { SoundEngine } from '../../engine/sound';
-import { skillIcon } from './uiHelpers';
+import { skillIcon, svgIco } from './uiHelpers';
 
 export interface AutoPanelHost {
   state: GameState;
@@ -45,7 +45,7 @@ export function buildAutoSettingsPanel(this: AutoPanelHost): string {
                 <b>${sk.name}</b>
                 <small>${sk.unlocked ? `${sk.kiCost} KI · ${sk.cooldown}s` : 'Chưa mở khóa'}</small>
               </span>
-              <span class="auto-sk-pill" aria-hidden="true">${sk.unlocked ? (checked ? 'ON' : 'OFF') : '🔒'}</span>
+              <span class="auto-sk-pill" aria-hidden="true">${sk.unlocked ? (checked ? 'ON' : 'OFF') : svgIco('lock', 12)}</span>
             </label>`;
         })
         .join('');
@@ -230,8 +230,8 @@ export function buildAutoSettingsPanel(this: AutoPanelHost): string {
         </div>
 
         <div class="auto-quick-bar">
-          <button class="auto-qbtn" id="auto-loot-all">✓ Chọn tất cả</button>
-          <button class="auto-qbtn gold" id="auto-loot-rare">★ Chỉ nhặt đồ xịn (Hiếm+)</button>
+          <button class="auto-qbtn" id="auto-loot-all">${svgIco('check', 13)} Chọn tất cả</button>
+          <button class="auto-qbtn gold" id="auto-loot-rare">${svgIco('star', 13)} Chỉ nhặt đồ xịn (Hiếm+)</button>
         </div>`;
     }
 
@@ -242,7 +242,7 @@ export function buildAutoSettingsPanel(this: AutoPanelHost): string {
       ${tabsHtml}
       <div class="panel-body auto-modal-body">${body}</div>
       <div class="auto-modal-foot">
-        <span class="auto-save-note">✓ Cấu hình tự động lưu</span>
+        <span class="auto-save-note">${svgIco('check', 13)} Cấu hình tự động lưu</span>
         <div class="auto-foot-actions">
           <button class="auto-run-btn ${this.state.autoFarm ? 'stop' : 'start'}" id="auto-toggle-run">${this.state.autoFarm ? '⏹ TẮT AUTO FARM' : '▶ BẬT AUTO FARM'}</button>
           <button class="btn-ghost auto-close-btn" data-close="1">Đóng</button>

@@ -7,6 +7,11 @@ import {
   type EarthLandShape,
   type ZoneRect,
 } from '../../data/earthZoneLayouts';
+import {
+  EARTH_MAINLAND_BIOMES,
+  EARTH_MAINLAND_POLYGON,
+  EARTH_WORLD_BOUNDS,
+} from '../../data/earthWorldBlueprint';
 import type { MobEntity } from '../worldTypes';
 import { getBlackSilhouette, type MobSpriteKind } from '../worldAssets';
 
@@ -99,12 +104,91 @@ function landContains(shape: EarthLandShape, x: number, z: number, margin = 0): 
   return pointInPolygon(shape.points, x, z);
 }
 
-/** Điểm (x, z) có nằm trên vùng đất đi bộ được của thế giới mở Trái Đất không */
+/** Điểm (x, z) có nằm trên vùng đất đi bộ được của thế giới mở Trái Đất không (gồm 10 ô Đại Lục liền khối + 3 đảo rời) */
 export function isPointOnEarthLand(x: number, z: number, margin = 0): boolean {
+  if (
+    x >= EARTH_WORLD_BOUNDS.minX - margin &&
+    x <= EARTH_WORLD_BOUNDS.maxX + margin &&
+    z >= EARTH_WORLD_BOUNDS.minZ - margin &&
+    z <= EARTH_WORLD_BOUNDS.maxZ + margin &&
+    pointInPolygon(EARTH_MAINLAND_POLYGON, x, z)
+  ) {
+    return true;
+  }
   for (const id in EARTH_ZONE_LAYOUTS) {
     if (landContains(EARTH_ZONE_LAYOUTS[id].landShape, x, z, margin)) return true;
   }
   return false;
+}
+
+/** Điểm (x, z) có nằm trong vách đá / bậc địa hình chặn đi bộ không (bay [F] bỏ qua kiểm tra này) */
+export function isPointInEarthCliff(x: number, z: number, margin = 0): boolean {
+  for (const id in EARTH_ZONE_LAYOUTS) {
+    const layout = EARTH_ZONE_LAYOUTS[id];
+    const cliffs = layout.cliffPolys;
+    if (!cliffs || cliffs.length === 0) continue;
+    const b = layout.bounds;
+    if (x < b.minX - margin || x > b.maxX + margin || z < b.minZ - margin || z > b.maxZ + margin) continue;
+    for (let c = 0; c < cliffs.length; c++) {
+      const poly = cliffs[c];
+      if (pointInPolygon(poly, x, z)) return true;
+      if (margin > 0) {
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          if (pointInPolygon(poly, x + Math.cos(a) * margin, z + Math.sin(a) * margin)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/** Đẩy điểm (x, z) trượt mượt ra ngoài đa giác vách đá theo cạnh gần nhất */
+function pushOutOfPolygon(
+  x: number,
+  z: number,
+  pts: { x: number; z: number }[],
+  radius: number
+): { x: number; z: number } {
+  const n = pts.length;
+  if (n < 3) return { x, z };
+  let bestD2 = Infinity;
+  let bestQx = x;
+  let bestQz = z;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = pts[j].x;
+    const az = pts[j].z;
+    const bx = pts[i].x;
+    const bz = pts[i].z;
+    const abx = bx - ax;
+    const abz = bz - az;
+    const ab2 = abx * abx + abz * abz;
+    const t = ab2 > 1e-8 ? Math.max(0, Math.min(1, ((x - ax) * abx + (z - az) * abz) / ab2)) : 0;
+    const qx = ax + abx * t;
+    const qz = az + abz * t;
+    const dx = x - qx;
+    const dz = z - qz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      bestQx = qx;
+      bestQz = qz;
+    }
+  }
+  const inside = pointInPolygon(pts, x, z);
+  const r2 = radius * radius;
+  if (!inside && bestD2 >= r2) return { x, z };
+  const d = Math.sqrt(bestD2);
+  if (inside) {
+    // Điểm ở trong vách đá → đẩy thẳng qua cạnh gần nhất ra ngoài thêm radius
+    const nx = d > 1e-4 ? (bestQx - x) / d : 0;
+    const nz = d > 1e-4 ? (bestQz - z) / d : 1;
+    return { x: bestQx + nx * radius, z: bestQz + nz * radius };
+  }
+  // Điểm ở sát ngoài cạnh (d < radius) → đẩy lùi ra đủ radius để trượt mượt dọc vách
+  const nx = d > 1e-4 ? (x - bestQx) / d : 0;
+  const nz = d > 1e-4 ? (z - bestQz) / d : 1;
+  return { x: bestQx + nx * radius, z: bestQz + nz * radius };
 }
 
 /** Khu vực Thế Giới Mở gần nhất: nếu đứng trên đất thuộc khu nào → khu đó, đang bay ngoài biển → khu gần tâm nhất */
@@ -124,8 +208,8 @@ export function getEarthZoneAt(x: number, z: number): string {
 }
 
 /**
- * Đi bộ trong thế giới mở: không cho bước xuống biển (kẹt mượt ở mép bờ).
- * Thử trượt theo từng trục X/Z để nhân vật lướt dọc bờ biển hữu cơ thay vì đứng khựng.
+ * Đi bộ trong thế giới mở: không cho bước xuống biển hoặc xuyên qua vách đá (kẹt mượt & trượt dọc bờ/vách).
+ * Khi đang bay ([F]), world2d.ts bỏ qua hàm này để bay tự do vượt biển và vượt vách đá.
  */
 export function clampEarthWalkPosition(
   prevX: number,
@@ -133,16 +217,18 @@ export function clampEarthWalkPosition(
   nextX: number,
   nextZ: number
 ): { x: number; z: number } {
-  if (!isPointOnEarthLand(nextX, nextZ)) {
-    if (!isPointOnEarthLand(prevX, prevZ)) return { x: nextX, z: nextZ };
-    if (isPointOnEarthLand(nextX, prevZ)) return { x: nextX, z: prevZ };
-    if (isPointOnEarthLand(prevX, nextZ)) return { x: prevX, z: nextZ };
+  const canWalk = (wx: number, wz: number) =>
+    isPointOnEarthLand(wx, wz) && !isPointInEarthCliff(wx, wz);
+  if (!canWalk(nextX, nextZ)) {
+    if (!canWalk(prevX, prevZ)) return { x: nextX, z: nextZ };
+    if (canWalk(nextX, prevZ)) return { x: nextX, z: prevZ };
+    if (canWalk(prevX, nextZ)) return { x: prevX, z: nextZ };
     return { x: prevX, z: prevZ };
   }
   return { x: nextX, z: nextZ };
 }
 
-/** Va chạm props (collideR) của TẤT CẢ các khu trong thế giới mở (kể cả khu kế bên khi đứng sát ranh) */
+/** Va chạm props (collideR) & vách đá (cliffPolys) của TẤT CẢ các khu trong thế giới mở */
 export function resolveEarthWorldCollisions(
   px: number,
   pz: number,
@@ -152,7 +238,8 @@ export function resolveEarthWorldCollisions(
   let z = pz;
   for (let pass = 0; pass < 2; pass++) {
     for (const id in EARTH_ZONE_LAYOUTS) {
-      const props = EARTH_ZONE_LAYOUTS[id].props;
+      const layout = EARTH_ZONE_LAYOUTS[id];
+      const props = layout.props;
       for (let i = 0; i < props.length; i++) {
         const prop = props[i];
         const r = prop.collideR ?? 0;
@@ -168,6 +255,17 @@ export function resolveEarthWorldCollisions(
             z = prop.z + (dz / d) * minD;
           } else {
             z = prop.z + minD;
+          }
+        }
+      }
+      const cliffs = layout.cliffPolys;
+      if (cliffs && cliffs.length > 0) {
+        const b = layout.bounds;
+        if (x >= b.minX - 2 && x <= b.maxX + 2 && z >= b.minZ - 2 && z <= b.maxZ + 2) {
+          for (let c = 0; c < cliffs.length; c++) {
+            const pushed = pushOutOfPolygon(x, z, cliffs[c], playerRadius * 0.65);
+            x = pushed.x;
+            z = pushed.z;
           }
         }
       }
@@ -239,14 +337,20 @@ function traceLandShape(
   ctx.closePath();
 }
 
-/** Lấy danh sách điểm mẫu dọc đường bờ + pháp tuyến hướng ra biển (cho lấp lánh nước nông) */
+/** Lấy danh sách điểm mẫu dọc đường bờ biển thật (bỏ qua ranh giới đất liền nối giữa 2 khu) */
 function shoreSamples(shape: EarthLandShape): { x: number; z: number; nx: number; nz: number }[] {
   const out: { x: number; z: number; nx: number; nz: number }[] = [];
   if (shape.kind === 'ellipse') {
     const n = 34;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      out.push({ x: shape.cx + Math.cos(a) * shape.rx, z: shape.cz + Math.sin(a) * shape.rz, nx: Math.cos(a), nz: Math.sin(a) });
+      const sx = shape.cx + Math.cos(a) * shape.rx;
+      const sz = shape.cz + Math.sin(a) * shape.rz;
+      const nx = Math.cos(a);
+      const nz = Math.sin(a);
+      if (!isPointOnEarthLand(sx + nx * 2.2, sz + nz * 2.2)) {
+        out.push({ x: sx, z: sz, nx, nz });
+      }
     }
     return out;
   }
@@ -265,14 +369,80 @@ function shoreSamples(shape: EarthLandShape): { x: number; z: number; nx: number
     const dx = p.x - cx;
     const dz = p.z - cz;
     const dl = Math.hypot(dx, dz) || 1;
-    out.push({ x: p.x, z: p.z, nx: dx / dl, nz: dz / dl });
+    const nx = dx / dl;
+    const nz = dz / dl;
+    // Bỏ qua điểm ranh đất liền (phía ngoài vẫn là đất liền của khu kế bên)
+    if (!isPointOnEarthLand(p.x + nx * 2.2, p.z + nz * 2.2)) {
+      out.push({ x: p.x, z: p.z, nx, nz });
+    }
   }
   return out;
 }
 
 /**
+ * Vẽ đường bờ chỉ trên các đoạn giáp biển thật (bỏ qua ranh giới nối đất liền giữa 2 khu như Làng Khởi Hành ↔ Thung Lũng Ven Sông).
+ */
+function traceOceanShoreOnly(
+  ctx: CanvasRenderingContext2D,
+  shape: EarthLandShape,
+  camera: ZoneCamera,
+  viewW: number,
+  viewH: number,
+  insetWorld = 0
+): void {
+  if (shape.kind === 'ellipse') {
+    traceLandShape(ctx, shape, camera, viewW, viewH, insetWorld);
+    return;
+  }
+  const pts = shape.points;
+  const n = pts.length;
+  if (n < 3) return;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < n; i++) {
+    cx += pts[i].x;
+    cz += pts[i].z;
+  }
+  cx /= n;
+  cz /= n;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += Math.hypot(pts[i].x - cx, pts[i].z - cz);
+  const avgR = Math.max(1, sum / n);
+  const k = Math.abs(insetWorld) > 0.0001 ? Math.min(1.6, Math.max(0.3, 1 - insetWorld / avgR)) : 1;
+
+  ctx.beginPath();
+  let penDown = false;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const mx = (a.x + b.x) * 0.5;
+    const mz = (a.z + b.z) * 0.5;
+    // Pháp tuyến hướng ra ngoài đa giác
+    const dx = mx - cx;
+    const dz = mz - cz;
+    const dl = Math.hypot(dx, dz) || 1;
+    const isInland = isPointOnEarthLand(mx + (dx / dl) * 2.4, mz + (dz / dl) * 2.4);
+    if (isInland) {
+      penDown = false;
+      continue;
+    }
+    const ax = cx + (a.x - cx) * k;
+    const az = cz + (a.z - cz) * k;
+    const bx = cx + (b.x - cx) * k;
+    const bz = cz + (b.z - cz) * k;
+    const pa = toScreen(ax, az, camera, viewW, viewH);
+    const pb = toScreen(bx, bz, camera, viewW, viewH);
+    if (!penDown) {
+      ctx.moveTo(pa.x, pa.y);
+      penDown = true;
+    }
+    ctx.lineTo(pb.x, pb.y);
+  }
+}
+
+/**
  * Hiệu ứng sóng biển đánh vào bờ siêu nhẹ (< 0.5ms/frame):
- * vẽ 3 lớp bọt sóng mềm theo đường bờ (lớp sát bờ nét liền + 2 lớp bọt ngoài nét đứt trôi nhẹ).
+ * chỉ vẽ trên đoạn bờ giáp biển thật, bỏ qua ranh đất liền nối giữa 2 khu.
  */
 function drawShoreFoam(
   ctx: CanvasRenderingContext2D,
@@ -292,7 +462,7 @@ function drawShoreFoam(
     const surge = wave * wave * (3 - 2 * wave);
     const out = 0.45 + (1 - surge) * 3.8;
     const alpha = 0.08 + surge * (0.58 - i * 0.1);
-    traceLandShape(ctx, shape, camera, viewW, viewH, -out);
+    traceOceanShoreOnly(ctx, shape, camera, viewW, viewH, -out);
     if (i === 0) {
       ctx.setLineDash([]);
       ctx.strokeStyle = `rgba(240, 253, 255, ${alpha.toFixed(3)})`;
@@ -442,6 +612,71 @@ function renderEarthOcean(
   ctx.restore();
 }
 
+/** 3 đảo rời ngoài biển giữ nguyên ảnh `island_bg.png` vẽ tay không cần feather viền */
+const ISLAND_ZONE_IDS = new Set(['kame_island', 'village_aru', 'world_tournament']);
+
+/** Cache ảnh slot Đại Lục đã làm mờ 4 cạnh mềm (chỉ xử lý 1 lần khi tải ảnh → giữ mượt 60 FPS) */
+const featheredSlotCache = new Map<string, HTMLCanvasElement>();
+
+function getFeatheredSlotCanvas(src: string, featherPct = 0.13, insetCropPct = 0): HTMLCanvasElement | null {
+  const key = `${src}|${featherPct}|${insetCropPct}`;
+  const cached = featheredSlotCache.get(key);
+  if (cached) return cached;
+  const img = getZoneImage(src);
+  if (!isImgReady(img)) return null;
+  const maxDim = 768;
+  const cropX = Math.round(img.naturalWidth * insetCropPct);
+  const cropY = Math.round(img.naturalHeight * insetCropPct);
+  const srcW = Math.max(2, img.naturalWidth - cropX * 2);
+  const srcH = Math.max(2, img.naturalHeight - cropY * 2);
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const w = Math.max(2, Math.round(srcW * scale));
+  const h = Math.max(2, Math.round(srcH * scale));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return null;
+
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, cropX, cropY, srcW, srcH, 0, 0, w, h);
+
+  // Làm mờ mượt 4 cạnh (destination-in theo ngang + dọc) để hòa tan hoàn toàn vào nền sinh thái bên dưới
+  g.globalCompositeOperation = 'destination-in';
+  const f = Math.max(0.04, Math.min(0.24, featherPct));
+
+  const hx = g.createLinearGradient(0, 0, w, 0);
+  hx.addColorStop(0, 'rgba(0,0,0,0)');
+  hx.addColorStop(f, 'rgba(0,0,0,1)');
+  hx.addColorStop(1 - f, 'rgba(0,0,0,1)');
+  hx.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = hx;
+  g.fillRect(0, 0, w, h);
+
+  const vy = g.createLinearGradient(0, 0, 0, h);
+  vy.addColorStop(0, 'rgba(0,0,0,0)');
+  vy.addColorStop(f, 'rgba(0,0,0,1)');
+  vy.addColorStop(1 - f, 'rgba(0,0,0,1)');
+  vy.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = vy;
+  g.fillRect(0, 0, w, h);
+
+  // Riêng slot04_karin.png: làm mờ trong suốt mềm góc cỏ trống Đông-Nam để lộ trọn khúc nối vào đường Tây-Bắc của slot05_dragon_cave
+  if (src.includes('slot04_karin')) {
+    g.globalCompositeOperation = 'destination-out';
+    const cg = g.createRadialGradient(w * 0.84, h * 0.85, w * 0.06, w * 0.84, h * 0.85, w * 0.38);
+    cg.addColorStop(0, 'rgba(0,0,0,1)');
+    cg.addColorStop(0.58, 'rgba(0,0,0,0.92)');
+    cg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = cg;
+    g.fillRect(0, 0, w, h);
+  }
+
+  featheredSlotCache.set(key, c);
+  return c;
+}
+
 function drawZoneLand(
   ctx: CanvasRenderingContext2D,
   layout: CustomZoneLayout,
@@ -450,51 +685,58 @@ function drawZoneLand(
   viewH: number,
   time: number
 ): void {
-  const s = camera.pxPerUnit / 26;
+  if (!layout.groundSrc) return;
+  const isIsland = ISLAND_ZONE_IDS.has(layout.zoneId);
   const shape = layout.landShape;
 
   if (layout.groundMode === 'image') {
-    // Đảo vẽ tay (island_bg.png): vẽ trực tiếp ảnh nền theo kích thước layout, không còn elip cứng
     const c = toScreen(layout.center.x, layout.center.z, camera, viewW, viewH);
     const iw = (layout.imageSize?.w ?? 54) * camera.pxPerUnit;
     const ih = (layout.imageSize?.h ?? 30.4) * camera.pxPerUnit;
-    const img = getZoneImage(layout.groundSrc);
     const seed = layout.center.x * 0.11 + layout.center.z * 0.17;
     ctx.save();
-    // Quầng nước nông xanh ngọc mềm quanh đảo (vẽ dưới ảnh, gồm dải viền sát bờ + quầng loe rộng)
-    traceLandShape(ctx, shape, camera, viewW, viewH, -1.6);
-    ctx.strokeStyle = 'rgba(110, 226, 232, 0.30)';
-    ctx.lineWidth = 5.0 * camera.pxPerUnit;
-    ctx.stroke();
-    traceLandShape(ctx, shape, camera, viewW, viewH, -0.4);
-    ctx.strokeStyle = 'rgba(140, 240, 236, 0.34)';
-    ctx.lineWidth = 2.0 * camera.pxPerUnit;
-    ctx.stroke();
-    const halo = ctx.createRadialGradient(c.x, c.y, Math.min(iw, ih) * 0.34, c.x, c.y, Math.max(iw, ih) * 0.64);
-    halo.addColorStop(0, 'rgba(120, 232, 232, 0.30)');
-    halo.addColorStop(0.7, 'rgba(120, 232, 232, 0.14)');
-    halo.addColorStop(1, 'rgba(120, 232, 232, 0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(0, 0, viewW, viewH);
-    if (isImgReady(img)) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, c.x - iw / 2, c.y - ih / 2, iw, ih);
-    } else {
-      // Fallback khi thiếu ảnh: đất cát + lõi cỏ theo landShape
-      traceLandShape(ctx, shape, camera, viewW, viewH);
-      ctx.fillStyle = '#ecd8a2';
-      ctx.fill();
-      ctx.save();
-      traceLandShape(ctx, shape, camera, viewW, viewH, 1.6);
-      ctx.clip();
-      ctx.fillStyle = layout.fallbackColor;
+    if (isIsland) {
+      // 3 đảo rời: vẽ quầng nước nông + island_bg.png nguyên gốc + sóng bọt quanh bờ đảo
+      traceOceanShoreOnly(ctx, shape, camera, viewW, viewH, -1.6);
+      ctx.strokeStyle = 'rgba(110, 226, 232, 0.30)';
+      ctx.lineWidth = 5.0 * camera.pxPerUnit;
+      ctx.stroke();
+      traceOceanShoreOnly(ctx, shape, camera, viewW, viewH, -0.4);
+      ctx.strokeStyle = 'rgba(140, 240, 236, 0.34)';
+      ctx.lineWidth = 2.0 * camera.pxPerUnit;
+      ctx.stroke();
+      const halo = ctx.createRadialGradient(c.x, c.y, Math.min(iw, ih) * 0.34, c.x, c.y, Math.max(iw, ih) * 0.64);
+      halo.addColorStop(0, 'rgba(120, 232, 232, 0.30)');
+      halo.addColorStop(0.7, 'rgba(120, 232, 232, 0.14)');
+      halo.addColorStop(1, 'rgba(120, 232, 232, 0)');
+      ctx.fillStyle = halo;
       ctx.fillRect(0, 0, viewW, viewH);
-      ctx.restore();
+      const img = getZoneImage(layout.groundSrc);
+      if (isImgReady(img)) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, c.x - iw / 2, c.y - ih / 2, iw, ih);
+      } else {
+        traceLandShape(ctx, shape, camera, viewW, viewH);
+        ctx.fillStyle = '#ecd8a2';
+        ctx.fill();
+        ctx.save();
+        traceLandShape(ctx, shape, camera, viewW, viewH, 1.6);
+        ctx.clip();
+        ctx.fillStyle = layout.fallbackColor;
+        ctx.fillRect(0, 0, viewW, viewH);
+        ctx.restore();
+      }
+      drawShoreGlints(ctx, shape, camera, viewW, viewH, time, seed);
+      drawShoreFoam(ctx, shape, camera, viewW, viewH, time, seed);
+    } else {
+      // 10 ô Đại Lục: vẽ ảnh vẽ tay slot01..slot10 đã feather mờ 8% ở rìa ngoài (giữ đúng kích thước gốc 1.00× để không đè lấn ô kế bên!)
+      const feathered = getFeatheredSlotCanvas(layout.groundSrc, 0.08);
+      if (feathered) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(feathered, c.x - iw / 2, c.y - ih / 2, iw, ih);
+      }
     }
-    // Sóng bọt trắng xô vào bờ cát + lấp lánh nước nông
-    drawShoreGlints(ctx, shape, camera, viewW, viewH, time, seed);
-    drawShoreFoam(ctx, shape, camera, viewW, viewH, time, seed);
     ctx.restore();
     return;
   }
@@ -628,7 +870,117 @@ function drawEarthRoads(ctx: CanvasRenderingContext2D, camera: ZoneCamera, viewW
   ctx.restore();
 }
 
-/** Vẽ toàn bộ Thế Giới Mở Trái Đất: đại dương + các khu giao với khung hình (viewport culling) + đường đất */
+const EARTH_MAINLAND_SHAPE: EarthLandShape = {
+  kind: 'polygon',
+  points: EARTH_MAINLAND_POLYGON,
+};
+
+function strokeSmoothPath(
+  ctx: CanvasRenderingContext2D,
+  pts: readonly { x: number; z: number }[],
+  camera: ZoneCamera,
+  viewW: number,
+  viewH: number
+): void {
+  if (pts.length < 2) return;
+  ctx.beginPath();
+  const p0 = toScreen(pts[0].x, pts[0].z, camera, viewW, viewH);
+  ctx.moveTo(p0.x, p0.y);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const curr = toScreen(pts[i].x, pts[i].z, camera, viewW, viewH);
+    const next = toScreen(pts[i + 1].x, pts[i + 1].z, camera, viewW, viewH);
+    ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+  }
+  const last = toScreen(pts[pts.length - 1].x, pts[pts.length - 1].z, camera, viewW, viewH);
+  ctx.lineTo(last.x, last.y);
+}
+
+/** Vẽ nền Đại Lục Trái Đất 10-ô liền khối siêu nhẹ (60 FPS, không dùng DOMMatrix pattern hay stroke dày) */
+function renderEarthMainlandBase(
+  ctx: CanvasRenderingContext2D,
+  camera: ZoneCamera,
+  viewW: number,
+  viewH: number,
+  vis: ZoneRect,
+  time: number
+): void {
+  if (!boundsIntersect(EARTH_WORLD_BOUNDS, vis)) return;
+  ctx.save();
+
+  // Lõi đất liền Đại Lục: clip 1 lần theo đa giác bờ biển
+  ctx.save();
+  traceLandShape(ctx, EARTH_MAINLAND_SHAPE, camera, viewW, viewH, 0.5);
+  ctx.clip();
+  ctx.fillStyle = '#5c9348';
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  // 1) Lát nền cỏ gốc bằng drawImage thuần (tăng tốc phần cứng, không resampling DOMMatrix)
+  const grassImg = getZoneImage('/assets/map/earth/tiles/grass_clean.png');
+  if (isImgReady(grassImg)) {
+    const tileW = 11 * camera.pxPerUnit;
+    const tileH = tileW * (grassImg.naturalHeight / grassImg.naturalWidth);
+    const origin = toScreen(0, 0, camera, viewW, viewH);
+    const startX = origin.x + Math.floor((0 - origin.x) / tileW) * tileW;
+    const startY = origin.y + Math.floor((0 - origin.y) / tileH) * tileH;
+    ctx.imageSmoothingEnabled = true;
+    for (let y = startY; y < viewH + tileH; y += tileH) {
+      for (let x = startX; x < viewW + tileW; x += tileW) {
+        ctx.drawImage(grassImg, x, y, tileW + 0.5, tileH + 0.5);
+      }
+    }
+  }
+
+  // 2) Mảng chuyển màu sinh thái nhẹ (4 radial gradient có viewport culling → < 0.2ms/frame)
+  for (let i = 0; i < EARTH_MAINLAND_BIOMES.length; i++) {
+    const bm = EARTH_MAINLAND_BIOMES[i];
+    const p = toScreen(bm.cx, bm.cz, camera, viewW, viewH);
+    const rx = bm.rx * camera.pxPerUnit;
+    const rz = bm.rz * camera.pxPerUnit;
+    if (p.x + rx < 0 || p.x - rx > viewW || p.y + rz < 0 || p.y - rz > viewH) continue;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(1, rz / Math.max(1, rx));
+    const g = ctx.createRadialGradient(0, 0, rx * 0.18, 0, 0, rx);
+    g.addColorStop(0, bm.color);
+    g.addColorStop(0.72, bm.color);
+    g.addColorStop(1, 'rgba(92, 147, 72, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 3) Ngã Tư Đồng Cỏ vẽ tay (slot02b_crossroads.png) nối 4 hướng Đồi Hoa Cúc · Tây Đô · Hố Saiyan · Tháp Karin
+  // + Đoạn đường mòn Đông–Tây (slot03b_karin_road.png) căn chuẩn từng đơn vị vào đầu đường trái Tháp Karin (z = -226.2)
+  if (boundsIntersect({ minX: -76, maxX: 118, minZ: -278, maxZ: -152 }, vis)) {
+    const crossroads = getFeatheredSlotCanvas('/assets/map/earth/chrysanthemum_hill/slot02b_crossroads.png', 0.12);
+    if (crossroads) {
+      const rc = toScreen(-16.5, -216, camera, viewW, viewH);
+      const rw = 104 * camera.pxPerUnit;
+      const rh = 112 * camera.pxPerUnit;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(crossroads, rc.x - rw / 2, rc.y - rh / 2, rw, rh);
+    }
+    const karinRoad = getFeatheredSlotCanvas('/assets/map/earth/karin_highlands/slot03b_karin_road.png', 0.11);
+    if (karinRoad) {
+      const kc = toScreen(62, -228, camera, viewW, viewH);
+      const kw = 94 * camera.pxPerUnit;
+      const kh = 88 * camera.pxPerUnit;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(karinRoad, kc.x - kw / 2, kc.y - kh / 2, kw, kh);
+    }
+  }
+
+  ctx.restore();
+
+  // Sóng bọt trắng dịu quanh đường bờ ngoài cùng của Đại Lục
+  drawShoreGlints(ctx, EARTH_MAINLAND_SHAPE, camera, viewW, viewH, time, 1.3);
+  drawShoreFoam(ctx, EARTH_MAINLAND_SHAPE, camera, viewW, viewH, time, 1.3);
+  ctx.restore();
+}
+
+/** Vẽ toàn bộ Thế Giới Mở Trái Đất: đại dương + nền Đại Lục sinh thái liền mạch + 10 ô vẽ tay feather mềm + 3 đảo rời */
 export function renderEarthWorldGround(
   ctx: CanvasRenderingContext2D,
   camera: ZoneCamera,
@@ -638,12 +990,99 @@ export function renderEarthWorldGround(
 ): void {
   renderEarthOcean(ctx, camera, viewW, viewH, time);
   const vis = visibleWorldRect(camera, viewW, viewH, 2);
+  renderEarthMainlandBase(ctx, camera, viewW, viewH, vis, time);
+
+  // Vẽ 10 ô Đại Lục (đã feather mờ rìa hòa nền) + 3 đảo rời (island_bg.png nguyên gốc)
+  // Vẽ `karin_tower` sau cùng trong nhóm Đại Lục để sân gạch & 3 nhánh đường Tháp Karin không bị góc cỏ của `dragon_cave` che mất!
   for (const id in EARTH_ZONE_LAYOUTS) {
+    if (id === 'karin_tower') continue;
     const layout = EARTH_ZONE_LAYOUTS[id];
     if (!boundsIntersect(layout.bounds, vis)) continue;
     drawZoneLand(ctx, layout, camera, viewW, viewH, time);
   }
+  const karinLayout = EARTH_ZONE_LAYOUTS.karin_tower;
+  if (karinLayout && boundsIntersect(karinLayout.bounds, vis)) {
+    drawZoneLand(ctx, karinLayout, camera, viewW, viewH, time);
+  }
+
+  // Mảnh cầu vượt sông vẽ tay nối liền Tây Đô ↔ Satan (đã feather mờ viền hòa vào 2 thành phố)
+  if (boundsIntersect({ minX: 28, maxX: 92, minZ: -358, maxZ: -268 }, vis)) {
+    const bridgeSrc = '/assets/map/earth/west_city/slot08b_city_bridge.png';
+    const bridgeFeathered = getFeatheredSlotCanvas(bridgeSrc, 0.14);
+    const bridgeRaw = getZoneImage(bridgeSrc);
+    if (bridgeFeathered && isImgReady(bridgeRaw)) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const bw = 60 * camera.pxPerUnit;
+      const bh = 60 * camera.pxPerUnit;
+      const northRiverSrcH = Math.round(bridgeRaw.naturalHeight * 0.36);
+      const northDestH = 30 * camera.pxPerUnit;
+      const nc = toScreen(63.5, -338, camera, viewW, viewH);
+      ctx.drawImage(
+        bridgeRaw,
+        0,
+        0,
+        bridgeRaw.naturalWidth,
+        northRiverSrcH,
+        nc.x - bw / 2,
+        nc.y - northDestH / 2,
+        bw,
+        northDestH
+      );
+      const c = toScreen(60, -299, camera, viewW, viewH);
+      ctx.drawImage(bridgeFeathered, c.x - bw / 2, c.y - bh / 2, bw, bh);
+      ctx.restore();
+    }
+  }
+
   drawEarthRoads(ctx, camera, viewW, viewH, vis);
+  drawEarthBiomeAtmosphere(ctx, camera, viewW, viewH);
+}
+
+/** Màu ánh sáng môi trường rất nhẹ (0.05–0.085 alpha, không dùng ctx.filter → giữ nguyên 60 FPS) */
+const BIOME_TINT_BY_ZONE: Record<string, readonly [number, number, number, number]> = {
+  // Đảo biển: nắng biển sáng mát
+  kame_island: [110, 215, 255, 0.055],
+  village_aru: [110, 215, 255, 0.055],
+  world_tournament: [110, 215, 255, 0.055],
+  // Làng & Rừng: nắng vàng ấm nhẹ
+  village_arrival: [255, 214, 128, 0.06],
+  paozu_forest: [255, 214, 128, 0.06],
+  chrysanthemum_hill: [255, 220, 120, 0.065],
+  // Sa mạc & Hố Saiyan: ánh cam khô nhẹ
+  yamcha_desert: [255, 162, 76, 0.08],
+  saiyan_crater: [255, 148, 72, 0.085],
+  // Đô thị: sáng trong hiện đại
+  west_city: [210, 232, 255, 0.05],
+  satan_city: [210, 232, 255, 0.05],
+  // Cao nguyên Karin, Hang Rồng & Võ Đài Cell: sương núi mát dịu
+  karin_tower: [148, 200, 235, 0.065],
+  dragon_cave: [148, 200, 235, 0.065],
+  cell_arena: [235, 195, 140, 0.06],
+};
+
+const biomeTintCurr = { r: 255, g: 214, b: 128, a: 0.06 };
+
+function drawEarthBiomeAtmosphere(
+  ctx: CanvasRenderingContext2D,
+  camera: ZoneCamera,
+  viewW: number,
+  viewH: number
+): void {
+  const zoneId = getEarthZoneAt(camera.x, camera.z);
+  const target = (zoneId && BIOME_TINT_BY_ZONE[zoneId]) || BIOME_TINT_BY_ZONE.kame_island;
+  // Chuyển màu mượt giữa các sinh thái khi đi bộ / bay qua ranh giới
+  const k = 0.045;
+  biomeTintCurr.r += (target[0] - biomeTintCurr.r) * k;
+  biomeTintCurr.g += (target[1] - biomeTintCurr.g) * k;
+  biomeTintCurr.b += (target[2] - biomeTintCurr.b) * k;
+  biomeTintCurr.a += (target[3] - biomeTintCurr.a) * k;
+  if (biomeTintCurr.a <= 0.004) return;
+  ctx.save();
+  ctx.fillStyle = `rgba(${Math.round(biomeTintCurr.r)}, ${Math.round(biomeTintCurr.g)}, ${Math.round(biomeTintCurr.b)}, ${biomeTintCurr.a.toFixed(3)})`;
+  ctx.fillRect(0, 0, viewW, viewH);
+  ctx.restore();
 }
 
 /** Gợi ý nhỏ khi đi bộ đứng gần mép biển: "✈ Bấm [F] để bay vượt biển" */
@@ -713,7 +1152,8 @@ function drawZoneSilhouetteShadow(
   footPad: number,
   sway = 0,
   alpha = 0.25,
-  smooth = true
+  smooth = true,
+  flipX = false
 ): void {
   const sil = getBlackSilhouette(img);
   if (!sil) return;
@@ -724,8 +1164,43 @@ function drawZoneSilhouetteShadow(
   ctx.translate(footX, footY);
   // Nắng từ Tây Bắc chiếu xuống Đông Nam (cùng ma trận với Cây Đậu Thần)
   ctx.transform(1, 0, -0.52 + sway * 0.4, -0.28, 0, 0);
+  if (flipX) ctx.scale(-1, 1);
   ctx.drawImage(sil, sx, sy, sw, sh, -drawW / 2, -drawH + footPad, drawW, drawH);
   ctx.restore();
+}
+
+/** Prop thiên nhiên lặp lại (cây, bụi hoa, xương rồng, đá) tự động lật ngang & biến thiên kích thước 0.90x–1.12x */
+function isOrganicNaturalProp(src: string): boolean {
+  return (
+    src.includes('/tree.png') ||
+    src.includes('/pine.png') ||
+    src.includes('/palm.png') ||
+    src.includes('/hill_tree.png') ||
+    src.includes('/bush.png') ||
+    src.includes('/daisy_bush.png') ||
+    src.includes('/cactus_cluster.png') ||
+    src.includes('/desert_palm_rock.png') ||
+    src.includes('/rock.png')
+  );
+}
+
+/** Công trình / nhà cửa / tháp khối rộng — đổ bóng hướng phải-sau ôm sát chân tường, KHÔNG lật ngược xuống dưới cửa (tránh cảm giác nhà bay) */
+function isBuildingProp(src: string): boolean {
+  return (
+    src.includes('house') ||
+    src.includes('forge_shop') ||
+    src.includes('windmill') ||
+    src.includes('stall') ||
+    src.includes('capsule_corp') ||
+    src.includes('tower') ||
+    src.includes('dragon_cave') ||
+    src.includes('dragon_altar') ||
+    src.includes('upa_tent') ||
+    src.includes('gate') ||
+    src.includes('well') ||
+    src.includes('saiyan_pod') ||
+    src.includes('arena_pillar')
+  );
 }
 
 export function drawZoneProp(
@@ -738,10 +1213,18 @@ export function drawZoneProp(
   const img = getZoneImage(prop.src);
   if (!isImgReady(img)) return;
 
+  // Biến thiên tự nhiên theo hash tọa độ cho cây/bụi/đá lặp lại (tránh cảm giác copy-paste sticker)
+  const organic = isOrganicNaturalProp(prop.src);
+  const coordHash = organic
+    ? Math.abs((Math.imul(Math.round(prop.x * 13), 374761393) ^ Math.imul(Math.round(prop.z * 17), 668265263)) | 0)
+    : 0;
+  const scaleVar = organic ? 0.9 + (coordHash % 221) / 1000 : 1;
+  const effectiveFlipX = prop.flipX !== undefined ? prop.flipX : organic && (coordHash & 1) === 1;
+
   const viewW = ctx.canvas.width;
   const viewH = ctx.canvas.height;
   const p = toScreen(prop.x, prop.z, camera, viewW, viewH);
-  const hPx = prop.h * camera.pxPerUnit;
+  const hPx = prop.h * scaleVar * camera.pxPerUnit;
   // Tỉ lệ vàng: chiều rộng luôn suy từ ảnh thật để không bao giờ méo / dẹt
   const wPx = hPx * (img.naturalWidth / img.naturalHeight);
   const s = camera.pxPerUnit / 26;
@@ -758,6 +1241,7 @@ export function drawZoneProp(
     opts.playerX !== undefined &&
     opts.playerZ !== undefined &&
     prop.h >= 5 &&
+    !prop.src.includes('wood_bridge') &&
     opts.playerZ < prop.z - 0.05
   ) {
     const pp = toScreen(opts.playerX, opts.playerZ, camera, viewW, viewH);
@@ -772,18 +1256,51 @@ export function drawZoneProp(
       Math.sin(time * 2.9 + (prop.x * 0.55 + prop.z * 0.31) * 1.7) * 0.015
     : 0;
 
-  // Bóng đổ hình dáng thực (silhouette shadow) giống Cây Đậu Thần — tự đung đưa cùng tán cây
-  // Riêng Nhà Quy Lão (góc isometric 3/4): rọi bóng chéo về phía sau-phải (Đông Bắc) ôm sát chân tường phải
-  // Riêng Bến gỗ (dock): bóng mặt sàn in thẳng xuống mặt nước ngay dưới gầm cầu + vòng gợn nước quanh chân cọc
+  const isBuilding = isBuildingProp(prop.src);
+
+  // 1) Vệt bóng tiếp đất mềm ôm sát chân tường / gốc cây (nằm NGAY DƯỚI chân móng, không thò xuống trước cửa)
+  if (!prop.src.includes('dock') && !prop.src.includes('pier') && !prop.src.includes('wood_bridge')) {
+    ctx.save();
+    ctx.globalAlpha = spriteAlpha;
+    const cRx = isBuilding ? Math.max(12 * s, wPx * 0.44) : Math.max(8 * s, wPx * 0.34);
+    const cRy = isBuilding ? Math.max(5 * s, hPx * 0.095) : Math.max(3.5 * s, Math.min(wPx * 0.13, hPx * 0.1));
+    const cx = p.x + (isBuilding ? wPx * 0.04 : wPx * 0.04);
+    const cy = isBuilding ? p.y - hPx * 0.08 : p.y - foot * 0.2;
+    const cGrad = ctx.createRadialGradient(cx, cy, cRx * 0.15, cx, cy, cRx);
+    cGrad.addColorStop(0, isBuilding ? 'rgba(12, 22, 38, 0.34)' : 'rgba(14, 24, 42, 0.26)');
+    cGrad.addColorStop(0.68, 'rgba(14, 24, 42, 0.14)');
+    cGrad.addColorStop(1, 'rgba(14, 24, 42, 0)');
+    ctx.fillStyle = cGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, cRx, cRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 2) Bóng đổ 1 hướng thống nhất (nắng Trên-Trái → đổ bóng sang phải/sau-phải, alpha 0.24)
+  // Công trình khối rộng dùng ma trận dương (d > 0) ôm sát tường phải thay vì lật ngược (d < 0) để không bị cảm giác nhà bay!
   if (prop.src.includes('kame_house')) {
     const sil = getBlackSilhouette(img);
     if (sil) {
       ctx.save();
-      ctx.globalAlpha = 0.24 * spriteAlpha;
+      ctx.globalAlpha = 0.26 * spriteAlpha;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.translate(p.x + wPx * 0.26, p.y - hPx * 0.13);
       ctx.transform(1, -0.16, -0.42, 0.58, 0, 0);
+      ctx.drawImage(sil, 0, 0, img.naturalWidth, img.naturalHeight, -wPx / 2, -hPx + foot, wPx, hPx);
+      ctx.restore();
+    }
+  } else if (isBuilding) {
+    const sil = getBlackSilhouette(img);
+    if (sil) {
+      ctx.save();
+      ctx.globalAlpha = 0.22 * spriteAlpha;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.translate(p.x + wPx * 0.17, p.y - hPx * 0.08);
+      ctx.transform(1, -0.1, -0.34, 0.5, 0, 0);
+      if (effectiveFlipX) ctx.scale(-1, 1);
       ctx.drawImage(sil, 0, 0, img.naturalWidth, img.naturalHeight, -wPx / 2, -hPx + foot, wPx, hPx);
       ctx.restore();
     }
@@ -834,8 +1351,9 @@ export function drawZoneProp(
       hPx,
       foot,
       sway,
-      0.25 * spriteAlpha,
-      true
+      0.26 * spriteAlpha,
+      true,
+      effectiveFlipX
     );
   }
 
@@ -844,6 +1362,9 @@ export function drawZoneProp(
   ctx.translate(p.x, p.y);
   if (sway !== 0) {
     ctx.transform(1, 0, sway, 1, 0, 0);
+  }
+  if (effectiveFlipX) {
+    ctx.scale(-1, 1);
   }
   ctx.globalAlpha = spriteAlpha;
   ctx.imageSmoothingEnabled = true;
@@ -1126,7 +1647,7 @@ export function drawZoneNpc(
     const img = getZoneImage(`/assets/sprites/npcs/${npc.id}.png`);
     if (isImgReady(img)) {
       const breathe = Math.sin(time * 2.4 + npc.x * 1.15 + npc.z * 0.7);
-      const baseH = npc.id === 'aru_child' ? 68 : npc.id === 'kame_fisher' ? 84 : 78;
+      const baseH = (npc.id === 'aru_child' ? 68 : npc.id === 'kame_fisher' ? 84 : 78) * 1.15;
       const rh = baseH * s;
       const rw = rh * (img.naturalWidth / img.naturalHeight);
       const scaleY = 1 + breathe * 0.022;

@@ -1537,6 +1537,7 @@ export const DEFAULT_KEYBINDS: Record<string, string> = {
   guard: 'KeyQ',
   charge: 'KeyR',
   dash: 'ShiftLeft',
+  boost: 'Space',
   fly: 'KeyF',
   nimbus: 'KeyN',
   interact: 'KeyG',

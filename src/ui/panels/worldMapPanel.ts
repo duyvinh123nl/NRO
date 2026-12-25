@@ -17,7 +17,7 @@ import {
 } from '../../data/gameData';
 import type { World2D } from '../../engine/world2d';
 import type { SoundEngine } from '../../engine/sound';
-import { fmt } from './uiHelpers';
+import { fmt, svgIco } from './uiHelpers';
 
 let wmPanX = 0;
 let wmPanY = 0;
@@ -62,7 +62,15 @@ export function buildWorldMapPanel(this: WorldMapPanelHost): string {
     const hereLabel = curWpNow ? curWpNow.vietnameseName : this.state.zoneName;
     const edges = getPlanetRouteEdges(planet);
     const kindIcon = (k: ZoneKind[]) =>
-      k.includes('boss_arena') ? '💀' : k.includes('dungeon') ? '🐉' : k.includes('warp_gate') ? '🌀' : k.includes('town') ? '🏘️' : k.includes('safe_hub') ? '🏯' : '🌿';
+      k.includes('boss_arena')
+        ? svgIco('skull', 14)
+        : k.includes('dungeon')
+        ? svgIco('dragon', 14)
+        : k.includes('warp_gate')
+        ? svgIco('portal', 14)
+        : k.includes('town') || k.includes('safe_hub')
+        ? svgIco('town', 14)
+        : svgIco('leaf', 14);
     const kindColor = (k: ZoneKind[]) =>
       k.includes('boss_arena') ? '#ef4444' : k.includes('dungeon') ? '#c084fc' : k.includes('warp_gate') ? '#38bdf8' : k.includes('town') ? '#4ade80' : '#fbbf24';
     const planetOrder: PlanetId[] = ['earth', 'namek', 'frieza_saiyan', 'divine'];
@@ -111,7 +119,7 @@ export function buildWorldMapPanel(this: WorldMapPanelHost): string {
           <span class="wm-pin-dot">${kindIcon(w.kind)}</span>
           ${boss ? '<span class="wm-pin-blink"></span>' : ''}
           <span class="wm-pin-label">${shortPinName(w.vietnameseName)}<em class="wm-pin-tier">${w.recommendedTier}</em></span>
-          ${isHere ? '<span class="wm-pin-here">📍 Bạn đang ở đây</span>' : ''}
+          ${isHere ? `<span class="wm-pin-here">${svgIco('pin', 12)} Bạn đang ở đây</span>` : ''}
         </button>`;
       })
       .join('');
@@ -180,16 +188,16 @@ export function buildWorldMapPanel(this: WorldMapPanelHost): string {
                 </div>
                 <div class="wm-badges">
                   <span class="wm-badge" style="color:${pTab.themeColor};border-color:${pTab.themeColor}66">${planetLabel(sel.planet)}</span>
-                  <span class="wm-badge gold">⚔ ${sel.recommendedTier}</span>
-                  <span class="wm-badge ${reqOk ? 'ok' : 'no'}">${reqOk ? '✓ Đủ' : '✗ Thiếu'} Sức mạnh: ${fmt(this.state.power)} / ${fmt(sel.minPower)}</span>
-                  ${sel.hasSpaceport ? '<span class="wm-badge warp">🚀 Có phi thuyền</span>' : ''}
+                  <span class="wm-badge gold">${svgIco('sword', 12)} ${sel.recommendedTier}</span>
+                  <span class="wm-badge ${reqOk ? 'ok' : 'no'}">${reqOk ? `${svgIco('check', 12)} Đủ` : `${svgIco('close', 12)} Thiếu`} Sức mạnh: ${fmt(this.state.power)} / ${fmt(sel.minPower)}</span>
+                  ${sel.hasSpaceport ? `<span class="wm-badge warp">${svgIco('rocket', 12)} Có phi thuyền</span>` : ''}
                 </div>
                 <div class="wm-info-row"><label>Quái</label><div class="wm-chips">${sel.mobs.map((m) => `<span class="wm-chip mob">${m}</span>`).join('')}</div></div>
-                <div class="wm-info-row"><label>Boss</label><div class="wm-chips">${sel.bosses.length ? sel.bosses.map((b) => `<span class="wm-chip boss">💀 ${b}</span>`).join('') : '<span class="wm-muted">Không có Boss</span>'}</div></div>
+                <div class="wm-info-row"><label>Boss</label><div class="wm-chips">${sel.bosses.length ? sel.bosses.map((b) => `<span class="wm-chip boss">${svgIco('skull', 12)} ${b}</span>`).join('') : '<span class="wm-muted">Không có Boss</span>'}</div></div>
                 <div class="wm-info-row"><label>Rơi đồ</label><div class="wm-chips">${sel.lootHighlights.map((l) => `<span class="wm-chip loot">${l}</span>`).join('')}</div></div>
                 <div class="wm-info-row"><label>Kích thước</label><b>${sel.worldSize.width} × ${sel.worldSize.height}</b></div>
                 <div class="wm-info-row"><label>Phí dịch chuyển</label><b style="color:#fde047">${fmt(selCost)} Z</b></div>
-                <button class="btn-gold wm-teleport-btn" id="btn-teleport" ${canPay ? '' : 'disabled'}>${isHereSel ? '📍 Bạn đang ở khu vực này' : '🚀 Dịch chuyển / Bay tới ngay'} · ${fmt(selCost)} Z</button>
+                <button class="btn-gold wm-teleport-btn" id="btn-teleport" ${canPay ? '' : 'disabled'}>${isHereSel ? `${svgIco('pin', 14)} Bạn đang ở khu vực này` : `${svgIco('rocket', 14)} Dịch chuyển / Bay tới ngay`} · ${fmt(selCost)} Z</button>
                 ${routes.length ? `<div class="wm-routes"><div class="wm-routes-title">TUYẾN PHI THUYỀN / CỔNG KHÔNG GIAN</div>${routes.map((r) => `<div class="wm-route"><b>${r.description}</b><small>${fmt(r.cost)} Z · Yêu cầu Bậc ${r.requiredPowerTier}</small></div>`).join('')}</div>` : ''}
               </div>
               <div class="wm-zone-list">${zoneListHtml}</div>

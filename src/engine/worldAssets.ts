@@ -240,27 +240,27 @@ export function getSummonSprite(key: SummonSpriteKey): HTMLImageElement {
   return im;
 }
 
-// 8-direction dedicated Goku walk strips v2 (exact 2.8-head proportions)
+// 2D Anime HD Goku walk strips (Option B unified art style)
 export type GokuWalkSheetKey = 'front' | 'back' | 'right' | 'front_right' | 'back_right';
 export const GOKU_WALK_SHEETS: Record<GokuWalkSheetKey, { src: string; cw: number; ch: number }> = {
-  front: { src: '/assets/sprites/goku_walk_v2/front/atlas.png', cw: 269, ch: 457 },
-  back: { src: '/assets/sprites/goku_walk_v2/back/atlas.png', cw: 253, ch: 432 },
-  right: { src: '/assets/sprites/goku_walk_right_v2/atlas.png', cw: 261, ch: 425 },
-  front_right: { src: '/assets/sprites/goku_walk_v2/front_right/atlas.png', cw: 262, ch: 485 },
-  back_right: { src: '/assets/sprites/goku_walk_v2/back_right/atlas.png', cw: 258, ch: 460 },
+  front: { src: '/assets/sprites/goku_hd/walk_front.png', cw: 172, ch: 420 },
+  back: { src: '/assets/sprites/goku_hd/walk_back.png', cw: 170, ch: 420 },
+  right: { src: '/assets/sprites/goku_hd/walk_right.png', cw: 194, ch: 420 },
+  front_right: { src: '/assets/sprites/goku_hd/walk_right.png', cw: 194, ch: 420 },
+  back_right: { src: '/assets/sprites/goku_hd/walk_right.png', cw: 194, ch: 420 },
 };
 export const GOKU_WALK_ROWS: Record<
   (typeof DIR8_NAMES)[number],
   { sheet: GokuWalkSheetKey; scale: number; scaleX?: number; flipX?: boolean }
 > = {
-  front: { sheet: 'front', scale: 0.905 },
-  back: { sheet: 'back', scale: 0.917 },
-  right: { sheet: 'right', scale: 0.910 },
-  left: { sheet: 'right', scale: 0.910, flipX: true },
-  front_right: { sheet: 'front_right', scale: 0.885, scaleX: 1.07 },
-  front_left: { sheet: 'front_right', scale: 0.885, scaleX: 1.07, flipX: true },
-  back_right: { sheet: 'back_right', scale: 0.895, scaleX: 1.04 },
-  back_left: { sheet: 'back_right', scale: 0.895, scaleX: 1.04, flipX: true },
+  front: { sheet: 'front', scale: 0.92 },
+  back: { sheet: 'back', scale: 0.92 },
+  right: { sheet: 'right', scale: 0.92 },
+  left: { sheet: 'right', scale: 0.92, flipX: true },
+  front_right: { sheet: 'front_right', scale: 0.92 },
+  front_left: { sheet: 'front_right', scale: 0.92, flipX: true },
+  back_right: { sheet: 'back_right', scale: 0.92 },
+  back_left: { sheet: 'back_right', scale: 0.92, flipX: true },
 };
 export const gokuWalkV2Cache: Partial<Record<GokuWalkSheetKey, HTMLImageElement>> = {};
 export function getGokuWalkV2(key: GokuWalkSheetKey): HTMLImageElement {
@@ -274,12 +274,12 @@ export function getGokuWalkV2(key: GokuWalkSheetKey): HTMLImageElement {
 
 export type GokuFlySheetKey = 'right' | 'front_right' | 'front' | 'back' | 'back_right' | 'hover';
 export const GOKU_FLY_SHEETS: Record<GokuFlySheetKey, { src: string; cw: number; ch: number; scale: number }> = {
-  right: { src: '/assets/sprites/goku_fly/fly_right.png', cw: 233, ch: 164, scale: 0.64 },
-  front_right: { src: '/assets/sprites/goku_fly/fly_front_right.png', cw: 212, ch: 162, scale: 0.65 },
-  front: { src: '/assets/sprites/goku_fly/fly_front.png', cw: 190, ch: 231, scale: 0.68 },
-  back: { src: '/assets/sprites/goku_fly/fly_back.png', cw: 166, ch: 264, scale: 0.82 },
-  back_right: { src: '/assets/sprites/goku_fly/fly_back_right.png', cw: 200, ch: 246, scale: 0.78 },
-  hover: { src: '/assets/sprites/goku_fly/fly_hover.png', cw: 160, ch: 267, scale: 0.91 },
+  right: { src: '/assets/sprites/goku_hd/fly_right.png', cw: 146, ch: 220, scale: 0.86 },
+  front_right: { src: '/assets/sprites/goku_hd/fly_right.png', cw: 146, ch: 220, scale: 0.86 },
+  front: { src: '/assets/sprites/goku_hd/fly_front.png', cw: 162, ch: 240, scale: 0.88 },
+  back: { src: '/assets/sprites/goku_hd/fly_back.png', cw: 134, ch: 260, scale: 0.92 },
+  back_right: { src: '/assets/sprites/goku_hd/fly_back.png', cw: 134, ch: 260, scale: 0.90 },
+  hover: { src: '/assets/sprites/goku_hd/fly_hover.png', cw: 112, ch: 260, scale: 0.92 },
 };
 export const gokuFlyCache: Partial<Record<GokuFlySheetKey, HTMLImageElement>> = {};
 export function getGokuFlySheet(key: GokuFlySheetKey): HTMLImageElement {
@@ -296,14 +296,14 @@ export function getGokuKameSprites(): Record<'side0' | 'side1' | 'side2' | 'side
   if (!gokuKameCache) {
     const mk = (src: string) => { const im = new Image(); im.src = src; return im; };
     gokuKameCache = {
-      side0: mk('/assets/sprites/goku_kame_v3_side/frames/kame_0.png'),
-      side1: mk('/assets/sprites/goku_kame_v3_side/frames/kame_1.png'),
-      side2: mk('/assets/sprites/goku_kame_v3_side/frames/kame_2.png'),
-      side3: mk('/assets/sprites/goku_kame_v3_side/frames/kame_3.png'),
-      frontC: mk('/assets/sprites/goku_kame_v2_ud/frames/front_0.png'),
-      frontF: mk('/assets/sprites/goku_kame_v2_ud/frames/front_1.png'),
-      backC: mk('/assets/sprites/goku_kame_v2_ud/frames/back_0.png'),
-      backF: mk('/assets/sprites/goku_kame_v2_ud/frames/back_1.png'),
+      side0: mk('/assets/sprites/goku_hd/kame_charge.png'),
+      side1: mk('/assets/sprites/goku_hd/kame_charge.png'),
+      side2: mk('/assets/sprites/goku_hd/kame_fire.png'),
+      side3: mk('/assets/sprites/goku_hd/kame_fire.png'),
+      frontC: mk('/assets/sprites/goku_hd/kame_charge.png'),
+      frontF: mk('/assets/sprites/goku_hd/kame_fire.png'),
+      backC: mk('/assets/sprites/goku_hd/kame_charge.png'),
+      backF: mk('/assets/sprites/goku_hd/kame_fire.png'),
     };
   }
   return gokuKameCache as Record<'side0' | 'side1' | 'side2' | 'side3' | 'frontC' | 'frontF' | 'backC' | 'backF', HTMLImageElement>;
@@ -322,9 +322,9 @@ export function getGokuHurtAtlas(): HTMLImageElement {
 
 export type GokuMeleeKey = 'right' | 'front' | 'back';
 export const GOKU_MELEE_SHEETS: Record<GokuMeleeKey, { src: string; cw: number; ch: number; scale: number }> = {
-  right: { src: '/assets/sprites/goku_melee_v2/right/atlas.png', cw: 282, ch: 389, scale: 0.927 },
-  front: { src: '/assets/sprites/goku_melee_v2/front/atlas.png', cw: 269, ch: 489, scale: 0.902 },
-  back: { src: '/assets/sprites/goku_melee_v2/back/atlas.png', cw: 278, ch: 460, scale: 0.931 },
+  right: { src: '/assets/sprites/goku_hd/melee_right.png', cw: 294, ch: 400, scale: 0.92 },
+  front: { src: '/assets/sprites/goku_hd/melee_right.png', cw: 294, ch: 400, scale: 0.92 },
+  back: { src: '/assets/sprites/goku_hd/melee_right.png', cw: 294, ch: 400, scale: 0.92 },
 };
 export const gokuMeleeV2Cache: Partial<Record<GokuMeleeKey, HTMLImageElement>> = {};
 export function getGokuMeleeV2(key: GokuMeleeKey): HTMLImageElement {

@@ -1237,15 +1237,15 @@ export function drawMobImpl(this: any, ctx: CanvasRenderingContext2D, m: MobEnti
             alpha = m.deathAnimTimer < 0.45 ? Math.max(0, m.deathAnimTimer / 0.45) : 1;
           }
         } else if (m.hitFlash > 0) {
-          // Smooth ease-out hurt recoil (no strobe!)
-          const u = Math.min(1, m.hitFlash / 0.24);
+          // Crisp 0.08s white impact flash + 10% squash-and-stretch recoil
+          const u = Math.min(1, m.hitFlash / 0.22);
           const ease = u * u;
           col = 2;
-          offX = -5 * s * ease;
-          rot = -0.14 * ease;
-          sx = 1 + 0.07 * ease;
-          sy = 1 - 0.07 * ease;
-          bright = 1 + 0.48 * u;
+          offX = -6 * s * ease;
+          rot = -0.15 * ease;
+          sx = 1 + 0.1 * ease;
+          sy = 1 - 0.1 * ease;
+          bright = m.hitFlash > 0.14 ? 3.2 : 1 + 0.4 * u;
         } else if (m.attackAnimTimer > 0) {
           // 3-phase combat animation: Anticipation coil -> Strike lunge -> Recovery
           const prog = 1 - m.attackAnimTimer / Math.max(0.01, m.attackAnimDur);
@@ -1360,7 +1360,9 @@ export function drawMobImpl(this: any, ctx: CanvasRenderingContext2D, m: MobEnti
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.imageSmoothingEnabled = false;
-        if (bright > 1.02) {
+        if (bright > 2.5) {
+          ctx.filter = 'brightness(3.2) contrast(1.15) saturate(0.2)';
+        } else if (bright > 1.02) {
           ctx.filter = `brightness(${bright.toFixed(2)})`;
         }
         // Foot-root transform: translate to ground anchor, flip, apply local offset/tilt/squash
@@ -1561,7 +1563,7 @@ export function drawNamekCloneImpl(
   /** Vẽ người chơi online khác: đúng sprite 16-bit theo tộc, bóng silhouette, tên xanh ngọc + thanh HP */
 export function drawRemotePlayerImpl(this: any, ctx: CanvasRenderingContext2D, rp: RemotePlayerView) {
     const p = this.worldToScreen(rp.x, rp.z);
-    const s = this.pxPerUnit / 26;
+    const s = (this.pxPerUnit / 26) * 1.15;
     const lift = rp.flying ? 34 * s : 0;
     const drawY = p.y - lift;
     const faceLeft = rp.facingDir === 'left' || rp.facingDir === 'front_left' || rp.facingDir === 'back_left';
@@ -1710,7 +1712,7 @@ export function drawRemotePlayerImpl(this: any, ctx: CanvasRenderingContext2D, r
 
 export function drawDiscipleImpl(this: any, ctx: CanvasRenderingContext2D) {
     const p = this.worldToScreen(this.discipleX, this.discipleZ);
-    const s = this.pxPerUnit / 26;
+    const s = (this.pxPerUnit / 26) * 1.15;
     const d = this.getActiveDisciple();
     const spriteKey = d?.sprite || (d?.faction && d.faction !== 'majin' ? d.faction : 'earth');
     const flyingFollow = this.state.flying || this.flyLandTimer > 0 || this.flyLiftCur > 1;

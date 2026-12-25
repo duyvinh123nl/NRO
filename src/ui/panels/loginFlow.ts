@@ -24,47 +24,106 @@ export interface LoginFlowCallbacks {
 const MAX_SLOTS = 4;
 const TOKEN_KEY = 'nro_mp_token';
 
-const RACE_CREATE_CARDS: {
+interface RaceStatBar {
+  label: string;
+  value: number;
+}
+
+interface RaceCreateCard {
   id: RaceId;
   label: string;
+  planet: string;
   tag: string;
   color: string;
   desc: string;
-  stats: string;
-}[] = [
+  bars: RaceStatBar[];
+}
+
+const RACE_CREATE_CARDS: RaceCreateCard[] = [
   {
     id: 'saiyan',
     label: 'Xayda',
+    planet: 'Hành Tinh Vegeta',
     tag: 'Sát thương · Chí mạng',
     color: '#fbbf24',
-    desc: 'Bùng nổ sát thương cận chiến, biến Super Saiyan & Khỉ Đột.',
-    stats: 'HP 150 · KI 100 · ST 15',
+    desc: 'Bùng nổ cận chiến, chí mạng cực đại, hóa Super Saiyan & Khỉ Đột.',
+    bars: [
+      { label: 'Sức đánh', value: 96 },
+      { label: 'Khí công', value: 78 },
+      { label: 'Sinh lực', value: 84 },
+      { label: 'Tốc độ', value: 82 },
+    ],
   },
   {
     id: 'namek',
     label: 'Namek',
+    planet: 'Hành Tinh Namek',
     tag: 'Hồi phục · Bền bỉ',
     color: '#4ade80',
-    desc: 'Trị thương mạnh mẽ, chống chịu tốt & tối ưu nuôi Đệ tử.',
-    stats: 'HP 150 · KI 100 · Thủ cao',
+    desc: 'Trị thương mạnh mẽ, giáp bền bỉ & dẫn dắt Đệ tử vượt trội.',
+    bars: [
+      { label: 'Sức đánh', value: 72 },
+      { label: 'Khí công', value: 82 },
+      { label: 'Sinh lực', value: 96 },
+      { label: 'Khống chế', value: 86 },
+    ],
   },
   {
     id: 'earth',
     label: 'Trái Đất',
+    planet: 'Hành Tinh Trái Đất',
     tag: 'Toàn diện · Khống chế',
     color: '#38bdf8',
     desc: 'Kamehameha, Thái Dương Hạ San, Dịch Chuyển & Quả Cầu Kênh Khi.',
-    stats: 'HP 150 · KI 100 · Linh hoạt',
+    bars: [
+      { label: 'Sức đánh', value: 84 },
+      { label: 'Khí công', value: 88 },
+      { label: 'Sinh lực', value: 80 },
+      { label: 'Khống chế', value: 94 },
+    ],
   },
   {
     id: 'frieza',
     label: 'Frieza',
+    planet: 'Đế Chế Frieza',
     tag: 'Khí công · Tầm xa',
     color: '#c084fc',
-    desc: 'KI dồi dào, hồi chiêu nhanh, chưởng xuyên giáp & Golden Frieza.',
-    stats: 'HP 150 · KI 100 · Hồi nhanh',
+    desc: 'KI dồi dào, hồi chiêu cực nhanh, chưởng xuyên giáp & Golden Frieza.',
+    bars: [
+      { label: 'Sức đánh', value: 80 },
+      { label: 'Khí công', value: 96 },
+      { label: 'Sinh lực', value: 74 },
+      { label: 'Tốc độ', value: 92 },
+    ],
   },
 ];
+
+// Inline SVG icons (ui-ux-pro-max: crisp vector icons, zero raw emojis)
+const ICON_USER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+const ICON_LOCK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+const ICON_BOLT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+const ICON_LOGOUT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`;
+const ICON_BACK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>`;
+const ICON_TRASH = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+const ICON_PLAY = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
+const ICON_CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+const ICON_PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+const ICON_SPARK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>`;
+const ICON_ROTATE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
+const ICON_PIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
+
+function raceEmblemSvg(r: string): string {
+  if (r === 'saiyan') {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L14.8 8.5L21 9.2L16.2 13.8L17.6 20.5L12 17L6.4 20.5L7.8 13.8L3 9.2L9.2 8.5L12 2z"/></svg>`;
+  }
+  if (r === 'namek') {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c4.5 0 8 3.5 8 8 0 5.2-4.5 9-8 10-3.5-1-8-4.8-8-10 0-4.5 3.5-8 8-8z"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>`;
+  }
+  if (r === 'earth') {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>`;
+  }
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 20 8 17 20 7 20 4 8 12 2"/><circle cx="12" cy="12" r="3"/></svg>`;
+}
 
 function escHtml(s: string): string {
   return String(s ?? '')
@@ -223,13 +282,16 @@ export class LoginFlowController {
 
     if (this.screen === 'checking') {
       this.overlay.innerHTML = `
-        <div class="lf-bg"></div>
+        <div class="lf-bg lf-bg-focus"></div>
         <div class="lf-stage lf-center">
           <div class="lf-logo-wrap">
-            <div class="lf-logo">NGỌC RỒNG <span>THẾ GIỚI MỞ</span></div>
-            <div class="lf-subtitle">Đang kiểm tra phiên đăng nhập...</div>
+            <div class="lf-logo lf-logo-metal">
+              <span class="lf-logo-gold" data-text="NGỌC RỒNG">NGỌC RỒNG</span>
+              <span class="lf-logo-white" data-text="THẾ GIỚI MỞ">THẾ GIỚI MỞ</span>
+            </div>
+            <div class="lf-subtitle">Đang kết nối máy chủ &amp; kiểm tra phiên đăng nhập...</div>
           </div>
-          <div class="lf-spinner"></div>
+          <div class="lf-spinner" role="status" aria-label="Đang tải"></div>
         </div>`;
       return;
     }
@@ -252,37 +314,49 @@ export class LoginFlowController {
     if (!this.overlay) return;
     const isReg = this.authTab === 'register';
     this.overlay.innerHTML = `
-      <div class="lf-bg"></div>
+      <div class="lf-bg lf-bg-clear"></div>
       <div class="lf-stage lf-auth-stage">
-        <div class="lf-logo-wrap">
-          <div class="lf-logo">NGỌC RỒNG <span>THẾ GIỚI MỞ</span></div>
-          <div class="lf-subtitle">2D TOP-DOWN OPEN WORLD · PHIÊN BẢN BETA</div>
+        <div class="lf-logo-wrap lf-auth-logo-wrap">
+          <div class="lf-logo lf-logo-metal">
+            <span class="lf-logo-gold" data-text="NGỌC RỒNG">NGỌC RỒNG</span>
+            <span class="lf-logo-white" data-text="THẾ GIỚI MỞ">THẾ GIỚI MỞ</span>
+          </div>
+          <div class="lf-subtitle lf-auth-sub">2D OPEN WORLD MMORPG · BETA</div>
         </div>
 
         <div class="lf-glass-card lf-auth-card">
-          <div class="lf-tabs">
-            <button type="button" class="lf-tab ${!isReg ? 'active' : ''}" data-lf-tab="login">Đăng nhập</button>
-            <button type="button" class="lf-tab ${isReg ? 'active' : ''}" data-lf-tab="register">Đăng ký</button>
+          <div class="lf-tabs" role="tablist" aria-label="Chế độ tài khoản">
+            <button type="button" role="tab" aria-selected="${!isReg}" class="lf-tab ${!isReg ? 'active' : ''}" data-lf-tab="login">Đăng nhập</button>
+            <button type="button" role="tab" aria-selected="${isReg}" class="lf-tab ${isReg ? 'active' : ''}" data-lf-tab="register">Đăng ký</button>
           </div>
 
           <form id="lf-auth-form" class="lf-form" autocomplete="on">
             <label class="lf-field">
-              <span>Tên đăng nhập</span>
-              <input id="lf-user" type="text" maxlength="24" autocomplete="username" placeholder="Nhập tài khoản (3–24 ký tự)" required />
+              <span class="lf-field-label">Tên đăng nhập</span>
+              <div class="lf-input-box">
+                <span class="lf-input-ico">${ICON_USER}</span>
+                <input id="lf-user" type="text" maxlength="24" autocomplete="username" placeholder="Tài khoản (3–24 ký tự)" required />
+              </div>
             </label>
             <label class="lf-field">
-              <span>Mật khẩu</span>
-              <input id="lf-pass" type="password" maxlength="48" autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="Nhập mật khẩu (≥ 4 ký tự)" required />
+              <span class="lf-field-label">Mật khẩu</span>
+              <div class="lf-input-box">
+                <span class="lf-input-ico">${ICON_LOCK}</span>
+                <input id="lf-pass" type="password" maxlength="48" autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="Mật khẩu (≥ 4 ký tự)" required />
+              </div>
             </label>
             ${
               isReg
                 ? `<label class="lf-field">
-                    <span>Nhập lại mật khẩu</span>
-                    <input id="lf-pass2" type="password" maxlength="48" autocomplete="new-password" placeholder="Xác nhận mật khẩu" required />
+                    <span class="lf-field-label">Nhập lại mật khẩu</span>
+                    <div class="lf-input-box">
+                      <span class="lf-input-ico">${ICON_LOCK}</span>
+                      <input id="lf-pass2" type="password" maxlength="48" autocomplete="new-password" placeholder="Xác nhận mật khẩu" required />
+                    </div>
                   </label>`
                 : ''
             }
-            ${this.authError ? `<div class="lf-error">${escHtml(this.authError)}</div>` : ''}
+            ${this.authError ? `<div class="lf-error" role="alert">${escHtml(this.authError)}</div>` : ''}
             <button type="submit" class="lf-btn-gold lf-btn-full" ${this.busy ? 'disabled' : ''}>
               ${this.busy ? 'Đang xử lý...' : isReg ? 'TẠO TÀI KHOẢN' : 'ĐĂNG NHẬP'}
             </button>
@@ -291,17 +365,18 @@ export class LoginFlowController {
           ${
             !isReg
               ? `<div class="lf-test-hint">
-                  <span>Tài khoản thử nghiệm: <b>test</b> / <b>123456</b></span>
+                  <span>Thử nghiệm: <b>test</b> / <b>123456</b></span>
                   <button type="button" class="lf-link-btn" id="lf-fill-test">Điền nhanh</button>
                 </div>`
-              : `<div class="lf-test-hint"><span>Sau khi đăng ký bạn sẽ tạo tối đa 4 nhân vật trên tài khoản.</span></div>`
+              : `<div class="lf-test-hint"><span>Mỗi tài khoản tạo tối đa <b>4 nhân vật</b> khác hành tinh.</span></div>`
           }
         </div>
+      </div>
 
-        <button type="button" class="lf-offline-btn" id="lf-offline-btn">
-          ⚡ Chơi nhanh (Offline)
-        </button>
-      </div>`;
+      <button type="button" class="lf-offline-btn" id="lf-offline-btn">
+        <span class="lf-btn-ico">${ICON_BOLT}</span>
+        <span>Chơi nhanh (Offline)</span>
+      </button>`;
 
     this.overlay.querySelectorAll<HTMLElement>('[data-lf-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -319,6 +394,7 @@ export class LoginFlowController {
       const p = this.overlay?.querySelector<HTMLInputElement>('#lf-pass');
       if (u) u.value = 'test';
       if (p) p.value = '123456';
+      u?.focus();
     });
 
     this.overlay.querySelector('#lf-offline-btn')?.addEventListener('click', () => {
@@ -358,7 +434,7 @@ export class LoginFlowController {
     });
   }
 
-  // ============================ MÀN 2A: CHỌN NHÂN VẬT ============================
+  // ============================ MÀN 2: CHỌN NHÂN VẬT (4 Ô) ============================
   private renderSelectScreen(): void {
     if (!this.overlay) return;
     const chars = multiplayer.characters || [];
@@ -374,89 +450,125 @@ export class LoginFlowController {
     const username = multiplayer.user?.username || '';
     const emptySlots = Math.max(0, MAX_SLOTS - chars.length);
 
-    this.overlay.innerHTML = `
-      <div class="lf-bg"></div>
-      <div class="lf-stage lf-select-stage">
-        <div class="lf-top-bar">
-          <div class="lf-logo sm">NGỌC RỒNG <span>THẾ GIỚI MỞ</span></div>
-          <div class="lf-acc-bar">
-            <span class="lf-acc-name">Tài khoản: <b>${escHtml(username)}</b> (${chars.length}/${MAX_SLOTS})</span>
-            <button type="button" class="lf-btn-ghost" id="lf-logout-btn">Đăng xuất</button>
+    const emptyCardsHtml = Array.from({ length: emptySlots }, (_, idx) => `
+      <button type="button" class="lf-slot-card lf-slot-new" data-lf-goto-create="1">
+        <span class="lf-plus-ico">${ICON_PLUS}</span>
+        <div class="lf-slot-meta">
+          <div class="lf-slot-name">
+            <b>Tạo nhân vật mới</b>
+            <span class="lf-slot-empty-tag">Ô trống #${chars.length + idx + 1}</span>
           </div>
+          <div class="lf-slot-sub">Chọn 1 trong 4 hành tinh: Xayda · Namek · Trái Đất · Frieza</div>
         </div>
+      </button>
+    `).join('');
+
+    this.overlay.innerHTML = `
+      <div class="lf-bg lf-bg-focus"></div>
+      <div class="lf-stage lf-select-stage">
+        <header class="lf-top-bar">
+          <div class="lf-logo lf-logo-metal sm">
+            <span class="lf-logo-gold" data-text="NGỌC RỒNG">NGỌC RỒNG</span>
+            <span class="lf-logo-white" data-text="THẾ GIỚI MỞ">THẾ GIỚI MỞ</span>
+          </div>
+          <div class="lf-acc-bar">
+            <div class="lf-acc-pill">
+              <span class="lf-acc-ico">${ICON_USER}</span>
+              <span class="lf-acc-name"><b>${escHtml(username)}</b></span>
+              <span class="lf-acc-count">${chars.length}/${MAX_SLOTS}</span>
+            </div>
+            <button type="button" class="lf-btn-ghost" id="lf-logout-btn">
+              <span class="lf-btn-ico">${ICON_LOGOUT}</span>
+              <span>Đăng xuất</span>
+            </button>
+          </div>
+        </header>
 
         <div class="lf-select-grid">
-          <div class="lf-glass-card lf-preview-panel">
-            <div class="lf-preview-stage">
-              <div class="lf-preview-glow" style="--race-col:${rCol}"></div>
-              <canvas id="lf-sel-canvas" width="220" height="220"></canvas>
-              <div class="lf-drag-hint">Kéo để xoay nhân vật</div>
+          <section class="lf-glass-card lf-preview-panel" style="--race-col:${rCol}">
+            <div class="lf-preview-badge-top">
+              <span class="lf-race-pill" style="--race-col:${rCol}">
+                <span class="lf-race-emblem">${raceEmblemSvg(sel.race)}</span>
+                <span>Hành Tinh ${raceLabel(sel.race)}</span>
+              </span>
             </div>
-            <div class="lf-preview-info">
-              <div class="lf-char-title-row">
-                <h2>${escHtml(sel.playerName)}</h2>
-                <span class="lf-race-pill" style="color:${rCol};border-color:${rCol}55">${raceLabel(sel.race)}</span>
+
+            <div class="lf-preview-stage">
+              <div class="lf-preview-aura"></div>
+              <div class="lf-hex-pedestal" aria-hidden="true">
+                <div class="lf-hex-plate"></div>
+                <div class="lf-hex-ring"></div>
               </div>
+              <canvas id="lf-sel-canvas" width="224" height="224"></canvas>
+              <div class="lf-drag-hint">
+                <span class="lf-hint-ico">${ICON_ROTATE}</span>
+                <span>Kéo để xoay nhân vật</span>
+              </div>
+            </div>
+
+            <div class="lf-preview-info">
+              <h2 class="lf-char-name">${escHtml(sel.playerName)}</h2>
               <div class="lf-tier-line">Bậc ${tierInfo.current.tier} · ${escHtml(tierInfo.current.name)}</div>
               <div class="lf-stat-chips">
-                <div class="lf-chip"><span>Sức mạnh</span><b>${fmt(sel.power || 0)}</b></div>
-                <div class="lf-chip"><span>Zeni</span><b style="color:#fde047">${fmtCompact(sel.zeni || 0)}</b></div>
-                <div class="lf-chip"><span>Vị trí</span><b>${escHtml(sel.zoneName || 'Đảo Kame')}</b></div>
+                <div class="lf-chip">
+                  <span>Sức mạnh</span>
+                  <b class="lf-num">${fmt(sel.power || 0)}</b>
+                </div>
+                <div class="lf-chip">
+                  <span>Zeni</span>
+                  <b class="lf-num lf-gold-txt">${fmtCompact(sel.zeni || 0)}</b>
+                </div>
+                <div class="lf-chip">
+                  <span>Khu vực</span>
+                  <b class="lf-zone-txt"><span class="lf-pin-ico">${ICON_PIN}</span>${escHtml(sel.zoneName || 'Đảo Kame')}</b>
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div class="lf-glass-card lf-slots-panel">
+          <section class="lf-glass-card lf-slots-panel">
             <div class="lf-slots-head">
               <h3>CHỌN NHÂN VẬT</h3>
-              <span>${chars.length} / ${MAX_SLOTS} ô</span>
+              <span class="lf-slots-badge">${chars.length} / ${MAX_SLOTS} Ô</span>
             </div>
 
-            <div class="lf-slot-list">
+            <div class="lf-slot-list" role="listbox" aria-label="Danh sách nhân vật">
               ${chars
                 .map((c) => {
                   const active = c.id === sel.id;
                   const t = getPowerTierInfo(c.power || 0);
                   const col = raceColor(c.race);
                   return `
-                    <button type="button" class="lf-slot-card ${active ? 'active' : ''}" data-lf-char="${escHtml(c.id)}">
-                      <img class="lf-slot-ava" src="${getPortrait((c.race as RaceId) || 'saiyan')}" alt="" />
+                    <button type="button" role="option" aria-selected="${active}" class="lf-slot-card ${active ? 'active' : ''}" data-lf-char="${escHtml(c.id)}" style="--race-col:${col}">
+                      <div class="lf-slot-ava-wrap">
+                        <img class="lf-slot-ava" src="${getPortrait((c.race as RaceId) || 'saiyan')}" alt="${escHtml(c.playerName)}" />
+                      </div>
                       <div class="lf-slot-meta">
                         <div class="lf-slot-name">
                           <b>${escHtml(c.playerName)}</b>
-                          <span style="color:${col}">${raceLabel(c.race)}</span>
+                          <span class="lf-slot-race-tag">${raceLabel(c.race)}</span>
                         </div>
-                        <div class="lf-slot-sub">Bậc ${t.current.tier} · SM ${fmtCompact(c.power || 0)} · ${escHtml(c.zoneName || 'Đảo Kame')}</div>
+                        <div class="lf-slot-sub">Bậc ${t.current.tier} · SM <strong class="lf-num">${fmtCompact(c.power || 0)}</strong> · ${escHtml(c.zoneName || 'Đảo Kame')}</div>
                       </div>
-                      ${active ? '<span class="lf-slot-check">✓</span>' : ''}
+                      ${active ? `<span class="lf-slot-check" aria-hidden="true">${ICON_CHECK}</span>` : ''}
                     </button>`;
                 })
                 .join('')}
-
-              ${
-                emptySlots > 0
-                  ? `<button type="button" class="lf-slot-card lf-slot-new" id="lf-goto-create">
-                      <span class="lf-plus-ico">+</span>
-                      <div class="lf-slot-meta">
-                        <b>Tạo nhân vật mới</b>
-                        <div class="lf-slot-sub">Còn trống ${emptySlots} ô nhân vật</div>
-                      </div>
-                    </button>`
-                  : ''
-              }
+              ${emptyCardsHtml}
             </div>
 
-            ${this.authError ? `<div class="lf-error">${escHtml(this.authError)}</div>` : ''}
+            ${this.authError ? `<div class="lf-error" role="alert">${escHtml(this.authError)}</div>` : ''}
 
             <div class="lf-select-actions">
               <button type="button" class="lf-btn-danger-sm" id="lf-delete-char" ${this.busy ? 'disabled' : ''}>
-                🗑 Xóa nhân vật
+                <span class="lf-btn-ico">${ICON_TRASH}</span>
+                <span>Xóa</span>
               </button>
               <button type="button" class="lf-btn-gold lf-btn-enter" id="lf-enter-world" ${this.busy ? 'disabled' : ''}>
-                ${this.busy ? 'Đang tải...' : '▶ VÀO THẾ GIỚI'}
+                ${this.busy ? 'Đang vào thế giới...' : `<span class="lf-btn-ico">${ICON_PLAY}</span><span>VÀO THẾ GIỚI</span>`}
               </button>
             </div>
-          </div>
+          </section>
         </div>
       </div>`;
 
@@ -476,12 +588,14 @@ export class LoginFlowController {
       });
     });
 
-    this.overlay.querySelector('#lf-goto-create')?.addEventListener('click', () => {
-      this.screen = 'create';
-      this.createRace = 'saiyan';
-      this.createName = '';
-      this.createError = '';
-      this.render();
+    this.overlay.querySelectorAll<HTMLElement>('[data-lf-goto-create]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.screen = 'create';
+        this.createRace = 'saiyan';
+        this.createName = '';
+        this.createError = '';
+        this.render();
+      });
     });
 
     this.overlay.querySelector('#lf-logout-btn')?.addEventListener('click', () => {
@@ -539,65 +653,136 @@ export class LoginFlowController {
     });
   }
 
-  // ============================ MÀN 2B: TẠO NHÂN VẬT MỚI ============================
+  // ============================ MÀN 3: TẠO NHÂN VẬT MỚI ============================
   private renderCreateScreen(): void {
     if (!this.overlay) return;
     const hasExisting = (multiplayer.characters || []).length > 0;
     const username = multiplayer.user?.username || '';
+    const activeRace = RACE_CREATE_CARDS.find((r) => r.id === this.createRace) || RACE_CREATE_CARDS[0];
 
     this.overlay.innerHTML = `
-      <div class="lf-bg"></div>
+      <div class="lf-bg lf-bg-focus"></div>
       <div class="lf-stage lf-create-stage">
-        <div class="lf-top-bar">
-          <div class="lf-logo sm">TẠO <span>NHÂN VẬT MỚI</span></div>
+        <header class="lf-top-bar">
+          <div class="lf-logo lf-logo-metal sm">
+            <span class="lf-logo-gold" data-text="TẠO">TẠO</span>
+            <span class="lf-logo-white" data-text="NHÂN VẬT MỚI">NHÂN VẬT MỚI</span>
+          </div>
           <div class="lf-acc-bar">
-            <span class="lf-acc-name">Tài khoản: <b>${escHtml(username)}</b></span>
+            <div class="lf-acc-pill">
+              <span class="lf-acc-ico">${ICON_USER}</span>
+              <span class="lf-acc-name"><b>${escHtml(username)}</b></span>
+            </div>
             ${
               hasExisting
-                ? `<button type="button" class="lf-btn-ghost" id="lf-back-select">← Quay lại</button>`
-                : `<button type="button" class="lf-btn-ghost" id="lf-logout-btn">Đăng xuất</button>`
+                ? `<button type="button" class="lf-btn-ghost" id="lf-back-select">
+                    <span class="lf-btn-ico">${ICON_BACK}</span>
+                    <span>Quay lại</span>
+                  </button>`
+                : `<button type="button" class="lf-btn-ghost" id="lf-logout-btn">
+                    <span class="lf-btn-ico">${ICON_LOGOUT}</span>
+                    <span>Đăng xuất</span>
+                  </button>`
             }
           </div>
-        </div>
+        </header>
 
-        <div class="lf-glass-card lf-create-card">
-          <div class="lf-race-grid">
-            ${RACE_CREATE_CARDS.map((rc) => {
-              const active = this.createRace === rc.id;
-              return `
-                <button type="button" class="lf-race-card ${active ? 'active' : ''}" data-lf-race="${rc.id}" style="--race-col:${rc.color}">
-                  <div class="lf-race-preview-wrap">
-                    <canvas class="lf-race-canvas" data-race-canvas="${rc.id}" width="116" height="116"></canvas>
-                  </div>
-                  <div class="lf-race-name" style="color:${rc.color}">${rc.label}</div>
-                  <div class="lf-race-tag">${rc.tag}</div>
-                  <div class="lf-race-desc">${rc.desc}</div>
-                  <div class="lf-race-stats">${rc.stats}</div>
-                </button>`;
-            }).join('')}
-          </div>
-
-          <form id="lf-create-form" class="lf-create-footer">
-            <div class="lf-create-input-wrap">
-              <label for="lf-char-name">Tên nhân vật (3–18 ký tự)</label>
-              <input id="lf-char-name" type="text" maxlength="18" value="${escHtml(this.createName)}" placeholder="Ví dụ: SonGokuVN" required />
+        <div class="lf-glass-card lf-create-shell" style="--race-col:${activeRace.color}">
+          <div class="lf-create-grid">
+            <div class="lf-planet-col" role="radiogroup" aria-label="Chọn hành tinh">
+              <div class="lf-col-label">CHỌN HÀNH TINH</div>
+              <div class="lf-planet-list">
+                ${RACE_CREATE_CARDS.map((rc) => {
+                  const active = this.createRace === rc.id;
+                  return `
+                    <button type="button" role="radio" aria-checked="${active}" class="lf-planet-card ${active ? 'active' : ''}" data-lf-race="${rc.id}" style="--race-col:${rc.color}">
+                      <div class="lf-planet-ava">
+                        <img src="${getPortrait(rc.id)}" alt="${rc.label}" />
+                      </div>
+                      <div class="lf-planet-meta">
+                        <div class="lf-planet-name">${rc.label}</div>
+                        <div class="lf-planet-tag">${rc.tag}</div>
+                      </div>
+                      <span class="lf-planet-emblem">${raceEmblemSvg(rc.id)}</span>
+                    </button>`;
+                }).join('')}
+              </div>
             </div>
-            <button type="submit" class="lf-btn-gold lf-btn-create" ${this.busy ? 'disabled' : ''}>
-              ${this.busy ? 'Đang tạo...' : '✨ TẠO & VÀO GAME'}
-            </button>
-          </form>
-          ${this.createError ? `<div class="lf-error">${escHtml(this.createError)}</div>` : ''}
+
+            <div class="lf-create-center">
+              <span class="lf-race-pill" style="--race-col:${activeRace.color}">
+                <span class="lf-race-emblem">${raceEmblemSvg(activeRace.id)}</span>
+                <span>${activeRace.planet}</span>
+              </span>
+              <div class="lf-preview-stage lf-create-preview-stage">
+                <div class="lf-preview-aura"></div>
+                <div class="lf-hex-pedestal" aria-hidden="true">
+                  <div class="lf-hex-plate"></div>
+                  <div class="lf-hex-ring"></div>
+                </div>
+                <canvas id="lf-create-canvas" width="212" height="212"></canvas>
+              </div>
+              <div class="lf-drag-hint">
+                <span class="lf-hint-ico">${ICON_ROTATE}</span>
+                <span>Kéo để xoay xem tạo hình</span>
+              </div>
+            </div>
+
+            <div class="lf-create-detail">
+              <div class="lf-detail-head">
+                <h2 class="lf-detail-title">${activeRace.label}</h2>
+                <span class="lf-detail-tag">${activeRace.tag}</span>
+              </div>
+              <p class="lf-detail-desc">${activeRace.desc}</p>
+
+              <div class="lf-stat-bars">
+                ${activeRace.bars
+                  .map(
+                    (b) => `
+                  <div class="lf-sbar-row">
+                    <div class="lf-sbar-head">
+                      <span>${b.label}</span>
+                      <b class="lf-num">${b.value}</b>
+                    </div>
+                    <div class="lf-sbar-track">
+                      <div class="lf-sbar-fill" style="width:${b.value}%"></div>
+                    </div>
+                  </div>`
+                  )
+                  .join('')}
+              </div>
+
+              <form id="lf-create-form" class="lf-create-form">
+                <label class="lf-field lf-create-name-field">
+                  <div class="lf-field-top">
+                    <span class="lf-field-label">Tên nhân vật</span>
+                    <span class="lf-char-count lf-num" id="lf-name-count">${this.createName.length}/18</span>
+                  </div>
+                  <div class="lf-input-box">
+                    <span class="lf-input-ico">${ICON_USER}</span>
+                    <input id="lf-char-name" type="text" maxlength="18" value="${escHtml(this.createName)}" placeholder="Nhập tên 3–18 ký tự (vd: SonGokuVN)" required />
+                  </div>
+                </label>
+                ${this.createError ? `<div class="lf-error" role="alert">${escHtml(this.createError)}</div>` : ''}
+                <button type="submit" class="lf-btn-gold lf-btn-full lf-btn-create" ${this.busy ? 'disabled' : ''}>
+                  ${this.busy ? 'Đang khởi tạo...' : `<span class="lf-btn-ico">${ICON_SPARK}</span><span>TẠO &amp; VÀO GAME</span>`}
+                </button>
+              </form>
+            </div>
+          </div>
         </div>
       </div>`;
 
-    this.overlay.querySelectorAll<HTMLCanvasElement>('[data-race-canvas]').forEach((cv) => {
-      const r = (cv.dataset.raceCanvas || 'saiyan') as RaceId;
-      this.previews.push(new CharacterPreview2D(cv, r));
-    });
+    const cv = this.overlay.querySelector<HTMLCanvasElement>('#lf-create-canvas');
+    if (cv) {
+      this.previews.push(new CharacterPreview2D(cv, activeRace.id));
+    }
 
     const nameInput = this.overlay.querySelector<HTMLInputElement>('#lf-char-name');
+    const nameCount = this.overlay.querySelector<HTMLElement>('#lf-name-count');
     nameInput?.addEventListener('input', () => {
       this.createName = nameInput.value;
+      if (nameCount) nameCount.textContent = `${this.createName.length}/18`;
     });
 
     this.overlay.querySelectorAll<HTMLElement>('[data-lf-race]').forEach((btn) => {

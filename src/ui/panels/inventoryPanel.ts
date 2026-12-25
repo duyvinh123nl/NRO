@@ -50,7 +50,7 @@ import {
 } from '../../data/gameData';
 import { CharacterPreview2D, getDisciplePortraitSrc, type World2D } from '../../engine/world2d';
 import type { SoundEngine } from '../../engine/sound';
-import { fmt, getPortrait, itemIcon, uiIcon, gearIconHtml, bagGearIconId, showInGameConfirm } from './uiHelpers';
+import { fmt, getPortrait, itemIcon, uiIcon, gearIconHtml, bagGearIconId, showInGameConfirm, svgIco } from './uiHelpers';
 
 export interface GearTooltipInfo {
   name: string;
@@ -106,7 +106,7 @@ export function buildInvSetBoxHtml(this: InventoryPanelHost, setInfo: ActiveSetB
       const raceSet = SET_ID_BY_RACE[this.state.race];
       const def = GEAR_SET_BONUSES[raceSet];
       return `<div class="inv-set-head">
-          <span class="inv-set-ico">☆</span>
+          <span class="inv-set-ico">${svgIco('star', 14)}</span>
           <b>Chưa kích hoạt Set Kích Hoạt</b>
           <span class="inv-set-next">Tộc ${RACES[this.state.race].name} · mặc 2 món ${def.name} để bắt đầu</span>
         </div>
@@ -128,11 +128,11 @@ export function buildInvSetBoxHtml(this: InventoryPanelHost, setInfo: ActiveSetB
     const rows = tiers
       .map(
         ([need, text, on]) =>
-          `<div class="inv-set-line ${on ? 'on' : 'off'}"><em>${need} món</em><span>${text}</span><i>${on ? '✔ Kích hoạt' : `${Math.min(setInfo.pieces, need)}/${need}`}</i></div>`
+          `<div class="inv-set-line ${on ? 'on' : 'off'}"><em>${need} món</em><span>${text}</span><i>${on ? `${svgIco('check', 12)} Kích hoạt` : `${Math.min(setInfo.pieces, need)}/${need}`}</i></div>`
       )
       .join('');
     return `<div class="inv-set-head">
-        <span class="inv-set-ico">${setInfo.piece5Active ? '🌟' : '⭐'}</span>
+        <span class="inv-set-ico">${svgIco(setInfo.piece5Active ? 'sparkle' : 'star', 15)}</span>
         <b>${setInfo.name} (${setInfo.pieces}/5)</b>
         ${setInfo.piece5Active ? `<span class="inv-set-full">KÍCH HOẠT 5/5</span>` : `<span class="inv-set-next">Thiếu ${5 - setInfo.pieces} món để đủ bộ</span>`}
       </div>
@@ -178,12 +178,12 @@ export function showBagContextMenu(this: InventoryPanelHost, bagIndex: number, x
     const rMeta = GEAR_RARITY_META[b.rarity] || GEAR_RARITY_META.common;
 
     let primary = '';
-    if (isChest) primary = `<button class="bag-ctx-btn" data-ctx-action="open"><span>✨</span> Dùng / Mở</button>`;
-    else if (isGear) primary = `<button class="bag-ctx-btn" data-ctx-action="equip"><span>⚔️</span> Mặc</button>`;
-    else if (isConsumable) primary = `<button class="bag-ctx-btn" data-ctx-action="use"><span>✨</span> Dùng / Mở</button>`;
+    if (isChest) primary = `<button class="bag-ctx-btn" data-ctx-action="open"><span>${svgIco('gift', 14)}</span> Dùng / Mở</button>`;
+    else if (isGear) primary = `<button class="bag-ctx-btn" data-ctx-action="equip"><span>${svgIco('sword', 14)}</span> Mặc</button>`;
+    else if (isConsumable) primary = `<button class="bag-ctx-btn" data-ctx-action="use"><span>${svgIco('sparkle', 14)}</span> Dùng / Mở</button>`;
     const canSellAll = b.count > 1 && !this.world.isProtectedBagItem(b) && price > 0;
     const sellAll = canSellAll
-      ? `<button class="bag-ctx-btn sell" data-ctx-action="sellall"><span>💰</span> Bán tất cả x${b.count} (+${fmt(price * b.count)} Zeni)</button>`
+      ? `<button class="bag-ctx-btn sell" data-ctx-action="sellall"><span>${svgIco('coin', 14)}</span> Bán tất cả x${b.count} (+${fmt(price * b.count)} Zeni)</button>`
       : '';
 
     const menu = document.createElement('div');
@@ -195,9 +195,9 @@ export function showBagContextMenu(this: InventoryPanelHost, bagIndex: number, x
         <small>${b.count > 1 ? `x${b.count} · ` : ''}${fmt(price)} Z/món</small>
       </div>
       ${primary}
-      <button class="bag-ctx-btn sell" data-ctx-action="sell1"><span>💰</span> Bán 1 (+${fmt(price)} Zeni)</button>
+      <button class="bag-ctx-btn sell" data-ctx-action="sell1"><span>${svgIco('coin', 14)}</span> Bán 1 (+${fmt(price)} Zeni)</button>
       ${sellAll}
-      <button class="bag-ctx-btn danger" data-ctx-action="discard"><span>🗑️</span> Vứt bỏ</button>`;
+      <button class="bag-ctx-btn danger" data-ctx-action="discard"><span>${svgIco('close', 14)}</span> Vứt bỏ</button>`;
     document.body.appendChild(menu);
     const r = menu.getBoundingClientRect();
     menu.style.left = `${Math.max(8, Math.min(window.innerWidth - r.width - 8, x))}px`;
@@ -444,7 +444,7 @@ export function buildGearTooltipHtml(this: InventoryPanelHost, info: GearTooltip
         `<div class="it-set-row ${pieces >= need ? 'on' : ''}"><em>${need} món</em><span>${text}</span></div>`;
       setHtml = `
         <div class="it-tip-set-box">
-          <div class="it-set-title"><span>⚡ Set Kích Hoạt · ${def.name}</span><b>${pieces}/5</b></div>
+          <div class="it-set-title"><span>${svgIco('bolt', 13)} Set Kích Hoạt · ${def.name}</span><b>${pieces}/5</b></div>
           ${row(2, def.piece2)}
           ${row(4, def.piece4)}
           ${row(5, def.piece5)}
@@ -479,7 +479,7 @@ export function buildGearTooltipHtml(this: InventoryPanelHost, info: GearTooltip
         <b>${req === 'all' ? 'Mọi tộc' : raceOk ? raceDisplayName(req) : `${raceDisplayName(req)} — không khớp tộc hiện tại (${RACES[this.state.race].name})`}</b>
       </div>
       ${statsHtml}
-      <div class="it-tip-power">⚡ Lực chiến <b>+${fmt(info.powerBonus)}</b>${info.enhance ? ` · Cường hóa <b>+${info.enhance}</b>` : ''}${info.sellPrice !== undefined ? ` · 💰 Bán <b>${fmt(info.sellPrice)}</b> Z` : ''}</div>
+      <div class="it-tip-power">${svgIco('bolt', 13)} Lực chiến <b>+${fmt(info.powerBonus)}</b>${info.enhance ? ` · Cường hóa <b>+${info.enhance}</b>` : ''}${info.sellPrice !== undefined ? ` · ${svgIco('coin', 13)} Bán <b>${fmt(info.sellPrice)}</b> Z` : ''}</div>
       ${setHtml}
       ${info.desc ? `<div class="it-tip-desc">${info.desc}</div>` : ''}
       <div class="it-tip-hint" style="color:${info.hintColor}">${info.hint}</div>`;
@@ -659,7 +659,7 @@ export function buildInventoryPanel(this: InventoryPanelHost): string {
       const gearSetStatus = selItem
         ? `<b style="color:#fde047">${selItem.name}</b> (x${selItem.count}) — ${selItem.desc}`
         : setInfo
-        ? `<b style="color:#fde047">${setInfo.name} (${setInfo.pieces}/5)</b> ${setInfo.piece5Active ? '✨ KÍCH HOẠT ĐỦ BỘ' : '· còn thiếu ' + (5 - setInfo.pieces) + ' món' + (setInfo.piece2Active || setInfo.piece4Active ? ' · áp dụng mốc 2/4 món' : '')}`
+        ? `<b style="color:#fde047">${setInfo.name} (${setInfo.pieces}/5)</b> ${setInfo.piece5Active ? `${svgIco('sparkle', 13)} KÍCH HOẠT ĐỦ BỘ` : '· còn thiếu ' + (5 - setInfo.pieces) + ' món' + (setInfo.piece2Active || setInfo.piece4Active ? ' · áp dụng mốc 2/4 món' : '')}`
         : 'Chưa mặc món trang bị thuộc bộ Set Kích Hoạt';
 
       body = `
@@ -669,13 +669,13 @@ export function buildInventoryPanel(this: InventoryPanelHost): string {
             <div class="inv-filter-bar">
               <div class="inv-filter-pills">
                 <button class="inv-fpill ${this.invBagFilter === 'all' ? 'active' : ''}" data-bag-filter="all">⊞ <span>${allBag.length}</span></button>
-                <button class="inv-fpill ${this.invBagFilter === 'gear' ? 'active' : ''}" data-bag-filter="gear">⚔ <span>${cntGear}</span></button>
-                <button class="inv-fpill ${this.invBagFilter === 'consumable' ? 'active' : ''}" data-bag-filter="consumable">🫘 <span>${cntCons}</span></button>
-                <button class="inv-fpill ${this.invBagFilter === 'material' ? 'active' : ''}" data-bag-filter="material">💎 <span>${cntMat}</span></button>
-                <button class="inv-fpill ${this.invBagFilter === 'other' ? 'active' : ''}" data-bag-filter="other">🔗 <span>${cntOther}</span></button>
+                <button class="inv-fpill ${this.invBagFilter === 'gear' ? 'active' : ''}" data-bag-filter="gear">${svgIco('sword', 13)} <span>${cntGear}</span></button>
+                <button class="inv-fpill ${this.invBagFilter === 'consumable' ? 'active' : ''}" data-bag-filter="consumable">${svgIco('heart', 13)} <span>${cntCons}</span></button>
+                <button class="inv-fpill ${this.invBagFilter === 'material' ? 'active' : ''}" data-bag-filter="material">${svgIco('diamond', 13)} <span>${cntMat}</span></button>
+                <button class="inv-fpill ${this.invBagFilter === 'other' ? 'active' : ''}" data-bag-filter="other">${svgIco('gift', 13)} <span>${cntOther}</span></button>
               </div>
               <div class="inv-filter-tools">
-                <button class="inv-tbtn inv-tbtn-sell" id="inv-btn-sell-junk" title="Bán nhanh toàn bộ trang bị Thường / Tân Thủ trong túi">💰 Bán đồ thường</button>
+                <button class="inv-tbtn inv-tbtn-sell" id="inv-btn-sell-junk" title="Bán nhanh toàn bộ trang bị Thường / Tân Thủ trong túi">${svgIco('coin', 13)} Bán đồ thường</button>
                 <button class="inv-tbtn ${this.invSearchOpen ? 'active' : ''}" id="inv-btn-search" title="Tìm vật phẩm">🔍</button>
                 <button class="inv-tbtn" id="inv-btn-sort" title="Sắp xếp túi theo phẩm chất">☰</button>
               </div>
@@ -706,11 +706,11 @@ export function buildInventoryPanel(this: InventoryPanelHost): string {
       const stepAmt = this.invStatStep === 'max' ? Math.max(1, totalAvailPts) : Number(this.invStatStep);
       const cs = this.world.getComputedPlayerStats?.();
       const statRows: { key: keyof typeof s; name: string; sub: string; val: number; ico: string; theme: string; pct: number; bonusPct: number }[] = [
-        { key: 'str', name: 'Sức mạnh', sub: cs ? `Gốc ${fmt(s.str)} · Tổng Sức đánh ${fmt(cs.atk)}` : 'Đòn đánh cận chiến', val: s.str, ico: '👊', theme: 'str', pct: Math.min(100, Math.round((s.str / 1000) * 100)), bonusPct: 18 },
-        { key: 'kiPow', name: 'Khí công', sub: cs ? `Gốc ${fmt(s.kiPow)} · Tổng Công Ki ${fmt(cs.kiAtk)}` : 'Chiêu thức Ki', val: s.kiPow, ico: '◎', theme: 'ki', pct: Math.min(100, Math.round((s.kiPow / 1200) * 100)), bonusPct: 0 },
-        { key: 'vit', name: 'Sức bền', sub: 'Đỡ đòn và kháng Ki', val: s.vit, ico: '🛡', theme: 'vit', pct: Math.min(100, Math.round((s.vit / 1000) * 100)), bonusPct: 14 },
-        { key: 'hpMaxStat', name: 'Máu', sub: cs ? `Gốc ${fmt(cs.baseHp)} + Đồ ${fmt(cs.flatHp)}${cs.hpPct ? ` · +${cs.hpPct}%` : ''}` : 'Máu tối đa', val: this.state.maxHp, ico: '☀', theme: 'hp', pct: Math.min(100, Math.round((this.state.maxHp / 6000) * 100)), bonusPct: 26 },
-        { key: 'kiMaxStat', name: 'Ki tối đa', sub: cs ? `Gốc ${fmt(cs.baseKi)} + Đồ ${fmt(cs.flatKi)}${cs.kiPct ? ` · +${cs.kiPct}%` : ''}` : 'Ki tối đa', val: this.state.maxKi, ico: '🎯', theme: 'mp', pct: Math.min(100, Math.round((this.state.maxKi / 1000) * 100)), bonusPct: 10 },
+        { key: 'str', name: 'Sức mạnh', sub: cs ? `Gốc ${fmt(s.str)} · Tổng Sức đánh ${fmt(cs.atk)}` : 'Đòn đánh cận chiến', val: s.str, ico: svgIco('fist', 18), theme: 'str', pct: Math.min(100, Math.round((s.str / 1000) * 100)), bonusPct: 18 },
+        { key: 'kiPow', name: 'Khí công', sub: cs ? `Gốc ${fmt(s.kiPow)} · Tổng Công Ki ${fmt(cs.kiAtk)}` : 'Chiêu thức Ki', val: s.kiPow, ico: svgIco('ki', 18), theme: 'ki', pct: Math.min(100, Math.round((s.kiPow / 1200) * 100)), bonusPct: 0 },
+        { key: 'vit', name: 'Sức bền', sub: 'Đỡ đòn và kháng Ki', val: s.vit, ico: svgIco('shield', 18), theme: 'vit', pct: Math.min(100, Math.round((s.vit / 1000) * 100)), bonusPct: 14 },
+        { key: 'hpMaxStat', name: 'Máu', sub: cs ? `Gốc ${fmt(cs.baseHp)} + Đồ ${fmt(cs.flatHp)}${cs.hpPct ? ` · +${cs.hpPct}%` : ''}` : 'Máu tối đa', val: this.state.maxHp, ico: svgIco('heart', 18), theme: 'hp', pct: Math.min(100, Math.round((this.state.maxHp / 6000) * 100)), bonusPct: 26 },
+        { key: 'kiMaxStat', name: 'Ki tối đa', sub: cs ? `Gốc ${fmt(cs.baseKi)} + Đồ ${fmt(cs.flatKi)}${cs.kiPct ? ` · +${cs.kiPct}%` : ''}` : 'Ki tối đa', val: this.state.maxKi, ico: svgIco('bolt', 18), theme: 'mp', pct: Math.min(100, Math.round((this.state.maxKi / 1000) * 100)), bonusPct: 10 },
       ];
       body = `
         <div class="inv-pro-grid">

@@ -102,7 +102,7 @@ import {
   type ChannelStatusInfo,
   type MultiplayerUser,
 } from '../net/multiplayer';
-import { fmt, fmtCompact, getPortrait, ITEM_ICON_SRC, itemIcon, uiIcon, dragonBallImg, SKILL_ICON_SRC, skillIcon, gearIconHtml, bagGearIconId } from './panels/uiHelpers';
+import { fmt, fmtCompact, getPortrait, ITEM_ICON_SRC, itemIcon, uiIcon, dragonBallImg, SKILL_ICON_SRC, skillIcon, gearIconHtml, bagGearIconId, svgIco } from './panels/uiHelpers';
 import { buildAutoSettingsPanel, wireAutoPanelEvents } from './panels/autoPanel';
 import { renderNpcDialogue, wireNpcDialogueEvents } from './panels/npcDialoguePanel';
 import { MobileControls } from './panels/mobileControls';
@@ -518,7 +518,7 @@ export class HUDController {
       const bodyHtml = this.questTrackerCollapsed
         ? ''
         : visibleQs.length === 0
-        ? `<div class="qt-empty" data-open-quests="1">✓ Đã hoàn thành toàn bộ nhiệm vụ!</div>`
+        ? `<div class="qt-empty" data-open-quests="1">${svgIco('check', 13)} Đã hoàn thành toàn bộ nhiệm vụ!</div>`
         : `<div class="qt-list">${visibleQs
             .map((q, idx) => {
               const pct = Math.max(0, Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100)));
@@ -527,7 +527,7 @@ export class HUDController {
               return `
                 <div class="qt-item ${isPrimary ? 'primary' : 'secondary'} ${ready ? 'ready-claim' : ''}" data-open-quests="1">
                   <div class="qt-item-top">
-                    <span class="qt-ico ${q.type === 'main' ? 'main' : 'side'}">${ready ? '✦' : q.type === 'main' ? '★' : '◆'}</span>
+                    <span class="qt-ico ${q.type === 'main' ? 'main' : 'side'}">${ready ? svgIco('sparkle', 12) : q.type === 'main' ? svgIco('star', 12) : svgIco('scroll', 12)}</span>
                     <span class="qt-title">${q.title}</span>
                     <span class="qt-ratio ${ready ? 'done' : ''}">${q.progress}/${q.target}</span>
                   </div>
@@ -763,7 +763,7 @@ export class HUDController {
           lootEl.style.display = 'flex';
           lootEl.innerHTML = `
             <div class="loot-head">
-              <span>${bag.isBoss ? '👑 ' : '📦 '}${bag.sourceName}</span>
+              <span>${bag.isBoss ? svgIco('crown', 14) : svgIco('gift', 14)} ${bag.sourceName}</span>
               <button class="loot-close" id="btn-loot-close">×</button>
             </div>
             <div class="loot-list">
@@ -1726,7 +1726,7 @@ export class HUDController {
       wrap.innerHTML = `
         <div class="mp-modal">
           <div class="mp-head">
-            <span>👤 TÀI KHOẢN ONLINE</span>
+            <span>${svgIco('user', 15)} TÀI KHOẢN ONLINE</span>
             <button class="mp-x" id="mp-close">✕</button>
           </div>
           <div class="mp-body">
@@ -1736,7 +1736,7 @@ export class HUDController {
             <div class="mp-info-row"><span>Trạng thái:</span><b style="color:${this.mpOnline ? '#4ade80' : '#f87171'}">${this.mpOnline ? '🟢 Đang kết nối máy chủ' : '⚪ Offline'}</b></div>
             <div class="mp-msg" id="mp-msg"></div>
             <div class="mp-actions">
-              <button class="mp-btn-primary" id="mp-save-now">💾 Lưu Cloud ngay</button>
+              <button class="mp-btn-primary" id="mp-save-now">${svgIco('check', 14)} Lưu Cloud ngay</button>
               <button class="mp-btn-danger" id="mp-logout">Đăng xuất</button>
             </div>
           </div>
@@ -1763,7 +1763,7 @@ export class HUDController {
       wrap.innerHTML = `
         <div class="mp-modal">
           <div class="mp-head">
-            <span>🐉 NGỌC RỒNG ONLINE · MÁY CHỦ</span>
+            <span>${svgIco('dragon', 16)} NGỌC RỒNG ONLINE · MÁY CHỦ</span>
             <button class="mp-x" id="mp-close">✕</button>
           </div>
           <div class="mp-tabs">
@@ -1792,7 +1792,7 @@ export class HUDController {
             ` : ''}
             <div class="mp-msg" id="mp-msg"></div>
             <div class="mp-actions">
-              <button class="mp-btn-primary" id="mp-submit">${mode === 'login' ? '⚡ Vào Game Online' : '✨ Tạo Tài Khoản'}</button>
+              <button class="mp-btn-primary" id="mp-submit">${mode === 'login' ? `${svgIco('bolt', 14)} Vào Game Online` : `${svgIco('sparkle', 14)} Tạo Tài Khoản`}</button>
             </div>
           </div>
         </div>`;
@@ -2112,7 +2112,7 @@ export class HUDController {
         badge.textContent = `Lv.${lv}`;
         badge.classList.remove('locked');
       } else {
-        badge.textContent = isSkillUnlockedByPower(sk.id, this.state.power) ? '📖' : '🔒';
+        badge.innerHTML = isSkillUnlockedByPower(sk.id, this.state.power) ? svgIco('book', 11) : svgIco('lock', 11);
         badge.classList.add('locked');
       }
     }
@@ -2136,16 +2136,16 @@ export class HUDController {
       const cnt = senzu?.count ?? 0;
       pop.innerHTML = `
         <div class="sk-tip-head">
-          <div class="sk-tip-ico">🫘</div>
+          <div class="sk-tip-ico">${uiIcon('senzu', 26)}</div>
           <div class="sk-tip-title-wrap">
             <div class="sk-tip-name" style="color:#4ade80">Đậu Thần <kbd>${keyLbl}</kbd></div>
             <div class="sk-tip-tags"><span class="sk-tip-tag">Vật phẩm tiêu hao</span><span class="sk-tip-lv">Còn ${cnt} hạt</span></div>
           </div>
         </div>
         <div class="sk-tip-stats compact">
-          <div><span>⚡ KI</span><b>0</b></div>
-          <div><span>⏱ CD</span><b>0s</b></div>
-          <div><span>💥 Hồi</span><b style="color:#4ade80">100%</b></div>
+          <div><span>${svgIco('bolt', 12)} KI</span><b>0</b></div>
+          <div><span>${svgIco('refresh', 12)} CD</span><b>0s</b></div>
+          <div><span>${svgIco('heart', 12)} Hồi</span><b style="color:#4ade80">100%</b></div>
         </div>
         <div class="sk-tip-desc compact">Hồi đầy 100% HP & KI ngay lập tức · Kéo thả để đổi ô.</div>`;
     } else {
@@ -2171,8 +2171,8 @@ export class HUDController {
             <div class="sk-tip-mast-bar"><div class="sk-tip-mast-fill" style="width:${mast.pct}%;background:${mast.tierColor}"></div></div>
           </div>`
         : tip.unlocked
-          ? `<div class="sk-tip-lock-line" style="color:#fde047;border-color:rgba(250,204,21,0.5);background:rgba(250,204,21,0.14)">📖 Đủ SM — Mua Sách Lv.1 tại tab Sách Kỹ Năng (T)</div>`
-          : `<div class="sk-tip-lock-line">🔒 Mở ở mốc ${fmt(tip.unlockPower)} Sức mạnh</div>`;
+          ? `<div class="sk-tip-lock-line" style="color:#fde047;border-color:rgba(250,204,21,0.5);background:rgba(250,204,21,0.14)">${svgIco('book', 13)} Đủ SM — Mua Sách Lv.1 tại tab Sách Kỹ Năng (T)</div>`
+          : `<div class="sk-tip-lock-line">${svgIco('lock', 13)} Mở ở mốc ${fmt(tip.unlockPower)} Sức mạnh</div>`;
       pop.innerHTML = `
         <div class="sk-tip-head">
           <div class="sk-tip-ico" style="border-color:${sk.color}">${icoHtml}</div>
@@ -2183,9 +2183,9 @@ export class HUDController {
         </div>
         <div class="sk-tip-desc compact">${tip.shortDesc}</div>
         <div class="sk-tip-stats compact">
-          <div><span>💥 ST</span><b style="color:#fde047">${eff.dmgMult}x</b></div>
-          <div><span>⚡ KI</span><b>${eff.kiCost}</b></div>
-          <div><span>⏱ CD</span><b>${eff.cooldown}s${cd.rem > 0.05 ? ` <em style="color:#f87171">(${cd.rem.toFixed(1)}s)</em>` : ''}</b></div>
+          <div><span>${svgIco('flame', 12)} ST</span><b style="color:#fde047">${eff.dmgMult}x</b></div>
+          <div><span>${svgIco('bolt', 12)} KI</span><b>${eff.kiCost}</b></div>
+          <div><span>${svgIco('refresh', 12)} CD</span><b>${eff.cooldown}s${cd.rem > 0.05 ? ` <em style="color:#f87171">(${cd.rem.toFixed(1)}s)</em>` : ''}</b></div>
         </div>
         ${bottomHtml}`;
     }
@@ -2402,22 +2402,22 @@ export class HUDController {
                 const canDia = this.state.diamonds >= offer.diamondCost;
                 const bookAction =
                   offer.mode === 'max'
-                    ? `<span class="sk-max-tag">★ ĐÃ HỌC TỐI ĐA Lv.${SKILL_MAX_LEVEL}</span>`
+                    ? `<span class="sk-max-tag">${svgIco('star', 12)} ĐÃ HỌC TỐI ĐA Lv.${SKILL_MAX_LEVEL}</span>`
                     : !offer.powerMet
-                      ? `<span class="sk-req-tag">🔒 Cần ${fmtCompact(offer.reqPower)} SM để mở bán Lv.${offer.targetLevel}</span>`
+                      ? `<span class="sk-req-tag">${svgIco('lock', 12)} Cần ${fmtCompact(offer.reqPower)} SM để mở bán Lv.${offer.targetLevel}</span>`
                       : offer.mode === 'unlock_lv1'
                         ? `<div class="sk-book-btns">
                             <button class="sk-upg-btn ${canZeni ? 'ready' : 'locked'}" data-buy-book="${s.id}" data-pay="zeni" ${canZeni ? '' : 'disabled'}>
-                              📖 Mua Lv.1
+                              ${svgIco('book', 13)} Mua Lv.1
                               <small>${fmtCompact(offer.zeniCost!)} Zeni</small>
                             </button>
                             <button class="sk-upg-btn dia ${canDia ? 'ready' : 'locked'}" data-buy-book="${s.id}" data-pay="diamond" ${canDia ? '' : 'disabled'}>
-                              💎 Mua Lv.1
+                              ${svgIco('diamond', 13)} Mua Lv.1
                               <small>${offer.diamondCost} KC</small>
                             </button>
                           </div>`
                         : `<button class="sk-upg-btn dia ${canDia ? 'ready' : 'locked'}" data-buy-book="${s.id}" data-pay="diamond" ${canDia ? '' : 'disabled'}>
-                            💎 Mua Sách Lv.${offer.targetLevel}
+                            ${svgIco('diamond', 13)} Mua Sách Lv.${offer.targetLevel}
                             <small>${offer.diamondCost} Kim Cương</small>
                           </button>`;
                 const badgeTxt =
@@ -2443,9 +2443,9 @@ export class HUDController {
                     <p class="sk-desc">${meta.shortDesc} <span class="sk-desc-tags">[${raceDisplayName(this.state.race)}]</span></p>
                     <div class="sk-card-foot">
                       <div class="sk-stats">
-                        <span class="sk-stat dmg">💥 ${eff.dmgMult}x</span>
-                        <span class="sk-stat ki">⚡ ${eff.kiCost} KI</span>
-                        <span class="sk-stat cd">⏱ ${eff.cooldown}s</span>
+                        <span class="sk-stat dmg">${svgIco('flame', 12)} ${eff.dmgMult}x</span>
+                        <span class="sk-stat ki">${svgIco('bolt', 12)} ${eff.kiCost} KI</span>
+                        <span class="sk-stat cd">${svgIco('refresh', 12)} ${eff.cooldown}s</span>
                       </div>
                       <div class="sk-action">${bookAction}</div>
                     </div>
@@ -2475,7 +2475,7 @@ export class HUDController {
                     <div class="sk-card-head">
                       <div class="sk-name-row">
                         <h4 class="sk-name">${s.name}</h4>
-                        <span class="sk-state-tag ${learned ? 'on' : 'off'}">${learned ? `Lv.${lv}/${SKILL_MAX_LEVEL}` : powerUnlocked ? '📖 CHƯA MUA SÁCH' : '🔒 KHÓA'}</span>
+                        <span class="sk-state-tag ${learned ? 'on' : 'off'}">${learned ? `Lv.${lv}/${SKILL_MAX_LEVEL}` : powerUnlocked ? `${svgIco('book', 11)} CHƯA MUA SÁCH` : `${svgIco('lock', 11)} KHÓA`}</span>
                       </div>
                       <div class="sk-mastery-row" title="Độ Thông Thạo: ${mast.tierName} ${mast.pct}% (+${mast.dmgBonusPct}% ST)">
                         <span class="sk-mastery-lbl" style="color:${mast.tierColor}">${mast.tierName} · ${mast.pct}% (+${mast.dmgBonusPct}% ST)</span>
@@ -2493,18 +2493,18 @@ export class HUDController {
 
                   <div class="sk-card-foot">
                     <div class="sk-stats">
-                      <span class="sk-stat dmg">💥 ${eff.dmgMult}x</span>
-                      <span class="sk-stat ki">⚡ ${eff.kiCost} KI</span>
-                      <span class="sk-stat cd">⏱ ${eff.cooldown}s</span>
+                      <span class="sk-stat dmg">${svgIco('flame', 12)} ${eff.dmgMult}x</span>
+                      <span class="sk-stat ki">${svgIco('bolt', 12)} ${eff.kiCost} KI</span>
+                      <span class="sk-stat cd">${svgIco('refresh', 12)} ${eff.cooldown}s</span>
                     </div>
                     <div class="sk-action">
                       ${
                         !powerUnlocked
-                          ? `<span class="sk-req-tag">🔒 Mở ở ${fmtCompact(meta.unlockPower)} SM</span>`
+                          ? `<span class="sk-req-tag">${svgIco('lock', 12)} Mở ở ${fmtCompact(meta.unlockPower)} SM</span>`
                           : !learned
-                            ? `<button class="sk-upg-btn ready" data-goto-books="1">📖 Mua Sách Lv.1<small>Tab Sách Kỹ Năng</small></button>`
+                            ? `<button class="sk-upg-btn ready" data-goto-books="1">${svgIco('book', 13)} Mua Sách Lv.1<small>Tab Sách Kỹ Năng</small></button>`
                             : lv >= SKILL_MAX_LEVEL
-                              ? `<span class="sk-max-tag">★ TỐI ĐA Lv.${SKILL_MAX_LEVEL}</span>`
+                              ? `<span class="sk-max-tag">${svgIco('star', 12)} TỐI ĐA Lv.${SKILL_MAX_LEVEL}</span>`
                               : `<button class="sk-upg-btn ${upg.canUpgrade ? 'ready' : 'locked'}" data-upgrade-skill="${s.id}" title="Cần: ${upgHint}">
                                   ⬆ Nâng Lv.${lv + 1}
                                   <small>${upgHint}</small>
@@ -3380,6 +3380,7 @@ export class HUDController {
         guard: 'Phòng thủ Ki (giữ)',
         charge: 'Gồng Ki (giữ)',
         dash: 'Lướt nhanh',
+        boost: 'Tăng tốc (giữ khi đi/bay)',
         fly: 'Bay / Hạ cánh',
         nimbus: 'Gọi Cân Đẩu Vân',
         interact: 'Tương tác NPC / Hái đậu / Câu cá',
